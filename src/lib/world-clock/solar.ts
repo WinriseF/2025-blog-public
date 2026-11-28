@@ -163,7 +163,7 @@ function getTimeZoneAt({ lat, lon }: Coordinates) {
 	}
 }
 
-function getDateTimeParts(date: Date, timeZone: string) {
+export function getDateTimeParts(date: Date, timeZone: string) {
 	const parts = new Intl.DateTimeFormat('zh-CN', {
 		timeZone,
 		year: 'numeric',
@@ -187,7 +187,7 @@ function getDateTimeParts(date: Date, timeZone: string) {
 	}
 }
 
-function getUtcOffsetLabel(date: Date, timeZone: string) {
+export function getUtcOffsetLabel(date: Date, timeZone: string) {
 	try {
 		const parts = new Intl.DateTimeFormat('en-US', {
 			timeZone,
@@ -218,12 +218,12 @@ function getSolarDate(date: Date, lon: number, equationOfTimeMinutes: number) {
 	}
 }
 
-export function getWorldClockReading(date: Date, coordinates: Coordinates): WorldClockReading {
+export function getWorldClockReading(date: Date, coordinates: Coordinates, standardTimeZone?: string): WorldClockReading {
 	const normalizedCoordinates = {
 		lat: clamp(coordinates.lat, -90, 90),
 		lon: normalizeLongitude(coordinates.lon)
 	}
-	const timeZone = getTimeZoneAt(normalizedCoordinates)
+	const timeZone = standardTimeZone ?? getTimeZoneAt(normalizedCoordinates)
 	const standardParts = getDateTimeParts(date, timeZone)
 	const equationOfTimeMinutes = getEquationOfTimeMinutes(date)
 	const solarDate = getSolarDate(date, normalizedCoordinates.lon, equationOfTimeMinutes)

@@ -1,5 +1,7 @@
 # Third-Party Runtime Components
 
+World clock search loads [@winrisef/world-cities@0.1.138](https://github.com/WinriseF/world-cities) (ODbL 1.0) by country and search shard from jsDelivr or UNPKG. [Source attribution and reuse terms](https://github.com/WinriseF/world-cities/blob/main/NOTICE.md).
+
 The database cell viewer uses Microsoft `jsonc-parser@3.3.1` (MIT) to format JSON via text edits while preserving original numeric literals. Source: <https://github.com/microsoft/node-jsonc-parser>.
 
 The database viewer serves `@sqlite.org/sqlite-wasm@3.54.1-build1` JavaScript and WASM from the application's own origin, preserving the upstream JavaScript notices. The npm wrapper is Apache-2.0; SQLite is public domain, and the generated Emscripten glue carries its upstream MIT / University of Illinois-NCSA notices. Source: <https://github.com/sqlite/sqlite-wasm>. Selected database contents are not sent to the server.

@@ -19,6 +19,8 @@ import { getAssetUrl } from '@/lib/asset-url'
 import { startAnimationLoop } from '@/lib/animation-loop'
 import { useTimeTheme } from '@/components/time-theme-provider'
 import type { TimeThemeName } from '@/lib/time-theme'
+import { PlaceSearch } from './place-search'
+import type { Place } from '@/lib/world-clock/places'
 import styles from './world-clock.module.css'
 
 const EARTH_RADIUS = 2.2
@@ -274,7 +276,7 @@ export default function WorldClockClient() {
 	const activeSolarTermRef = useRef<SolarTermPoint | null>(null)
 	const baseMapTouchedRef = useRef(false)
 	const solarTermLabelRefs = useRef<Record<string, HTMLDivElement | null>>({})
-	const [selected, setSelected] = useState<Coordinates>(INITIAL_SELECTION)
+	const [selected, setSelected] = useState<Coordinates & { label?: string; timeZone?: string }>(INITIAL_SELECTION)
 	const [now, setNow] = useState(() => INITIAL_RENDER_DATE)
 	const [trackSampleTime, setTrackSampleTime] = useState(() => INITIAL_RENDER_DATE)
 	const [trackPlaying, setTrackPlaying] = useState(false)
@@ -340,7 +342,7 @@ export default function WorldClockClient() {
 		}
 	}, [])
 
-	const reading = useMemo(() => getWorldClockReading(now, selected), [now, selected])
+	const reading = useMemo(() => getWorldClockReading(now, selected, selected.timeZone), [now, selected])
 
 	useEffect(() => {
 		if (!trackPlaying) return
@@ -669,13 +671,18 @@ export default function WorldClockClient() {
 		}
 	}, [annualTrack, currentBaseMap.src, sceneReady, solarTerms])
 
-	const resetView = () => {
+	const aimAt = (coordinates: Coordinates, distance?: number) => {
 		const camera = cameraRef.current
 		if (!camera) return
-		camera.position.copy(toThreeVector(INITIAL_VIEW, CAMERA_DISTANCE))
+		camera.position.copy(toThreeVector(coordinates, distance ?? camera.position.length()))
 		camera.lookAt(0, 0, 0)
 		controlsRef.current?.target.set(0, 0, 0)
 		controlsRef.current?.update()
+	}
+
+	const selectPlace = (place: Place) => {
+		setSelected({ lat: place.lat, lon: place.lon, label: `${place.name} · ${place.country}`, timeZone: place.timeZone })
+		aimAt(place)
 	}
 
 	const handleTrackCursorChange = (value: number) => {
@@ -701,7 +708,7 @@ export default function WorldClockClient() {
 					<Link href='/' title='返回首页' aria-label='返回首页' className={styles.iconButton}>
 						<ChevronLeft className='h-4 w-4' />
 					</Link>
-					<button type='button' title='重置视角' aria-label='重置视角' onClick={resetView} className={styles.iconButton}>
+					<button type='button' title='重置视角' aria-label='重置视角' onClick={() => aimAt(INITIAL_VIEW, CAMERA_DISTANCE)} className={styles.iconButton}>
 						<RotateCcw className='h-4 w-4' />
 					</button>
 				</div>
@@ -751,8 +758,12 @@ export default function WorldClockClient() {
 				<aside className={`${styles.panel} ${styles.reading}`} aria-label='选中位置的时间'>
 					<div className={styles.panelHeading}>
 						<h2 className={styles.label}><MapPin className='h-3.5 w-3.5 text-[#ff87a8]' />选中位置</h2>
-						{sceneReady && <span className={styles.live}>实时</span>}
+						<div className={styles.readingActions}>
+							{sceneReady && <span className={styles.live}>实时</span>}
+							<PlaceSearch now={now} onSelect={selectPlace} />
+						</div>
 					</div>
+					{selected.label && <p className={styles.placeName}>{selected.label}</p>}
 					<div className={styles.coordinate}>
 						<span>{formatCoordinate(reading.coordinates.lat, 'N', 'S')}</span>
 						<span>{formatCoordinate(reading.coordinates.lon, 'E', 'W')}</span>
