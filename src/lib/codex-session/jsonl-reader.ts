@@ -1,135 +1,80 @@
-import { codexRecordSchema, isObject, type RecordEnvelope } from './record-utils'
-import type { SourceRef } from './types'
+import { codexRecordSchema, type CodexRecord, type RecordEnvelope } from './record-utils'
 
-type JsonlErrorMarker = {
-	__codexJsonlError: true
-	message: string
-}
+type ReadProgress = { bytesRead: number; records: number; diagnostics: number }
 
-type ReadProgress = {
-	bytesRead: number
-	records: number
-	diagnostics: number
-}
-
-const isErrorMarker = (value: unknown): value is JsonlErrorMarker => isObject(value) && value.__codexJsonlError === true
-
-async function bomOffset(file: File) {
-	if (file.size < 3) return 0
+export async function readJsonlFile(
+	file: File,
+	onProgress?: (progress: ReadProgress) => void,
+	signal?: AbortSignal,
+	project?: (record: CodexRecord) => CodexRecord
+) {
 	const prefix = new Uint8Array(await file.slice(0, 3).arrayBuffer())
-	return prefix[0] === 0xef && prefix[1] === 0xbb && prefix[2] === 0xbf ? 3 : 0
-}
-
-export async function readJsonlFile(file: File, onProgress?: (progress: ReadProgress) => void, signal?: AbortSignal) {
-	const startOffset = await bomOffset(file)
-	const sourceRefs: SourceRef[] = []
-	let byteOffset = startOffset
-	let lineStart = startOffset
+	let offset = prefix[0] === 0xef && prefix[1] === 0xbb && prefix[2] === 0xbf ? 3 : 0
+	let lineStart = offset
 	let line = 1
-	let previousByte: number | undefined
-	let records = 0
 	let diagnostics = 0
 	let lastProgressAt = 0
+	const records: RecordEnvelope[] = []
+	const fragments: string[] = []
+	const decoder = new TextDecoder('utf-8', { ignoreBOM: true })
 
-	const report = (force = false) => {
-		const now = performance.now()
-		if (!force && now - lastProgressAt < 80) return
-		lastProgressAt = now
-		onProgress?.({ bytesRead: byteOffset, records, diagnostics })
-	}
-
-	const indexer = new TransformStream<Uint8Array, Uint8Array>({
-		transform(chunk, controller) {
-			for (const byte of chunk) {
-				if (byte === 0x0a) {
-					const previousIsCarriageReturn = byteOffset > lineStart && previousByte === 0x0d
-					const byteEnd = previousIsCarriageReturn ? byteOffset - 1 : byteOffset
-					if (byteEnd > lineStart) sourceRefs.push({ line, byteStart: lineStart, byteEnd })
-					line++
-					lineStart = byteOffset + 1
-				}
-				previousByte = byte
-				byteOffset++
-			}
-			controller.enqueue(chunk)
-			report()
-		},
-		flush() {
-			if (byteOffset > lineStart) sourceRefs.push({ line, byteStart: lineStart, byteEnd: byteOffset })
-			report(true)
+	function finishLine(tail: string, byteEnd: number, newline: boolean) {
+		let text = tail
+		if (fragments.length) {
+			fragments.push(tail)
+			text = fragments.join('')
+			fragments.length = 0
 		}
-	})
-
-	type JsonlItem = { key: number; value: unknown }
-	const decoder = new TextDecoder()
-	let fragments: string[] = []
-	let key = 0
-	const parseLine = (text: string, controller: TransformStreamDefaultController<JsonlItem>) => {
-		if (text.endsWith('\r')) text = text.slice(0, -1)
+		if (text.endsWith('\r')) {
+			text = text.slice(0, -1)
+			if (newline) byteEnd--
+		}
 		if (!text) return
-		let value: unknown
+		const envelope: RecordEnvelope = { sequence: records.length + 1, sourceRef: { line, byteStart: lineStart, byteEnd } }
 		try {
-			value = JSON.parse(text)
+			const parsed = codexRecordSchema.safeParse(JSON.parse(text))
+			if (parsed.success) envelope.record = parsed.data
+			else envelope.parseError = parsed.error.issues[0]?.message ?? '记录结构无效'
 		} catch (error) {
-			value = { __codexJsonlError: true, message: error instanceof Error ? error.message : String(error) } satisfies JsonlErrorMarker
+			envelope.parseError = error instanceof Error ? error.message : String(error)
 		}
-		controller.enqueue({ key: key++, value })
+		if (!envelope.record) diagnostics++
+		else if (project) envelope.record = project(envelope.record)
+		records.push(envelope)
 	}
-	const { readable, writable } = new TransformStream<Uint8Array, JsonlItem>({
-		transform(bytes, controller) {
-			const chunk = decoder.decode(bytes, { stream: true })
-			let start = 0
-			for (let end = chunk.indexOf('\n'); end !== -1; end = chunk.indexOf('\n', start)) {
-				fragments.push(chunk.slice(start, end))
-				parseLine(fragments.join(''), controller)
-				fragments = []
-				start = end + 1
-			}
-			if (start < chunk.length) fragments.push(chunk.slice(start))
-		},
-		flush(controller) {
-			fragments.push(decoder.decode())
-			parseLine(fragments.join(''), controller)
-		}
-	})
-	const pipePromise = file.slice(startOffset).stream().pipeThrough(indexer).pipeTo(writable, { signal })
-	const reader = readable.getReader()
-	const envelopes: RecordEnvelope[] = []
 
+	const reader = file.slice(offset).stream().getReader()
+	const cancel = () => { void reader.cancel().catch(() => {}) }
+	signal?.addEventListener('abort', cancel, { once: true })
 	try {
-		while (true) {
-			const item = await reader.read()
-			if (item.done) break
-			const { key, value } = item.value
-			const sourceRef = sourceRefs[key] ?? { line: key + 1, byteStart: 0, byteEnd: 0 }
-			const sequence = key + 1
-			records++
-			if (isErrorMarker(value)) {
-				diagnostics++
-				envelopes.push({ sequence, sourceRef, parseError: value.message })
-			} else {
-				const parsed = codexRecordSchema.safeParse(value)
-				if (parsed.success) envelopes.push({ sequence, sourceRef, record: parsed.data })
-				else {
-					diagnostics++
-					envelopes.push({ sequence, sourceRef, parseError: parsed.error.issues[0]?.message ?? '记录结构无效' })
-				}
+		for (;;) {
+			signal?.throwIfAborted()
+			const { value: chunk, done } = await reader.read()
+			signal?.throwIfAborted()
+			if (done) break
+			let start = 0
+			for (let end = chunk.indexOf(10); end !== -1; end = chunk.indexOf(10, start)) {
+				finishLine(decoder.decode(chunk.subarray(start, end)), offset + end, true)
+				line++
+				start = end + 1
+				lineStart = offset + start
 			}
-			report()
+			if (start < chunk.length) fragments.push(decoder.decode(chunk.subarray(start), { stream: true }))
+			offset += chunk.length
+			const now = performance.now()
+			if (now - lastProgressAt >= 80) {
+				lastProgressAt = now
+				onProgress?.({ bytesRead: offset, records: records.length, diagnostics })
+			}
 		}
-		await pipePromise
+		finishLine(decoder.decode(), offset, false)
 	} catch (error) {
-		void reader.cancel(error)
-		await pipePromise.catch(() => undefined)
+		cancel()
 		throw error
 	} finally {
+		signal?.removeEventListener('abort', cancel)
 		reader.releaseLock()
 	}
-
-	report(true)
-	return {
-		records: envelopes,
-		lineCount: file.size === startOffset ? 0 : lineStart === byteOffset ? Math.max(line - 1, 0) : line,
-		diagnosticCount: diagnostics
-	}
+	onProgress?.({ bytesRead: offset, records: records.length, diagnostics })
+	return { records, lineCount: lineStart === offset ? line - 1 : line, diagnosticCount: diagnostics }
 }

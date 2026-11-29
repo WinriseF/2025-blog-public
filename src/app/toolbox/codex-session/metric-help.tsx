@@ -72,9 +72,9 @@ export function MetricHelp({ label, children }: { label: string; children: strin
 	</>
 }
 
-export function MetricLabel({ label, help }: { label: string; help?: string }) {
+export function MetricLabel({ label, help, wrap }: { label: string; help?: string; wrap?: boolean }) {
 	return <span className='flex min-w-0 items-center gap-1'>
-		<span className='min-w-0 flex-1 truncate'>{label}</span>
+		<span className={wrap ? 'min-w-0 flex-1' : 'min-w-0 flex-1 truncate'}>{label}</span>
 		{help && <MetricHelp label={label}>{help}</MetricHelp>}
 	</span>
 }

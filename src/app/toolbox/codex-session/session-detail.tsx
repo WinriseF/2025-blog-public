@@ -20,12 +20,10 @@ type TabId = 'activity' | 'commands' | 'files' | 'token' | 'compress'
 type SessionDetailProps = {
 	result: SessionParseResult
 	file: File
-	onExit: () => void
 	fileActions: ReactNode
-	backToTimeline?: boolean
 }
 
-export function SessionDetail({ result, file, onExit, fileActions, backToTimeline }: SessionDetailProps) {
+export function SessionDetail({ result, file, fileActions }: SessionDetailProps) {
 	const shouldReduceMotion = useReducedMotion()
 	const [tab, setTab] = useState<TabId>('activity')
 	const [compressionOpened, setCompressionOpened] = useState(false)
@@ -42,7 +40,7 @@ export function SessionDetail({ result, file, onExit, fileActions, backToTimelin
 
 	return (
 		<motion.div initial={shouldReduceMotion ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: INIT_DELAY }} className='max-sm:px-4'>
-			<SessionOverview result={result} onClear={onExit} fileActions={fileActions} backToTimeline={backToTimeline} />
+			<SessionOverview result={result} fileActions={fileActions} />
 
 			{warnings > 0 && <div className='mt-4 flex items-start gap-2 border-l-2 border-amber-400 bg-amber-400/5 px-3 py-2 text-xs text-amber-700'>
 				<AlertTriangle size={15} className='mt-0.5 shrink-0' />

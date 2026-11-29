@@ -1,7 +1,8 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
-import { LocalFileActions } from '@/components/local-file-actions'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { ArrowLeft, RotateCcw, Trash2 } from 'lucide-react'
+import { LocalButton, LocalFileActions } from '@/components/local-file-actions'
 import { useLocalFiles } from '@/hooks/use-local-files'
 import type { LocalEntry, LocalFile } from '@/lib/local-files/source'
 import type { SessionCollectionFilters, SessionSummary } from '@/lib/codex-session/types'
@@ -69,7 +70,7 @@ export function CodexSessionTool() {
 		setMode('import')
 	}
 
-	const actions = <LocalFileActions access={access} accept='.jsonl,application/x-ndjson' />
+	const fileActions = (extra?: ReactNode) => <LocalFileActions access={access} accept='.jsonl,application/x-ndjson'>{extra}</LocalFileActions>
 	const state = mode === 'detail' ? detail.state : collection.state
 	let content
 
@@ -80,8 +81,11 @@ export function CodexSessionTool() {
 				failures={collection.state.result.failures}
 				ignoredFiles={collection.state.ignoredFiles}
 				onSelect={session => void openSession(session)}
-				onClear={clearCollection}
-				fileActions={actions}
+				fileActions={fileActions(
+					<LocalButton onClick={clearCollection} className='hover:border-rose-400/50 hover:text-rose-500'>
+						<RotateCcw size={14} /> 清空
+					</LocalButton>
+				)}
 				filters={collectionFilters}
 				onFiltersChange={setCollectionFilters}
 			/>
@@ -92,9 +96,11 @@ export function CodexSessionTool() {
 				key={`${detail.state.result.meta.id ?? detail.state.file.name}-${detail.state.file.lastModified}`}
 				result={detail.state.result}
 				file={detail.state.file}
-				onExit={leaveDetail}
-				fileActions={actions}
-				backToTimeline={backToTimeline}
+				fileActions={fileActions(
+					<LocalButton onClick={leaveDetail} className={backToTimeline ? 'hover:text-brand' : 'hover:border-rose-400/50 hover:text-rose-500'}>
+						{backToTimeline ? <ArrowLeft size={14} /> : <Trash2 size={14} />} {backToTimeline ? '返回时间线' : '清空'}
+					</LocalButton>
+				)}
 			/>
 		)
 	} else {
@@ -106,7 +112,7 @@ export function CodexSessionTool() {
 				: undefined
 		content = (
 			<SessionImport
-				fileActions={actions}
+				fileActions={fileActions()}
 				progress={progress}
 				error={state.status === 'error' ? state.message : undefined}
 				onCancel={mode === 'detail' ? leaveDetail : state.status !== 'idle' ? clearCollection : undefined}

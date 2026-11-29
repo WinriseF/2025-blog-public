@@ -4,7 +4,7 @@ import { FileEvidenceCollector } from './file-evidence'
 import { parseCodexSession } from './parser'
 import { compressSessionRecords, scanSessionCompression } from './session-compression'
 import { analyzeShellProcesses } from './shell-analysis'
-import { parseCodexSessionSummary } from './summary-parser'
+import { parseCodexSessionSummary, projectSummaryRecord } from './summary-parser'
 import type { CodexSessionWorkerRequest, CodexSessionWorkerResponse, SessionBatchFailure, SessionSummary } from './types'
 
 let active: { id: number; controller: AbortController } | undefined
@@ -91,7 +91,8 @@ self.onmessage = async (event: MessageEvent<CodexSessionWorkerRequest>) => {
 								records: completedRecords + progress.records
 							})
 						},
-						controller.signal
+						controller.signal,
+						projectSummaryRecord
 					)
 					const summary = parseCodexSessionSummary(
 						source.key,

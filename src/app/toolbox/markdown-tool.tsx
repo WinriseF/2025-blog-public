@@ -1,12 +1,12 @@
 'use client'
 
 import { useDeferredValue, useEffect, useRef, useState } from 'react'
-import { Maximize2, Minimize2 } from 'lucide-react'
+import { FileText, Maximize2, Minimize2 } from 'lucide-react'
 import { motion, useReducedMotion } from 'motion/react'
 import { toast } from 'sonner'
 import { INIT_DELAY } from '@/consts'
 import { ReadingProgressBar } from '@/components/reading-progress-bar'
-import { LocalFileActions } from '@/components/local-file-actions'
+import { LocalButton, LocalFileActions } from '@/components/local-file-actions'
 import { LocalFileBrowser } from '@/components/local-file-browser'
 import type { SourceGuard } from '@/hooks/use-local-files'
 import { useLocalDocument } from '@/hooks/use-local-document'
@@ -72,13 +72,12 @@ export function MarkdownTool() {
 		}
 	}
 
-	const buttonHover = shouldReduceMotion ? undefined : { y: -1 }
-	const buttonTap = shouldReduceMotion ? undefined : { scale: 0.95 }
-	const panelClassName = 'flex min-h-[640px] flex-col max-sm:min-h-[360px] lg:h-[max(640px,calc(100dvh-12rem))]'
-	const previewContent = (
-		<motion.div animate={{ opacity: loading && !shouldReduceMotion ? 0.55 : 1 }} className='prose max-w-none cursor-text'>
-			{loading ? <div className='text-secondary text-sm'>渲染中...</div> : content}
-		</motion.div>
+	const paneHeader = 'flex h-12 shrink-0 items-center justify-between gap-2 border-b border-border bg-background/45 px-4'
+	const previewToggle = (
+		<LocalButton onClick={() => setPreviewExpanded(expanded => !expanded)} aria-expanded={isPreviewExpanded}>
+			{isPreviewExpanded ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+			{isPreviewExpanded ? '返回编辑' : '展开预览'}
+		</LocalButton>
 	)
 
 	return (
@@ -87,64 +86,46 @@ export function MarkdownTool() {
 			animate={{ opacity: 1, y: 0 }}
 			transition={{ delay: INIT_DELAY }}
 			{...access.dropHandlers}
-			className={`relative grid gap-6 max-sm:px-4 ${isPreviewExpanded ? '' : 'lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)]'}`}>
-			{!isPreviewExpanded && (
-				<section className={panelClassName}>
-					<div className='flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3'>
-						<div>
-							<h2 className='text-lg font-semibold'>Markdown</h2>
-							<p className='text-secondary mt-1 text-xs tracking-[0.18em] uppercase'>{fileName}{dirty ? ' · 未保存' : ''}</p>
-						</div>
-						<div className='flex flex-wrap gap-2 text-xs'>
-							{handle && <button type='button' className='bg-brand rounded-full px-3 py-1.5 font-medium text-white disabled:opacity-40' disabled={!dirty || saving || access.busy} onClick={() => void save()}>{saving ? '保存中…' : '保存原文件'}</button>}
-							<motion.button type='button' whileHover={buttonHover} whileTap={buttonTap} className='rounded-full border border-border px-3 py-1.5 font-medium' onClick={() => void copyMarkdown()}>
-								复制
-							</motion.button>
-							<motion.button type='button' whileHover={buttonHover} whileTap={buttonTap} className='rounded-full border border-border px-3 py-1.5 font-medium' onClick={() => downloadBlob(new Blob([markdown], { type: 'text/markdown;charset=utf-8' }), fileName || 'preview.md')}>
-								下载
-							</motion.button>
-							<motion.button type='button' whileHover={buttonHover} whileTap={buttonTap} className='rounded-full border border-rose-300/50 px-3 py-1.5 font-medium text-rose-400' disabled={saving || access.busy} onClick={() => setMarkdown('')}>
-								清空
-							</motion.button>
+			className='min-w-0 max-sm:px-4'>
+			<header className='mb-4 flex flex-wrap items-start justify-between gap-3'>
+				<div className='flex min-h-8 min-w-0 max-w-full items-center gap-2'>
+					<FileText size={18} className='text-brand shrink-0' />
+					<h2 className='truncate font-semibold' title={fileName}>{fileName}</h2>
+					{dirty && <span className='text-secondary shrink-0 text-xs'>未保存</span>}
+				</div>
+				<LocalFileActions access={access} accept='.md,.markdown,text/markdown,text/plain' refresh={local.refresh}
+					browse={access.current?.source.kind === 'directory' ? () => local.setBrowsing(true) : undefined}>
+					{handle && <LocalButton className='text-brand' disabled={!dirty || saving || access.busy} onClick={() => void save()}>{saving ? '保存中…' : '保存原文件'}</LocalButton>}
+					<LocalButton onClick={() => void copyMarkdown()}>复制</LocalButton>
+					<LocalButton onClick={() => downloadBlob(new Blob([markdown], { type: 'text/markdown;charset=utf-8' }), fileName || 'preview.md')}>下载</LocalButton>
+					<LocalButton className='hover:text-rose-500' disabled={saving || access.busy} onClick={() => setMarkdown('')}>清空</LocalButton>
+				</LocalFileActions>
+			</header>
+
+			<div className={`grid h-[max(24rem,calc(100dvh-17rem))] overflow-hidden rounded-xl border border-border ${isPreviewExpanded ? '' : 'lg:grid-cols-2'}`}>
+				{!isPreviewExpanded && <section className='flex min-h-0 min-w-0 flex-col lg:border-r lg:border-border'>
+					<div className={paneHeader}>
+						<label htmlFor='markdown-source' className='text-sm font-medium'>Markdown 源文</label>
+						<div className='lg:hidden'>{previewToggle}</div>
+					</div>
+					<textarea id='markdown-source' value={markdown} readOnly={saving || access.busy}
+						onChange={event => setMarkdown(event.target.value)} spellCheck={false}
+						className='text-primary min-h-0 w-full flex-1 resize-none bg-background/20 p-4 font-mono text-sm leading-6 outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-brand/50' />
+				</section>}
+
+				<section className={`min-h-0 min-w-0 flex-col ${isPreviewExpanded ? 'flex' : 'hidden lg:flex'}`}>
+					<div className={paneHeader}>
+						<h3 className='text-sm font-medium'>预览</h3>
+						{previewToggle}
+					</div>
+					<div ref={previewScrollRef} className='relative min-h-0 flex-1 overflow-auto'>
+						<ReadingProgressBar scrollContainerRef={previewScrollRef} contentRef={previewContentRef} embedded className='-mb-4 max-lg:hidden' />
+						<div ref={previewContentRef} className='prose max-w-none p-4 [&>:first-child]:mt-0!'>
+							{loading ? <div className='text-secondary text-sm'>渲染中...</div> : content}
 						</div>
 					</div>
-
-					<div className='border-brand/20 bg-brand/5 mt-4 rounded-2xl border border-dashed px-4 py-3'>
-						<p className='text-secondary mb-2 text-xs'>选择或拖入 Markdown 文件 / 目录</p>
-						<LocalFileActions access={access} accept='.md,.markdown,text/markdown,text/plain' refresh={local.refresh}
-							browse={access.current?.source.kind === 'directory' ? () => local.setBrowsing(true) : undefined} />
-					</div>
-
-					<textarea
-						value={markdown}
-						readOnly={saving || access.busy}
-						onChange={event => setMarkdown(event.target.value)}
-						className='mt-4 min-h-[480px] flex-1 resize-none rounded-2xl border border-border bg-article p-4 font-mono text-sm leading-6 text-primary max-sm:min-h-[320px]'
-						spellCheck={false}
-					/>
 				</section>
-			)}
-
-			<section className={panelClassName}>
-				<div className='text-secondary flex items-center justify-between gap-3 border-b border-border pb-3 text-xs tracking-[0.18em] uppercase'>
-					<span>Preview</span>
-					<motion.button
-						type='button'
-						onClick={() => setPreviewExpanded(expanded => !expanded)}
-						whileHover={buttonHover}
-						whileTap={buttonTap}
-						className={`${isPreviewExpanded ? 'flex' : 'hidden lg:flex'} items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-[11px] font-medium tracking-normal normal-case`}>
-						{isPreviewExpanded ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
-						{isPreviewExpanded ? '返回编辑' : '展开预览'}
-					</motion.button>
-				</div>
-				<div ref={previewScrollRef} className='relative mt-5 min-h-0 flex-1 overflow-y-auto max-sm:overflow-visible'>
-					<ReadingProgressBar scrollContainerRef={previewScrollRef} contentRef={previewContentRef} embedded className='max-lg:hidden' />
-					<div ref={previewContentRef} className='pt-3'>
-						{previewContent}
-					</div>
-				</div>
-			</section>
+			</div>
 			{access.current?.source.kind === 'directory' && <LocalFileBrowser source={access.current.source} open={local.browsing} onClose={() => local.setBrowsing(false)} onSelect={local.choose} reading={access.busy} selectionError={access.error} recommended={/\.(?:md|markdown|mdown|mdx|txt)$/i} />}
 		</motion.div>
 	)

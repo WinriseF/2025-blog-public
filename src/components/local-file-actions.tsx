@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, type ComponentProps } from 'react'
+import { useRef, type ComponentProps, type ReactNode } from 'react'
 import { FilePlus2, FileText, FolderOpen, HardDrive, Link2Off, RefreshCw, X, type LucideIcon } from 'lucide-react'
 import type { LocalAccess } from '@/hooks/use-local-files'
 import { allowsKind, type EntryKind } from '@/lib/local-files/policy'
@@ -41,6 +41,7 @@ export function RecentList({ items, busy, compact }: { items: RecentItem[]; busy
 }
 
 type Props = {
+	children?: ReactNode
 	access: LocalAccess
 	accept?: string
 	fileLabel?: string
@@ -73,7 +74,7 @@ function SourcePicker({ access, kind, label, accept, layout }: Props & { kind: E
 	)
 }
 
-export function LocalFileActions({ access, accept, fileLabel = '选择文件', layout = 'panel', inlineError = true, refresh, browse }: Props) {
+export function LocalFileActions({ access, children, accept, fileLabel = '选择文件', layout = 'panel', inlineError = true, refresh, browse }: Props) {
 	const compact = layout === 'menu'
 	const folderLabel = access.input === 'directory' ? '选择文件夹' : '选择目录'
 	const remembered = access.saved
@@ -97,6 +98,7 @@ export function LocalFileActions({ access, accept, fileLabel = '选择文件', l
 						<RefreshCw size={14} /> {access.input === 'file' ? '重新打开文件' : '刷新'}
 					</LocalButton>
 				)}
+				{children}
 			</div>
 			{access.memory !== 'recent' && access.current && !bound && (
 				<p className='text-secondary max-w-64 truncate text-xs' title={access.current.source.name}>

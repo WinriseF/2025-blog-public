@@ -42,9 +42,41 @@ describe('estimateApiCost', () => {
 		expect(result?.total).toBeCloseTo(1.608)
 	})
 
+	it.each([
+		['gpt-6.2-astra', 1.12, 2.040016],
+		['gpt-6.2-sol', 0.28, 0.510004],
+		['gpt-6.1-terra', 0.14, 0.255002]
+	] as const)('%s 在 272,000 和 272,001 个输入 Token 时按对应档位计价', (model, shortCost, longCost) => {
+		const result = estimateApiCost(usage([
+			sample(1, model, 272_000, 200_000, 32_000, 10_000),
+			sample(2, model, 272_001, 200_000, 32_000, 10_000)
+		]))
+		expect(result?.steps[0].cost).toBeCloseTo(shortCost, 8)
+		expect(result?.steps[1].cost).toBeCloseTo(longCost, 8)
+	})
+
 	it('识别清单中的模型别名', () => {
 		const result = estimateApiCost(usage([sample(1, 'gpt-5.6', 100_000, 0, 0, 0)]))
 		expect(result?.total).toBeCloseTo(0.4)
+	})
+
+	it.each([
+		['gpt-5-codex', 0.28],
+		['gpt-5.1-codex-mini', 0.056],
+		['codex-mini-latest', 0.225]
+	] as const)('旧会话 %s 按普通输入价计缓存写入', (model, cost) => {
+		expect(estimateApiCost(usage([sample(1, model, 100_000, 40_000, 10_000, 20_000)]))?.total).toBeCloseTo(cost, 8)
+	})
+
+	it.each([
+		['gpt-5.5', 'gpt-5.5-2026-04-23'],
+		['gpt-5.4', 'gpt-5.4-2026-03-05'],
+		['gpt-5.4-mini', 'gpt-5.4-mini-2026-03-17'],
+		['gpt-4.1', 'gpt-4.1-2025-04-14']
+	])('%s 的官方快照沿用同一费率', (model, snapshot) => {
+		const cost = (name: string) => estimateApiCost(usage([sample(1, name, 300_000, 60_000, 0, 500)]))?.total
+		expect(cost(model)).toBeGreaterThan(0)
+		expect(cost(snapshot)).toBe(cost(model))
 	})
 
 	it('型号缺价或逐步样本不完整时不显示估算', () => {

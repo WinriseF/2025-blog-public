@@ -35,6 +35,6 @@ export function ApiCostView({ estimate }: { estimate: ApiCostEstimate }) {
 			<div className='mb-2 flex flex-wrap items-center justify-between gap-2 text-xs'><h3 className='font-semibold'>费用走势</h3><span className='text-secondary'>按模型步骤累计 · {formatNumber(estimate.steps.length)} 步</span></div>
 			<ApiCostChart steps={estimate.steps} />
 		</div>}
-		<p className='text-secondary border-t border-border pt-3 text-[10px]'>价格核对：{priceCatalog.verifiedOn} · 美元 / 百万 Token · 仅模型 Token 费用</p>
+		<p className='text-secondary border-t border-border pt-3 text-[10px]'>价格核对：{priceCatalog.verifiedOn} · 美元 / 百万 Token · 仅模型 Token 费用 · 分档缓存写入按 30 分钟估算</p>
 	</section>
 }

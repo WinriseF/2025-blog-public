@@ -1,7 +1,7 @@
 'use client'
 
 import { useMemo, type ReactNode } from 'react'
-import { AlertTriangle, CalendarDays, FolderKanban, RotateCcw } from 'lucide-react'
+import { AlertTriangle, CalendarDays, FolderKanban } from 'lucide-react'
 import { SelectMenu, type SelectMenuOption } from '@/components/select-menu'
 import { buildCollectionAnalytics, localDateKey, projectLabel } from '@/lib/codex-session/collection'
 import type { SessionBatchFailure, SessionCollectionFilters, SessionSummary } from '@/lib/codex-session/types'
@@ -32,13 +32,12 @@ type CollectionDashboardProps = {
 	failures: SessionBatchFailure[]
 	ignoredFiles: number
 	onSelect: (session: SessionSummary) => void
-	onClear: () => void
 	fileActions: ReactNode
 	filters: SessionCollectionFilters
 	onFiltersChange: (filters: SessionCollectionFilters) => void
 }
 
-export function CollectionDashboard({ sessions, failures, ignoredFiles, onSelect, onClear, fileActions, filters, onFiltersChange }: CollectionDashboardProps) {
+export function CollectionDashboard({ sessions, failures, ignoredFiles, onSelect, fileActions, filters, onFiltersChange }: CollectionDashboardProps) {
 	const projects = useMemo(() => [...new Set(sessions.flatMap(session => session.projectKeys))].sort(), [sessions])
 	const models = useMemo(() => [...new Set(sessions.flatMap(session => [...session.meta.models, ...session.tokenUsage.samples.flatMap(sample => sample.model ? [sample.model] : [])]))].sort(), [sessions])
 	const projectOptions = useMemo<readonly SelectMenuOption<string>[]>(() => [
@@ -84,12 +83,7 @@ export function CollectionDashboard({ sessions, failures, ignoredFiles, onSelect
 						<h1 className='mt-2 text-2xl font-semibold'>多 Session 时间线</h1>
 						<p className='text-secondary mt-2 text-sm'>按模型步骤增量汇总 Token，并保留每次 Session 的完整审计下钻。</p>
 					</div>
-					<div className='flex flex-wrap gap-2 text-xs'>
-						{fileActions}
-						<button type='button' onClick={onClear} className='hover:border-rose-400/50 hover:text-rose-500 flex items-center gap-1.5 rounded-full border border-border px-3 py-2 transition'>
-							<RotateCcw size={14} /> 清空
-						</button>
-					</div>
+					{fileActions}
 				</div>
 
 				<div className='mt-5 grid grid-cols-2 border-y border-border sm:grid-cols-5 xl:grid-cols-10'>

@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, type ReactNode } from 'react'
-import { ArrowLeft, FileJson2, FolderSearch2, RotateCcw, Trash2, X } from 'lucide-react'
+import { FileJson2, FolderSearch2, RotateCcw, X } from 'lucide-react'
 import { isAuditCommand } from '@/lib/codex-session/command-semantics'
 import type { SessionParseResult } from '@/lib/codex-session/types'
 import { formatBytes, formatCompactNumber, formatDate, formatNumber, formatPercent } from './format'
@@ -84,12 +84,10 @@ export function SessionImport({ fileActions, progress, error, onCancel }: Sessio
 
 type SessionOverviewProps = {
 	result: SessionParseResult
-	onClear: () => void
 	fileActions: ReactNode
-	backToTimeline?: boolean
 }
 
-export function SessionOverview({ result, onClear, fileActions, backToTimeline }: SessionOverviewProps) {
+export function SessionOverview({ result, fileActions }: SessionOverviewProps) {
 	const tokenTotal = result.tokenUsage.status === 'available' ? formatCompactNumber(result.tokenUsage.total?.total) : '不可用'
 	const commands = result.processes.flatMap(process => (process.analysis?.commands ?? []).filter(isAuditCommand).map(command => ({ process, command })))
 	const auditedProcesses = [...new Map(commands.map(item => [item.process.id, item.process])).values()]
@@ -108,7 +106,7 @@ export function SessionOverview({ result, onClear, fileActions, backToTimeline }
 
 	return (
 		<header className='border-b border-border pb-6'>
-			<div className='flex flex-wrap items-start justify-between gap-5'>
+			<div className='grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_auto]'>
 				<div className='min-w-0 max-w-3xl'>
 					<p className='text-brand text-xs tracking-[0.2em] uppercase'>Codex Session</p>
 					<div className='text-secondary mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs'>
@@ -116,20 +114,15 @@ export function SessionOverview({ result, onClear, fileActions, backToTimeline }
 						<span>{result.meta.model ?? '未知模型'}</span>
 					</div>
 					{result.meta.cwd && <p className='text-secondary mt-2 truncate font-mono text-xs' title={result.meta.cwd}>{result.meta.cwd}</p>}
+					<p className='text-secondary mt-1 text-xs wrap-anywhere' title={result.source.name}>{result.source.name}</p>
 				</div>
-				<div className='flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2 text-xs'>
-					<span className='text-secondary min-w-0 max-w-[min(48vw,36rem)] truncate' title={result.source.name}>{result.source.name}</span>
-					{fileActions}
-					<button type='button' onClick={onClear} className={`flex items-center gap-1.5 rounded-full border border-border px-3 py-2 transition ${backToTimeline ? 'hover:border-brand/50 hover:text-brand' : 'hover:border-rose-400/50 hover:text-rose-500'}`}>
-						{backToTimeline ? <ArrowLeft size={14} /> : <Trash2 size={14} />} {backToTimeline ? '返回时间线' : '清空'}
-					</button>
-				</div>
+				{fileActions}
 			</div>
 
 			<div className='mt-5 grid grid-cols-2 border-y border-border sm:grid-cols-4 lg:grid-cols-8'>
 				{stats.map((item, index) => (
-					<div key={item.label} className={`min-w-0 px-3 py-3 ${index > 0 ? 'lg:border-l lg:border-border' : ''}`}>
-						<p className='text-secondary text-[11px]'><MetricLabel label={item.label} help={item.help} /></p>
+					<div key={item.label} className={`flex min-w-0 flex-col px-3 py-3 ${index > 0 ? 'lg:border-l lg:border-border' : ''}`}>
+						<p className='text-secondary text-[11px]'><MetricLabel label={item.label} help={item.help} wrap /></p>
 						<p className='mt-1 truncate text-base font-semibold' title={item.label === 'Token' ? formatNumber(result.tokenUsage.total?.total) : undefined}>{item.value}</p>
 					</div>
 				))}

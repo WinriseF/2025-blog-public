@@ -71,7 +71,7 @@ export function toolActivityCategory(name: string, forced?: ToolActivityCategory
 	return 'other'
 }
 
-function explicitDurationMs(value: unknown, depth = 0): number | undefined {
+export function explicitDurationMs(value: unknown, depth = 0): number | undefined {
 	if (depth > 5 || value == null) return
 	if (Array.isArray(value)) {
 		for (const item of value) {
@@ -108,7 +108,7 @@ function durationObjectMs(value: unknown) {
 	return duration >= 0 ? duration : undefined
 }
 
-function eventStatus(payload: Record<string, unknown>, inspectText = true): EventStatus {
+export function eventStatus(payload: Record<string, unknown>, inspectText = true): EventStatus {
 	const exitCode = asNumber(payload.exit_code) ?? asNumber(payload.exitCode)
 	if (exitCode !== undefined) return exitCode === 0 ? 'completed' : 'failed'
 	const success = asBoolean(payload.success)
