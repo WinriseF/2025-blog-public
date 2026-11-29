@@ -6,11 +6,12 @@ type Permissions = {
 	queryPermission(options: { mode: PermissionMode }): Promise<PermissionState>
 	requestPermission(options: { mode: PermissionMode }): Promise<PermissionState>
 }
-export type LocalFile = { kind: 'file'; name: string; handle?: FileSystemFileHandle; getFile: () => Promise<File> }
+export type LocalFile = { kind: 'file'; name: string; handle?: FileSystemFileHandle; reselect?: 'file'; getFile: () => Promise<File> }
 export type LocalDirectory = {
 	kind: 'directory'
 	name: string
 	handle?: FileSystemDirectoryHandle
+	reselect?: InputMode
 	entries: () => AsyncIterable<LocalEntry>
 }
 export type LocalEntry = LocalFile | LocalDirectory
@@ -37,7 +38,7 @@ function nativeFile(handle: FileSystemFileHandle, name = handle.name): LocalFile
 }
 
 function fromFile(file: File): LocalFile {
-	return { kind: 'file', name: file.name, getFile: async () => file }
+	return { kind: 'file', name: file.name, reselect: 'file', getFile: async () => file }
 }
 
 function directory(name: string, children: Map<string, LocalEntry>): LocalDirectory {
@@ -62,7 +63,11 @@ function groupEntries(entries: LocalEntry[], input: InputMode): LocalEntry {
 	if (entries.length === 1) return entries[0]
 	const children = new Map<string, LocalEntry>()
 	for (const entry of entries) addUnique(children, entry)
-	return directory(`本地文件 · ${entries.length} 项`, children)
+	const group = directory(`本地文件 · ${entries.length} 项`, children)
+	if (entries.some(entry => entry.reselect)) {
+		group.reselect = entries.every(entry => entry.kind === entries[0].kind) ? entries[0].kind : 'mixed'
+	}
+	return group
 }
 
 // FileList is a snapshot. Build only its paths, without reading file contents.
@@ -81,7 +86,7 @@ export async function fromFiles(files: File[], input: InputMode = 'mixed'): Prom
 			if (!next) {
 				next = new Map()
 				directories.set(path, next)
-				addUnique(children, directory(name, next))
+				addUnique(children, { ...directory(name, next), reselect: 'directory' })
 			}
 			children = next
 		}

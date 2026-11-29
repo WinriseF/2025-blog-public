@@ -10,23 +10,13 @@ import { LocalFileActions } from '@/components/local-file-actions'
 import { LocalFileBrowser } from '@/components/local-file-browser'
 import type { SourceGuard } from '@/hooks/use-local-files'
 import { useLocalDocument } from '@/hooks/use-local-document'
+import { downloadBlob } from '@/lib/download-blob'
 import { permission } from '@/lib/local-files/source'
 import { decodeText, saveTextSnapshot, type TextSnapshot } from '@/lib/local-files/text-file'
 import { useMarkdownRender } from '@/hooks/use-markdown-render'
 
 const defaultMarkdown = '# Markdown 查看器\n\n把 Markdown 文件拖进来，或直接在左侧编辑。'
 const markdownRenderOptions = { worker: false } as const
-
-function downloadText(filename: string, text: string) {
-	const url = URL.createObjectURL(new Blob([text], { type: 'text/markdown;charset=utf-8' }))
-	const link = document.createElement('a')
-	link.href = url
-	link.download = filename
-	document.body.appendChild(link)
-	link.click()
-	link.remove()
-	URL.revokeObjectURL(url)
-}
 
 export function MarkdownTool() {
 	const shouldReduceMotion = useReducedMotion()
@@ -110,7 +100,7 @@ export function MarkdownTool() {
 							<motion.button type='button' whileHover={buttonHover} whileTap={buttonTap} className='rounded-full border border-border px-3 py-1.5 font-medium' onClick={() => void copyMarkdown()}>
 								复制
 							</motion.button>
-							<motion.button type='button' whileHover={buttonHover} whileTap={buttonTap} className='rounded-full border border-border px-3 py-1.5 font-medium' onClick={() => downloadText(fileName || 'preview.md', markdown)}>
+							<motion.button type='button' whileHover={buttonHover} whileTap={buttonTap} className='rounded-full border border-border px-3 py-1.5 font-medium' onClick={() => downloadBlob(new Blob([markdown], { type: 'text/markdown;charset=utf-8' }), fileName || 'preview.md')}>
 								下载
 							</motion.button>
 							<motion.button type='button' whileHover={buttonHover} whileTap={buttonTap} className='rounded-full border border-rose-300/50 px-3 py-1.5 font-medium text-rose-400' disabled={saving || access.busy} onClick={() => setMarkdown('')}>

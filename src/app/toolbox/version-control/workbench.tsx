@@ -133,17 +133,17 @@ export function Workbench({ access, files }: { access: LocalAccess; files: Retur
 					) : null}
 				</div>
 				<div className='ml-auto flex items-center gap-1'>
-					<LocalFileActions access={access} layout='menu' inlineError={false} refresh={() => void files.guard(refresh)} />
+					<LocalFileActions access={access} layout='menu' inlineError={false} refresh={false} />
 					<button onClick={files.toggleEditable} disabled={!files.canEdit || files.saving} aria-pressed={files.editable} title={files.canEdit ? directory ? '切换工作区编辑模式' : '选择当前仓库的同一个根文件夹，授权浏览器编辑' : '当前仓库只读'} className={`mr-2 flex items-center gap-1 rounded px-2 py-2 text-[11px] hover:bg-primary/5 disabled:cursor-default ${files.editable ? 'text-brand' : 'text-emerald-400'}`}>
 						{files.editable ? <LockKeyholeOpen size={14} /> : <LockKeyhole size={14} />}{files.editable ? '可编辑' : '只读'}
 					</button>
-					<button
+					{(repository || !access.current?.source.reselect) && <button
 						onClick={() => void files.guard(refresh)}
 						disabled={loading}
-						title='刷新仓库'
+						title={repository ? '刷新仓库' : '刷新文件夹'}
 						className='text-secondary hover:text-primary flex size-10 items-center justify-center rounded p-2 disabled:opacity-40 lg:size-auto'>
 						<RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
-					</button>
+					</button>}
 					<button
 						onClick={() => void files.guard(repository?.source === 'local-agent' ? selectRepository : async () => { await closeRepository(); access.closeFile() })}
 						title={repository?.source === 'local-agent' ? '切换项目' : '返回仓库选择'}

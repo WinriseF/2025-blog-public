@@ -46,7 +46,7 @@ type Props = {
 	fileLabel?: string
 	layout?: 'panel' | 'launch' | 'menu'
 	inlineError?: boolean
-	refresh?: () => void
+	refresh?: false | (() => void)
 	browse?: () => void
 }
 
@@ -55,6 +55,7 @@ function SourcePicker({ access, kind, label, accept, layout }: Props & { kind: E
 	const directory = kind === 'directory'
 	const Icon = directory ? FolderOpen : FilePlus2
 	const large = layout === 'launch'
+	const reselect = access.current?.source.reselect
 	return (
 		<>
 			<input ref={fallback} type='file' hidden aria-label={label} multiple={access.input === 'mixed'}
@@ -66,7 +67,7 @@ function SourcePicker({ access, kind, label, accept, layout }: Props & { kind: E
 			<LocalButton disabled={access.busy}
 				className={large ? 'bg-background/45 text-primary min-h-12 gap-2 px-5 text-sm font-semibold' : !directory && layout === 'panel' ? 'bg-brand border-brand text-white' : undefined}
 				onClick={() => supportsPicker(kind) ? void access.pick(kind) : fallback.current?.click()}>
-				<Icon size={large ? 18 : 14} /> {label}
+				<Icon size={large ? 18 : 14} /> {reselect && allowsKind(reselect, kind) ? '重新' + label : label}
 			</LocalButton>
 		</>
 	)
@@ -88,10 +89,10 @@ export function LocalFileActions({ access, accept, fileLabel = '选择文件', l
 						<FolderOpen size={14} /> 浏览文件
 					</LocalButton>
 				)}
-				{access.current && (
+				{refresh !== false && access.current && !access.current.source.reselect && (
 					<LocalButton
 						disabled={access.busy}
-						title='重新读取当前来源；普通文件导入需重新选择才能获得新内容'
+						title='重新读取当前来源'
 						onClick={refresh ?? (() => void access.refresh())}>
 						<RefreshCw size={14} /> {access.input === 'file' ? '重新打开文件' : '刷新'}
 					</LocalButton>

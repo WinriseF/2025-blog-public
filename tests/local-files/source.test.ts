@@ -23,6 +23,8 @@ describe('local file sources', () => {
 		expect(await (await (await fileAt(source, 'b/readme.md')).getFile()).text()).toBe('content')
 		const flat = await fromFiles([new File(['1'], 'same.md'), new File(['2'], 'same.md')])
 		expect(await paths(flat)).toEqual(['same.md', '2-same.md'])
+		expect(flat.reselect).toBe('file')
+		expect((await fromFiles([relativeFile('repo/a.md'), new File([], 'loose.md')])).reselect).toBe('mixed')
 	})
 
 	it.each([
@@ -84,6 +86,7 @@ describe('local file sources', () => {
 		expect(captures).toBe(2)
 		const source = (await pending)!
 		expect(source.handle).toBeUndefined()
+		expect(source.reselect).toBeUndefined()
 		expect(await paths(source)).toEqual(['project/a.md', 'b.md'])
 		await expect(readDrop(transfer, 'directory')).rejects.toThrow('一个文件夹')
 	})
