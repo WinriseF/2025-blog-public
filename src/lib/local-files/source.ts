@@ -1,3 +1,5 @@
+import { requireInput, type InputMode } from './policy'
+
 export type LocalHandle = FileSystemFileHandle | FileSystemDirectoryHandle
 export type PermissionMode = 'read' | 'readwrite'
 type Permissions = {
@@ -54,7 +56,9 @@ function addUnique(children: Map<string, LocalEntry>, entry: LocalEntry) {
 	children.set(name, name === entry.name ? entry : { ...entry, name })
 }
 
-function groupEntries(entries: LocalEntry[]): LocalEntry {
+function groupEntries(entries: LocalEntry[], input: InputMode): LocalEntry {
+	if (!entries.length) throw new Error('没有可读取的文件或目录')
+	requireInput(input, entries[0].kind, entries.length)
 	if (entries.length === 1) return entries[0]
 	const children = new Map<string, LocalEntry>()
 	for (const entry of entries) addUnique(children, entry)
@@ -62,7 +66,7 @@ function groupEntries(entries: LocalEntry[]): LocalEntry {
 }
 
 // FileList is a snapshot. Build only its paths, without reading file contents.
-export async function fromFiles(files: File[]): Promise<LocalEntry> {
+export async function fromFiles(files: File[], input: InputMode = 'mixed'): Promise<LocalEntry> {
 	const roots = new Map<string, LocalEntry>()
 	const directories = new Map<string, Map<string, LocalEntry>>()
 	for (const [index, file] of files.entries()) {
@@ -83,7 +87,7 @@ export async function fromFiles(files: File[]): Promise<LocalEntry> {
 		}
 		addUnique(children, fromFile(file))
 	}
-	return groupEntries([...roots.values()])
+	return groupEntries([...roots.values()], input)
 }
 
 function fromLegacy(entry: FileSystemEntry): LocalEntry {
@@ -109,23 +113,25 @@ function fromLegacy(entry: FileSystemEntry): LocalEntry {
 
 type DropItem = DataTransferItem & { getAsFileSystemHandle?: () => Promise<LocalHandle | null> }
 
-export async function readDrop(transfer: DataTransfer): Promise<LocalEntry | null> {
+export async function readDrop(transfer: DataTransfer, input: InputMode = 'mixed'): Promise<LocalEntry | null> {
 	// All handles, legacy entries and File snapshots must be captured in the drop event's synchronous turn.
 	const files = Array.from(transfer.files)
 	const items = Array.from(transfer.items).filter(item => item.kind === 'file')
-	const entries = (
+	const captured = (
 		await Promise.all(
 			items.map(async item => {
 				const pending = (item as DropItem).getAsFileSystemHandle?.()
 				const legacy = item.webkitGetAsEntry?.()
 				const file = item.getAsFile()
 				const handle = await pending?.catch(() => null)
-				return handle ? fromHandle(handle) : legacy ? fromLegacy(legacy) : file ? fromFile(file) : null
+				return handle ? fromHandle(handle) : legacy ? fromLegacy(legacy) : file
 			})
 		)
-	).filter((entry): entry is LocalEntry => entry !== null)
-	if (entries.length && entries.length !== items.length) throw new Error('部分拖入项无法读取，请重新选择文件或目录。')
-	return entries.length ? groupEntries(entries) : files.length ? fromFiles(files) : null
+	).filter(entry => entry !== null)
+	if (!captured.length) return files.length ? fromFiles(files, input) : null
+	if (captured.length !== items.length) throw new Error('部分拖入项无法读取，请重新选择文件或目录。')
+	if (captured.every(entry => entry instanceof File)) return fromFiles(captured, input)
+	return groupEntries(captured.map(entry => entry instanceof File ? fromFile(entry) : entry), input)
 }
 
 type PickerWindow = Window & {
@@ -137,11 +143,13 @@ export function supportsPicker(kind: LocalEntry['kind']) {
 	return window.isSecureContext && !!(kind === 'file' ? (window as PickerWindow).showOpenFilePicker : (window as PickerWindow).showDirectoryPicker)
 }
 
-export async function pickSource(id: string, kind: LocalEntry['kind'], mode: PermissionMode = 'read', multiple = true) {
+export async function pickSource(id: string, kind: LocalEntry['kind'], input: InputMode, mode: PermissionMode = 'read') {
+	requireInput(input, kind)
 	const picker = window as PickerWindow
-	return kind === 'directory'
-		? fromHandle(await picker.showDirectoryPicker!({ id, mode }))
-		: groupEntries((await picker.showOpenFilePicker!({ id, multiple })).map(fromHandle))
+	const handles = kind === 'directory'
+		? [await picker.showDirectoryPicker!({ id, mode })]
+		: await picker.showOpenFilePicker!({ id, multiple: input === 'mixed' })
+	return groupEntries(handles.map(fromHandle), input)
 }
 
 function rootDirectory(source: LocalEntry) {

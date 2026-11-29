@@ -1,3 +1,4 @@
+import { localTools } from '../local-files/policy'
 import type { WorkspaceFileSource, DirectoryPage } from './repository-data-source'
 import { fileAt, listDirectory, LOCAL_PAGE_SIZE, mapLimited, pathParts, permission, pickSource, supportsPicker, type LocalEntry } from '../local-files/source'
 import { decodeText, saveTextSnapshot, type TextSnapshot } from '../local-files/text-file'
@@ -13,7 +14,7 @@ export class BrowserDirectory implements WorkspaceFileSource {
 
 	static async pick(mode: 'read' | 'readwrite' = 'read') {
 		if (!supportsPicker('directory')) throw new Error('请使用支持目录访问的 Chrome 或 Edge，通过 HTTPS 打开此页面。')
-		return new BrowserDirectory(await pickSource('toolbox-version-control', 'directory', mode))
+		return new BrowserDirectory(await pickSource('toolbox-version-control', 'directory', localTools['version-control'].input, mode))
 	}
 
 	get name() {

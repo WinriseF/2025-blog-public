@@ -8,7 +8,7 @@ import { INIT_DELAY } from '@/consts'
 import { ReadingProgressBar } from '@/components/reading-progress-bar'
 import { LocalFileActions } from '@/components/local-file-actions'
 import { LocalFileBrowser } from '@/components/local-file-browser'
-import { useLocalFiles, type SourceGuard } from '@/hooks/use-local-files'
+import type { SourceGuard } from '@/hooks/use-local-files'
 import { useLocalDocument } from '@/hooks/use-local-document'
 import { permission } from '@/lib/local-files/source'
 import { decodeText, saveTextSnapshot, type TextSnapshot } from '@/lib/local-files/text-file'
@@ -35,18 +35,18 @@ export function MarkdownTool() {
 	const [baseline, setBaseline] = useState<TextSnapshot | null>(null)
 	const [saving, setSaving] = useState(false)
 	const dirty = markdown !== (baseline?.content ?? defaultMarkdown)
-	const access = useLocalFiles('markdown', true)
 	const guard: SourceGuard = async (action, replacesDocument = true) => {
 		if (saving || replacesDocument && dirty && !window.confirm('当前 Markdown 有未保存的修改，是否放弃后继续？')) return
 		await action()
 	}
-	const local = useLocalDocument(access, async (file, entry, signal) => {
+	const local = useLocalDocument(async (file, entry, signal) => {
 		const snapshot = await decodeText(file, Infinity)
 		signal.throwIfAborted()
 		setBaseline(snapshot)
 		setFileName(entry.name)
 		setMarkdown(snapshot.content)
 	}, guard)
+	const { access } = local
 	const handle = local.selected?.entry.handle
 	useEffect(() => {
 		if (!dirty) return
@@ -96,7 +96,7 @@ export function MarkdownTool() {
 			initial={shouldReduceMotion ? false : { opacity: 0, y: 10 }}
 			animate={{ opacity: 1, y: 0 }}
 			transition={{ delay: INIT_DELAY }}
-			{...access.dropHandlers(guard)}
+			{...access.dropHandlers}
 			className={`relative grid gap-6 max-sm:px-4 ${isPreviewExpanded ? '' : 'lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)]'}`}>
 			{!isPreviewExpanded && (
 				<section className={panelClassName}>
@@ -106,14 +106,14 @@ export function MarkdownTool() {
 							<p className='text-secondary mt-1 text-xs tracking-[0.18em] uppercase'>{fileName}{dirty ? ' · 未保存' : ''}</p>
 						</div>
 						<div className='flex flex-wrap gap-2 text-xs'>
-							{handle && <button type='button' className='bg-brand rounded-full px-3 py-1.5 font-medium text-white disabled:opacity-40' disabled={!dirty || saving || local.reading} onClick={() => void save()}>{saving ? '保存中…' : '保存原文件'}</button>}
+							{handle && <button type='button' className='bg-brand rounded-full px-3 py-1.5 font-medium text-white disabled:opacity-40' disabled={!dirty || saving || access.busy} onClick={() => void save()}>{saving ? '保存中…' : '保存原文件'}</button>}
 							<motion.button type='button' whileHover={buttonHover} whileTap={buttonTap} className='rounded-full border border-border px-3 py-1.5 font-medium' onClick={() => void copyMarkdown()}>
 								复制
 							</motion.button>
 							<motion.button type='button' whileHover={buttonHover} whileTap={buttonTap} className='rounded-full border border-border px-3 py-1.5 font-medium' onClick={() => downloadText(fileName || 'preview.md', markdown)}>
 								下载
 							</motion.button>
-							<motion.button type='button' whileHover={buttonHover} whileTap={buttonTap} className='rounded-full border border-rose-300/50 px-3 py-1.5 font-medium text-rose-400' disabled={saving || local.reading} onClick={() => setMarkdown('')}>
+							<motion.button type='button' whileHover={buttonHover} whileTap={buttonTap} className='rounded-full border border-rose-300/50 px-3 py-1.5 font-medium text-rose-400' disabled={saving || access.busy} onClick={() => setMarkdown('')}>
 								清空
 							</motion.button>
 						</div>
@@ -121,13 +121,13 @@ export function MarkdownTool() {
 
 					<div className='border-brand/20 bg-brand/5 mt-4 rounded-2xl border border-dashed px-4 py-3'>
 						<p className='text-secondary mb-2 text-xs'>选择或拖入 Markdown 文件 / 目录</p>
-						<LocalFileActions access={access} guard={guard} accept='.md,.markdown,text/markdown,text/plain' refresh={local.refresh}
+						<LocalFileActions access={access} accept='.md,.markdown,text/markdown,text/plain' refresh={local.refresh}
 							browse={access.current?.source.kind === 'directory' ? () => local.setBrowsing(true) : undefined} />
 					</div>
 
 					<textarea
 						value={markdown}
-						readOnly={saving || local.reading || access.busy}
+						readOnly={saving || access.busy}
 						onChange={event => setMarkdown(event.target.value)}
 						className='mt-4 min-h-[480px] flex-1 resize-none rounded-2xl border border-border bg-article p-4 font-mono text-sm leading-6 text-primary max-sm:min-h-[320px]'
 						spellCheck={false}
@@ -155,7 +155,7 @@ export function MarkdownTool() {
 					</div>
 				</div>
 			</section>
-			{access.current?.source.kind === 'directory' && <LocalFileBrowser source={access.current.source} open={local.browsing} onClose={() => local.setBrowsing(false)} onSelect={local.choose} reading={local.reading} selectionError={access.error} recommended={/\.(?:md|markdown|mdown|mdx|txt)$/i} />}
+			{access.current?.source.kind === 'directory' && <LocalFileBrowser source={access.current.source} open={local.browsing} onClose={() => local.setBrowsing(false)} onSelect={local.choose} reading={access.busy} selectionError={access.error} recommended={/\.(?:md|markdown|mdown|mdx|txt)$/i} />}
 		</motion.div>
 	)
 }

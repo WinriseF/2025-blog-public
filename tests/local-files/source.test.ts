@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { directoryAt, fileAt, fromFiles, fromHandle, mapLimited, readDrop, walkFiles, type LocalEntry } from '../../src/lib/local-files/source'
+import { directoryAt, fileAt, fromFiles, fromHandle, mapLimited, pickSource, readDrop, walkFiles, type LocalEntry } from '../../src/lib/local-files/source'
+import { localTools, type LocalTool } from '../../src/lib/local-files/policy'
 import { BrowserDirectory } from '../../src/lib/version-control/browser-directory'
 
 async function paths(source: LocalEntry) {
@@ -22,6 +23,37 @@ describe('local file sources', () => {
 		expect(await (await (await fileAt(source, 'b/readme.md')).getFile()).text()).toBe('content')
 		const flat = await fromFiles([new File(['1'], 'same.md'), new File(['2'], 'same.md')])
 		expect(await paths(flat)).toEqual(['same.md', '2-same.md'])
+	})
+
+	it.each([
+		['database', [true, false, false, false, false]],
+		['version-control', [false, true, false, false, false]],
+		['markdown', [true, true, true, true, true]],
+		['codex-session', [true, true, true, true, true]]
+	] satisfies [LocalTool, boolean[]][])('validates top-level fallback selections for %s', async (tool, accepted) => {
+		const file = new File([], 'loose.txt')
+		const folder = [relativeFile('repo/a.txt'), relativeFile('repo/b.txt')]
+		const selections = [[file], folder, [file, file], [file, ...folder], [...folder, relativeFile('other/c.txt')]]
+		for (const [i, files] of selections.entries()) {
+			const result = fromFiles(files, localTools[tool].input)
+			if (accepted[i]) await expect(result).resolves.toBeDefined()
+			else await expect(result).rejects.toThrow()
+		}
+	})
+
+	it('rejects unsupported native pickers before accessing the window', async () => {
+		await expect(pickSource('toolbox-version-control', 'file', localTools['version-control'].input)).rejects.toThrow('一个文件夹')
+		await expect(pickSource('toolbox-database', 'directory', localTools.database.input)).rejects.toThrow('不支持目录')
+	})
+
+	it('preserves the real folder root when a drop only supplies File snapshots', async () => {
+		const files = [relativeFile('repo/nested/a.txt'), relativeFile('repo/b.txt')]
+		const items = files.map(file => ({ kind: 'file', getAsFile: () => file }))
+		const transfer = { items, files } as unknown as DataTransfer
+		const source = await readDrop(transfer, localTools['version-control'].input)
+		expect(source?.name).toBe('repo')
+		expect(await paths(source!)).toEqual(['nested/a.txt', 'b.txt'])
+		await expect(readDrop(transfer, localTools.database.input)).rejects.toThrow('不支持目录')
 	})
 
 	it('captures every native dropped handle before awaiting and keeps mixed roots', async () => {
@@ -53,6 +85,7 @@ describe('local file sources', () => {
 		const source = (await pending)!
 		expect(source.handle).toBeUndefined()
 		expect(await paths(source)).toEqual(['project/a.md', 'b.md'])
+		await expect(readDrop(transfer, 'directory')).rejects.toThrow('一个文件夹')
 	})
 
 	it('does not remember an incomplete mixed drop as a single directory', async () => {

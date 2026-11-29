@@ -1,8 +1,9 @@
 'use client'
 
+import { rememberGitHub } from './recent-github'
 import { create } from 'zustand'
 import { BrowserDirectory } from './browser-directory'
-import type { LocalEntry } from '../local-files/source'
+import type { LocalDirectory } from '../local-files/source'
 import { VersionControlBridge } from './bridge'
 import { GitHubRestRepositoryDataSource } from './github-rest-repository-data-source'
 import { LocalAgentRepositoryDataSource, type RepositoryDataSource } from './repository-data-source'
@@ -28,7 +29,7 @@ type VersionControlState = {
 	workspaceKey: string | null
 	browserDirectory: BrowserDirectory | null
 	fileRevision: number
-	openLocalSource: (source: LocalEntry) => void
+	openLocalSource: (source: LocalDirectory) => void
 	authorizeLocalEditing: () => Promise<boolean>
 	disconnectAgent: () => void
 	agentBridge: VersionControlBridge | null
@@ -187,6 +188,7 @@ export const useVersionControlStore = create<VersionControlState>((set, get) => 
 		return run(set, async () => {
 			const repository = await GitHubRestRepositoryDataSource.open(url)
 			const overview = await repository.connectHistory()
+			rememberGitHub(overview.displayName)
 			get().repository?.dispose?.()
 			const historyGeneration = invalidateHistoryLoads()
 			set({ ...initialSession, browserDirectory: null, workspaceKey: repository.key, repository, overview, search: '', group: 'all', loading: true })

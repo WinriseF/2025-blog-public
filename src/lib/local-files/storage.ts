@@ -1,4 +1,5 @@
 import type { SessionSummary } from '@/lib/codex-session/types'
+import { allowsKind, localTools, type LocalTool } from './policy'
 import type { LocalHandle } from './source'
 
 export type SavedSource = { id: string; handle: LocalHandle; path?: string }
@@ -38,20 +39,17 @@ async function transaction<T>(stores: string[], mode: IDBTransactionMode, work: 
 	return result
 }
 
-export const loadSource = (tool: string) => transaction(['sources'], 'readonly', tx => value<SavedSource | undefined>(tx.objectStore('sources').get(tool)))
+export const loadSource = (tool: LocalTool) => transaction(['sources'], 'readonly', tx => value<SavedSource | undefined>(tx.objectStore('sources').get(tool)))
 
-export type RecentFile = { id: string; handle: FileSystemFileHandle }
-
-export async function loadRecentFiles(tool: string): Promise<RecentFile[]> {
+export async function loadRecentFiles(tool: LocalTool): Promise<SavedSource[]> {
 	const row = await transaction(['sources'], 'readonly', tx =>
-		value<RecentFile[] | SavedSource | undefined>(tx.objectStore('sources').get(tool))
+		value<SavedSource[] | SavedSource | undefined>(tx.objectStore('sources').get(tool))
 	)
-	if (Array.isArray(row)) return row
-	// The first version stored one handle per tool, including directories.
-	return row?.handle.kind === 'file' ? [{ id: row.id, handle: row.handle }] : []
+	const files = Array.isArray(row) ? row : row ? [row] : []
+	return files.filter(file => allowsKind(localTools[tool].input, file.handle.kind))
 }
 
-export function updateRecentFiles(tool: string, change: (files: RecentFile[]) => Promise<RecentFile[]> | RecentFile[]) {
+export function updateRecentFiles(tool: LocalTool, change: (files: SavedSource[]) => Promise<SavedSource[]> | SavedSource[]) {
 	// isSameEntry is async, so do the comparison outside a live IDB transaction.
 	return navigator.locks.request('toolbox-recents:' + tool, async () => {
 		const files = await change(await loadRecentFiles(tool))
@@ -60,7 +58,7 @@ export function updateRecentFiles(tool: string, change: (files: RecentFile[]) =>
 	})
 }
 
-export function rememberRecentFile(tool: string, handle: FileSystemFileHandle) {
+export function rememberRecentFile(tool: LocalTool, handle: LocalHandle) {
 	return updateRecentFiles(tool, async files => {
 		const matches = await Promise.all(files.map(file => handle.isSameEntry(file.handle).catch(() => false)))
 		const id = files[matches.indexOf(true)]?.id ?? crypto.randomUUID()
@@ -68,7 +66,7 @@ export function rememberRecentFile(tool: string, handle: FileSystemFileHandle) {
 	})
 }
 
-export function saveSource(tool: string, source: SavedSource | null) {
+export function saveSource(tool: LocalTool, source: SavedSource | null) {
 	return transaction(['sources', 'session-summaries'], 'readwrite', async tx => {
 		const sources = tx.objectStore('sources')
 		const previous = await value<SavedSource | undefined>(sources.get(tool))
@@ -104,7 +102,7 @@ export function saveSummaries(source: string, currentPaths: Set<string>, changed
 	})
 }
 
-export function saveSelectedPath(tool: string, id: string, path: string) {
+export function saveSelectedPath(tool: LocalTool, id: string, path: string) {
 	return transaction(['sources'], 'readwrite', async tx => {
 		const store = tx.objectStore('sources')
 		const source = await value<SavedSource | undefined>(store.get(tool))

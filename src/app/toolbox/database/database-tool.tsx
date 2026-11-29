@@ -37,7 +37,11 @@ const formatBytes = (bytes: number) => (bytes >= 1e9 ? `${(bytes / 1e9).toFixed(
 
 export function DatabaseTool() {
 	const db = useDatabaseWorkspace()
-	const access = useLocalFiles('database', false, db.open)
+	const access = useLocalFiles('database', async ({ source }, signal) => {
+		const file = await source.getFile()
+		signal.throwIfAborted()
+		return db.open(file)
+	})
 	const [sidebar, setSidebar] = useState(false)
 	useEffect(() => setSidebar(Boolean(db.info)), [db.info])
 	const [sidebarWidth, setSidebarWidth] = useState(232)
@@ -67,7 +71,7 @@ export function DatabaseTool() {
 	const views = db.info?.objects.filter(object => object.type === 'view') || []
 	const selectedObject = db.info?.objects.find(object => object.name === db.table)
 	const readingLabel = db.counting ? '正在统计行数' : selectedObject?.type === 'view' && db.tab !== 'sql' ? '正在计算视图' : '正在读取'
-	const fileActions = (compact = false) => <LocalFileActions access={access} fileLabel='选择 SQLite 文件' compact={compact} />
+	const fileActions = (compact = false) => <LocalFileActions access={access} fileLabel='选择 SQLite 文件' layout={compact ? 'menu' : 'panel'} inlineError={!compact} />
 	const switchTab = (tab: 'data' | 'structure' | 'sql') => {
 		if (tab === 'sql') db.showSql()
 		else db.setTab(tab)
@@ -187,7 +191,7 @@ export function DatabaseTool() {
 		<section
 			className={styles.workspace}
 			aria-label='数据库工作台'
-			{...access.dropHandlers()}>
+			{...access.dropHandlers}>
 			<header className={styles.titlebar}>
 				<Link href='/toolbox' className={styles.back} title='返回工具箱' aria-label='返回工具箱'>
 					<ArrowLeft size={15} />

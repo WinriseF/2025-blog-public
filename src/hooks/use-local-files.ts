@@ -1,186 +1,164 @@
 'use client'
 
 import { useEffect, useRef, useState, type DragEvent } from 'react'
-import { fromFiles, fromHandle, permission, pickSource, readDrop, type LocalEntry, type LocalFile } from '@/lib/local-files/source'
-import { loadSource, saveSource, saveSelectedPath, type SavedSource, loadRecentFiles, rememberRecentFile, updateRecentFiles, type RecentFile } from '@/lib/local-files/storage'
+import { allowsKind, bindsHandle, localTools, requireInput, type EntryKind, type LocalTool } from '@/lib/local-files/policy'
+import { fromFiles, fromHandle, permission, pickSource, readDrop, type LocalDirectory, type LocalEntry, type LocalFile } from '@/lib/local-files/source'
+import { loadSource, saveSource, saveSelectedPath, loadRecentFiles, rememberRecentFile, updateRecentFiles, type SavedSource } from '@/lib/local-files/storage'
 
-export type LocalWorkspace = { source: LocalEntry; savedId?: string; path?: string; automatic?: boolean }
+export type LocalWorkspace<S extends LocalEntry = LocalEntry> = { source: S; savedId?: string; path?: string }
 export type SourceGuard = (action: () => Promise<void>, replacesDocument?: boolean) => void | Promise<unknown>
-const runDirectly: SourceGuard = action => action()
+const directly: SourceGuard = action => action()
 const restored = (saved: SavedSource): LocalWorkspace => ({ source: fromHandle(saved.handle), savedId: saved.id, path: saved.path })
-const errorMessage = (error: unknown) => (error instanceof Error ? error.message : String(error))
+type SourceByInput = { file: LocalFile; directory: LocalDirectory; mixed: LocalEntry }
+type ToolSource<T extends LocalTool> = SourceByInput[(typeof localTools)[T]['input']]
+type OpenReason = 'select' | 'recent' | 'restore' | 'auto' | 'refresh'
 
-export function useLocalFiles(tool: string, rememberFiles = false, openSingleFile?: (file: File) => Promise<boolean>) {
-	const singleFile = !!openSingleFile
-	const selection = useRef(0)
-	const openRef = useRef(openSingleFile)
-	openRef.current = openSingleFile
-	const [recent, setRecent] = useState<RecentFile[]>([])
+export function useLocalFiles<T extends LocalTool>(
+	tool: T,
+	onOpen: (workspace: LocalWorkspace<ToolSource<T>>, signal: AbortSignal, automatic: boolean) => void | boolean | Promise<void | boolean>,
+	guard: SourceGuard = directly
+) {
+	const { input, memory } = localTools[tool]
 	const sessionKey = 'toolbox-open:' + tool
+	const [recent, setRecent] = useState<SavedSource[]>([])
 	const [saved, setSaved] = useState<SavedSource | null>(null)
 	const [current, setCurrent] = useState<LocalWorkspace | null>(null)
 	const [busy, setBusy] = useState(true)
 	const [error, setError] = useState('')
-	const locked = useRef(true)
+	const operation = useRef<AbortController | null>(null)
+	const callbacks = useRef({ onOpen, guard })
+	callbacks.current = { onOpen, guard }
 
-	useEffect(() => {
-		let cancelled = false
-		void (async () => {
-			try {
-				if (singleFile) {
-					const files = await loadRecentFiles(tool)
-					if (cancelled) return
-					setRecent(files)
-					const activeId = sessionStorage.getItem(sessionKey)
-					const last = files.find(file => file.id === activeId)
-					if (last && await permission(last.handle) === 'granted' && !cancelled) {
-						const file = await last.handle.getFile()
-						if (cancelled) return
-						const opened = await openRef.current?.(file)
-						if (opened && !cancelled && sessionStorage.getItem(sessionKey) === activeId) setCurrent(restored(last))
-					}
-					return
-				}
-				const source = await loadSource(tool)
-				if (cancelled || !source) return
-				setSaved(source)
-				if ((await permission(source.handle)) === 'granted' && !cancelled) setCurrent({ ...restored(source), automatic: true })
-			} catch {
-				/* The remembered source remains available for an explicit retry. */
-			} finally {
-				if (!cancelled) {
-					locked.current = false
-					setBusy(false)
-				}
-			}
-		})()
-		return () => {
-			cancelled = true
-			selection.current++
-		}
-	}, [tool, singleFile, sessionKey])
-
-	async function run(action: () => Promise<unknown>) {
-		if (locked.current) return
-		locked.current = true
+	async function run(action: (signal: AbortSignal) => void | Promise<unknown>) {
+		if (operation.current) return
+		const controller = new AbortController()
+		operation.current = controller
 		setBusy(true)
 		setError('')
 		try {
-			await action()
+			await action(controller.signal)
 		} catch (error) {
-			if (!(error instanceof DOMException && error.name === 'AbortError')) setError(errorMessage(error))
+			if (!controller.signal.aborted && !(error instanceof DOMException && error.name === 'AbortError'))
+				setError(error instanceof Error ? error.message : String(error))
 		} finally {
-			locked.current = false
-			setBusy(false)
-		}
-	}
-
-	async function adopt(source: LocalEntry, guard: SourceGuard) {
-		if (singleFile) {
-			if (source.kind !== 'file') throw new Error('请一次选择或拖入一个文件，不支持目录。')
-			await openRecentSource(source)
-			return
-		}
-		const handle = source.handle
-		const remember = handle && (handle.kind === 'directory' || (rememberFiles && saved?.handle.kind !== 'directory'))
-		const same = remember && saved && (await handle.isSameEntry(saved.handle).catch(() => false))
-		const binding: SavedSource | null = remember ? (same ? { ...saved, handle } : { id: crypto.randomUUID(), handle }) : null
-		await guard(
-			async () => {
-				if (binding) {
-					try {
-						const next = await saveSource(tool, binding)
-						if (next) {
-							setSaved(next)
-							setCurrent(restored(next))
-							return
-						}
-					} catch {
-						setError('已打开，但浏览器无法记住此位置。')
-					}
-				}
-				setCurrent({ source })
-			},
-			source.kind === 'file' || !!binding?.path
-		)
-	}
-
-	async function openRecentSource(source: LocalFile) {
-		const id = selection.current
-		const file = await source.getFile()
-		if (id !== selection.current || !await openRef.current?.(file)) return
-		if (id !== selection.current) return
-		setCurrent({ source })
-		sessionStorage.removeItem(sessionKey)
-		if (!source.handle) return
-		try {
-			const files = await rememberRecentFile(tool, source.handle)
-			setRecent(files)
-			if (id !== selection.current) return
-			setCurrent({ source, savedId: files[0].id })
-			sessionStorage.setItem(sessionKey, files[0].id)
-		} catch {
-			setError('数据库已打开，但未能保存到最近打开。')
-		}
-	}
-	function openRecent(file: RecentFile) {
-		return run(async () => {
-			if (await permission(file.handle, 'read', true) !== 'granted') throw new Error('未获得读取权限，请重新打开或选择此文件。')
-			await adopt(fromHandle(file.handle), runDirectly)
-		})
-	}
-	async function removeRecent(id: string) {
-		setError('')
-		try {
-			setRecent(await updateRecentFiles(tool, files => files.filter(file => file.id !== id)))
-			if (sessionStorage.getItem(sessionKey) === id) sessionStorage.removeItem(sessionKey)
-		} catch (error) {
-			setError(errorMessage(error))
-		}
-	}
-	function closeFile() {
-		selection.current++
-		setCurrent(null)
-		setError('')
-		sessionStorage.removeItem(sessionKey)
-	}
-	function pick(kind: LocalEntry['kind'], guard = runDirectly) {
-		return run(async () => adopt(await pickSource(`toolbox-${tool}`, kind, 'read', !singleFile), guard))
-	}
-	function importFiles(files: File[], guard = runDirectly) {
-		if (files.length) return run(async () => adopt(await fromFiles(files), guard))
-	}
-	function dropHandlers(guard = runDirectly) {
-		return {
-			onDragOver(event: DragEvent) {
-				if (event.dataTransfer.types.includes('Files')) event.preventDefault()
-			},
-			onDrop(event: DragEvent) {
-				if (!event.dataTransfer.types.includes('Files')) return
-				event.preventDefault()
-				// Capture the drop handles synchronously inside run, before any await.
-				void run(async () => {
-					const source = await readDrop(event.dataTransfer)
-					if (!source) throw new Error('没有可读取的文件或目录')
-					await adopt(source, guard)
-				})
+			if (operation.current === controller) {
+				operation.current = null
+				setBusy(false)
 			}
 		}
 	}
-	async function reopen(workspace: LocalWorkspace, guard: SourceGuard, request = false) {
-		const handle = workspace.source.handle
-		if (handle && (await permission(handle, 'read', request)) !== 'granted') throw new Error('未获得读取权限，请恢复访问或重新选择。')
-		await guard(async () => setCurrent(workspace), workspace.source.kind === 'file' || !!workspace.path)
+
+	async function open(workspace: LocalWorkspace, reason: OpenReason, signal: AbortSignal) {
+		const { source } = workspace
+		const { handle } = source
+		requireInput(input, source.kind)
+		if (handle && reason !== 'select') {
+			const granted = await permission(handle, 'read', reason === 'recent' || reason === 'restore')
+			if (granted !== 'granted') {
+				if (reason === 'auto') return
+				throw new Error('未获得读取权限，请恢复访问或重新选择。')
+			}
+		}
+		// Probe the root before a workspace switch can discard a draft. Never walk its children here.
+		if (source.kind === 'directory' && source.handle) for await (const _ of source.entries()) break
+
+		let binding: SavedSource | undefined
+		if (reason === 'select' && handle && bindsHandle(memory, handle.kind, saved?.handle.kind)) {
+			const same = saved && await handle.isSameEntry(saved.handle).catch(() => false)
+			binding = same ? { ...saved, handle } : { id: crypto.randomUUID(), handle }
+			workspace = { source, savedId: binding.id, path: binding.path }
+		}
+		signal.throwIfAborted()
+		await callbacks.current.guard(async () => {
+			signal.throwIfAborted()
+			// requireInput above narrows the runtime source to this tool's declared input.
+			const accepted = await callbacks.current.onOpen(workspace as LocalWorkspace<ToolSource<T>>, signal, reason === 'auto')
+			if (accepted === false) return
+			signal.throwIfAborted()
+			try {
+				if (binding) setSaved(await saveSource(tool, binding))
+				if (memory === 'recent' && (reason === 'select' || reason === 'recent')) {
+					const files = handle ? await rememberRecentFile(tool, handle) : null
+					if (files) setRecent(files)
+					signal.throwIfAborted()
+					if (files) sessionStorage.setItem(sessionKey, files[0].id)
+					else sessionStorage.removeItem(sessionKey)
+				}
+			} catch {
+				signal.throwIfAborted()
+				if (memory === 'recent') sessionStorage.removeItem(sessionKey)
+				setError('已打开，但浏览器无法记住此位置。')
+			}
+			signal.throwIfAborted()
+			setCurrent(workspace)
+		}, source.kind === 'file' || !!workspace.path)
 	}
-	function restore(guard = runDirectly) {
-		if (saved) return run(() => reopen(restored(saved), guard, true))
+
+	useEffect(() => {
+		void run(async signal => {
+			let last: SavedSource | undefined
+			if (memory === 'recent') {
+				const files = await loadRecentFiles(tool)
+				signal.throwIfAborted()
+				setRecent(files)
+				const active = sessionStorage.getItem(sessionKey)
+				last = files.find(file => file.id === active)
+			} else {
+				last = await loadSource(tool)
+				signal.throwIfAborted()
+				if (!last || !allowsKind(input, last.handle.kind) || !bindsHandle(memory, last.handle.kind)) return
+				setSaved(last)
+			}
+			if (last) await open(restored(last), 'auto', signal)
+		})
+		return () => {
+			operation.current?.abort()
+			operation.current = null
+		}
+	}, [tool])
+
+	function pick(kind: EntryKind) {
+		return run(async signal => open({ source: await pickSource('toolbox-' + tool, kind, input) }, 'select', signal))
 	}
-	function refresh(guard = runDirectly, path?: string) {
-		if (!current) return
-		const source = current.source
-		if (singleFile && source.kind === 'file') return run(async () => { await openRef.current?.(await source.getFile()) })
-		const nextPath = path ?? (current.savedId === saved?.id ? saved?.path : current.path)
-		return run(() => reopen({ ...current, path: nextPath, automatic: false }, guard))
+	function importFiles(files: File[]) {
+		if (files.length) return run(async signal => open({ source: await fromFiles(files, input) }, 'select', signal))
+	}
+	const dropHandlers = {
+		onDragOver(event: DragEvent) {
+			if (event.dataTransfer.types.includes('Files')) event.preventDefault()
+		},
+		onDrop(event: DragEvent) {
+			if (!event.dataTransfer.types.includes('Files')) return
+			event.preventDefault()
+			void run(async signal => {
+				const source = await readDrop(event.dataTransfer, input)
+				if (!source) throw new Error('没有可读取的文件或目录')
+				await open({ source }, 'select', signal)
+			})
+		}
+	}
+	function openRecent(file: SavedSource) {
+		return run(signal => open(restored(file), 'recent', signal))
+	}
+	function restore() {
+		if (saved) return run(signal => open(restored(saved), 'restore', signal))
+	}
+	function refresh(path?: string) {
+		if (current) return run(signal => open({ ...current, path: path ?? (current.savedId === saved?.id ? saved?.path : current.path) }, 'refresh', signal))
+	}
+	async function removeRecent(id: string) {
+		try {
+			setRecent(await updateRecentFiles(tool, files => files.filter(file => file.id !== id)))
+			if (sessionStorage.getItem(sessionKey) === id) sessionStorage.removeItem(sessionKey)
+		} catch {
+			setError('无法移除最近打开记录。')
+		}
+	}
+	function closeFile() {
+		operation.current?.abort()
+		setCurrent(null)
+		setError('')
+		sessionStorage.removeItem(sessionKey)
 	}
 	function forget() {
 		return run(async () => {
@@ -188,7 +166,6 @@ export function useLocalFiles(tool: string, rememberFiles = false, openSingleFil
 			setSaved(null)
 		})
 	}
-
 	async function rememberPath(workspace: LocalWorkspace, path: string) {
 		if (!workspace.savedId || workspace.savedId !== saved?.id) return
 		try {
@@ -199,6 +176,6 @@ export function useLocalFiles(tool: string, rememberFiles = false, openSingleFil
 		}
 	}
 
-	return { singleFile, recent, openRecent, removeRecent, closeFile, saved, current, busy, error, setError, pick, importFiles, dropHandlers, restore, refresh, forget, rememberPath }
+	return { run, input, memory, recent, openRecent, removeRecent, closeFile, saved, current, busy, error, setError, pick, importFiles, dropHandlers, restore, refresh, forget, rememberPath }
 }
 export type LocalAccess = ReturnType<typeof useLocalFiles>

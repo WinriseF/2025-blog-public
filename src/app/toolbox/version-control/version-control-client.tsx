@@ -5,11 +5,17 @@ import { useLocalFiles } from '@/hooks/use-local-files'
 import { subscribeVersionControlCallbacks } from '@/lib/version-control/launch-client'
 import { useVersionControlStore } from '@/lib/version-control/store'
 import { RepositoryLaunch } from './repository-launch'
+import { useWorkspaceFiles } from './use-workspace-files'
 import { Workbench } from './workbench'
 
 export function VersionControlClient() {
 	const [supported, setSupported] = useState(false)
-	const access = useLocalFiles('version-control')
+	const files = useWorkspaceFiles()
+	const access = useLocalFiles('version-control', ({ source }, _signal, automatic) => {
+		const store = useVersionControlStore.getState()
+		if (automatic && (store.repository || store.loading || store.connection !== 'idle')) return false
+		store.openLocalSource(source)
+	}, files.guard)
 	const directory = useVersionControlStore(state => state.browserDirectory)
 	const repository = useVersionControlStore(state => state.repository)
 	const connect = useVersionControlStore(state => state.connect)
@@ -29,13 +35,5 @@ export function VersionControlClient() {
 		}
 	}, [connect, disconnect])
 
-	useEffect(() => {
-		const workspace = access.current
-		if (!workspace) return
-		const store = useVersionControlStore.getState()
-		if (workspace.automatic && (store.repository || store.loading || store.connection !== 'idle')) return
-		store.openLocalSource(workspace.source)
-	}, [access.current])
-
-	return directory || repository ? <Workbench access={access} /> : <RepositoryLaunch supported={supported} access={access} />
+	return directory || repository ? <Workbench files={files} access={access} /> : <RepositoryLaunch supported={supported} access={access} />
 }

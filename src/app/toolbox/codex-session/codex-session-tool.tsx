@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { LocalFileActions } from '@/components/local-file-actions'
 import { useLocalFiles } from '@/hooks/use-local-files'
+import type { LocalEntry, LocalFile } from '@/lib/local-files/source'
 import type { SessionCollectionFilters, SessionSummary } from '@/lib/codex-session/types'
 import { CollectionDashboard } from './collection-dashboard'
 import { SessionDetail } from './session-detail'
@@ -12,40 +13,38 @@ import { useSessionParser } from './use-session-parser'
 
 type ToolMode = 'import' | 'collection' | 'detail'
 
+function isSessionFile(source: LocalEntry): source is LocalFile {
+	return source.kind === 'file' && /\.jsonl$/i.test(source.name)
+}
+
 export function CodexSessionTool() {
 	const detail = useSessionParser()
 	const collection = useSessionCollection()
-	const access = useLocalFiles('codex-session')
 	const [mode, setMode] = useState<ToolMode>('import')
 	const [collectionFilters, setCollectionFilters] = useState<SessionCollectionFilters>({})
 	const opening = useRef(0)
 	const backToTimeline = collection.state.status === 'success'
 
-	useEffect(() => setCollectionFilters({}), [access.current?.source])
-	useEffect(() => {
-		const workspace = access.current
-		if (!workspace) return
-		const id = ++opening.current
-		const source = workspace.source
-		detail.clear()
-		if (source.kind === 'file' && /\.jsonl$/i.test(source.name)) {
+	const access = useLocalFiles('codex-session', async ({ source }, signal) => {
+		if (isSessionFile(source)) {
+			const file = await source.getFile()
+			signal.throwIfAborted()
 			collection.clear()
 			setMode('detail')
-			void source
-				.getFile()
-				.then(file => {
-					if (opening.current === id) detail.parse(file)
-				})
-				.catch(error => {
-					if (opening.current === id) access.setError(String(error))
-				})
+			detail.parse(file)
 		} else {
+			detail.clear()
 			setMode('collection')
-			void collection.parse(source, workspace.savedId === access.saved?.id ? workspace.savedId : undefined)
 		}
-		return () => {
-			opening.current++
-		}
+		opening.current++
+	})
+	useEffect(() => setCollectionFilters({}), [access.current?.source])
+	// Start the scan after the directory binding is committed, so cache writes see its ID.
+	useEffect(() => {
+		const workspace = access.current
+		if (workspace && !isSessionFile(workspace.source))
+			void collection.parse(workspace.source, workspace.savedId === access.saved?.id ? workspace.savedId : undefined)
+		return () => { opening.current++ }
 	}, [access.current])
 
 	const openSession = async (session: SessionSummary) => {
@@ -115,5 +114,5 @@ export function CodexSessionTool() {
 		)
 	}
 
-	return <div {...access.dropHandlers()}>{content}</div>
+	return <div {...access.dropHandlers}>{content}</div>
 }

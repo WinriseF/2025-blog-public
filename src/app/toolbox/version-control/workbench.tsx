@@ -13,14 +13,13 @@ import { DiffDetail } from './diff-detail'
 import { DiffModal } from './diff-modal'
 import { RepositoryCandidatePicker } from './repository-candidate-picker'
 import { WorkspaceFilePanel } from './workspace-file-panel'
-import { useWorkspaceFiles } from './use-workspace-files'
+import type { useWorkspaceFiles } from './use-workspace-files'
 import { WorkspaceChoiceDialog } from './workspace-choice'
 import { RepositoryTree } from './repository-tree'
 import type { RepositoryViewMode } from './repository-sidebar-header'
 
-export function Workbench({ access }: { access: LocalAccess }) {
+export function Workbench({ access, files }: { access: LocalAccess; files: ReturnType<typeof useWorkspaceFiles> }) {
 	const router = useRouter()
-	const files = useWorkspaceFiles()
 	const directory = useVersionControlStore(state => state.browserDirectory)
 	const selectRepository = useVersionControlStore(state => state.selectRepository)
 	const workspaceKey = useVersionControlStore(state => state.workspaceKey)
@@ -44,7 +43,7 @@ export function Workbench({ access }: { access: LocalAccess }) {
 	const closeRepository = useVersionControlStore(state => state.closeRepository)
 	const clearError = useVersionControlStore(state => state.clearError)
 	const openDiffFile = useVersionControlStore(state => state.openFile)
-	const visibleError = error || (viewMode === 'history' ? files.error : null)
+	const visibleError = access.error || error || (viewMode === 'history' ? files.error : null)
 
 	useEffect(() => {
 		setViewMode(repository ? 'history' : 'files')
@@ -112,10 +111,10 @@ export function Workbench({ access }: { access: LocalAccess }) {
 	}, [graphWidth])
 
 	return (
-		<main {...access.dropHandlers(files.guard)} className='bg-background text-primary fixed inset-0 z-[110] grid grid-rows-[48px_minmax(0,1fr)]'>
+		<main {...access.dropHandlers} className='bg-background text-primary fixed inset-0 z-[110] grid grid-rows-[48px_minmax(0,1fr)]'>
 			<header className='relative z-20 border-border bg-background/95 flex items-center border-b px-3 backdrop-blur-xl'>
 				<button
-					onClick={() => void files.guard(async () => { await closeRepository(); router.push('/toolbox') })}
+					onClick={() => void files.guard(async () => { await closeRepository(); access.closeFile(); router.push('/toolbox') })}
 					className='border-border bg-article/70 text-secondary hover:border-brand/40 hover:text-primary flex h-8 items-center gap-2 rounded-lg border px-2.5 text-xs transition max-lg:h-10'>
 					<ArrowLeft size={14} />
 					<span className='hidden sm:inline'>工具箱</span>
@@ -134,7 +133,7 @@ export function Workbench({ access }: { access: LocalAccess }) {
 					) : null}
 				</div>
 				<div className='ml-auto flex items-center gap-1'>
-					<LocalFileActions access={access} guard={files.guard} compact refresh={() => void files.guard(refresh)} />
+					<LocalFileActions access={access} layout='menu' inlineError={false} refresh={() => void files.guard(refresh)} />
 					<button onClick={files.toggleEditable} disabled={!files.canEdit || files.saving} aria-pressed={files.editable} title={files.canEdit ? directory ? '切换工作区编辑模式' : '选择当前仓库的同一个根文件夹，授权浏览器编辑' : '当前仓库只读'} className={`mr-2 flex items-center gap-1 rounded px-2 py-2 text-[11px] hover:bg-primary/5 disabled:cursor-default ${files.editable ? 'text-brand' : 'text-emerald-400'}`}>
 						{files.editable ? <LockKeyholeOpen size={14} /> : <LockKeyhole size={14} />}{files.editable ? '可编辑' : '只读'}
 					</button>
@@ -146,7 +145,7 @@ export function Workbench({ access }: { access: LocalAccess }) {
 						<RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
 					</button>
 					<button
-						onClick={() => void files.guard(repository?.source === 'local-agent' ? selectRepository : closeRepository)}
+						onClick={() => void files.guard(repository?.source === 'local-agent' ? selectRepository : async () => { await closeRepository(); access.closeFile() })}
 						title={repository?.source === 'local-agent' ? '切换项目' : '返回仓库选择'}
 						className='text-secondary hover:text-primary flex size-10 items-center justify-center rounded p-2 lg:size-auto'>
 						<FolderSync size={16} />
@@ -206,7 +205,7 @@ export function Workbench({ access }: { access: LocalAccess }) {
 			</div>
 			{visibleError && (
 				<button
-					onClick={() => { clearError(); files.clearError() }}
+					onClick={() => { clearError(); files.clearError(); access.setError('') }}
 					className='fixed right-4 bottom-4 z-[150] max-w-md rounded-lg border border-red-400/35 bg-red-950/90 px-4 py-3 text-left text-xs text-red-200 shadow-xl'>
 					{visibleError}
 				</button>

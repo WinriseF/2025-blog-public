@@ -1,9 +1,10 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Cable, FolderGit2, Github } from 'lucide-react'
 import { motion } from 'motion/react'
-import { LocalFileActions } from '@/components/local-file-actions'
+import { LocalFileActions, RecentList } from '@/components/local-file-actions'
+import { recentGitHub } from '@/lib/version-control/recent-github'
 import type { LocalAccess } from '@/hooks/use-local-files'
 import { createVersionControlLaunchRequest, launchVersionControlAgent } from '@/lib/version-control/launch-client'
 import { useVersionControlStore } from '@/lib/version-control/store'
@@ -12,6 +13,8 @@ import { RepositoryCandidatePicker } from './repository-candidate-picker'
 export function RepositoryLaunch({ supported, access }: { supported: boolean; access: LocalAccess }) {
 	const [mode, setMode] = useState<'github' | 'local'>('github')
 	const [repositoryUrl, setRepositoryUrl] = useState('')
+	const [recentRepos, setRecentRepos] = useState<string[]>([])
+	useEffect(() => setRecentRepos(recentGitHub()), [])
 	const connection = useVersionControlStore(state => state.connection)
 	const loading = useVersionControlStore(state => state.loading)
 	const error = useVersionControlStore(state => state.error)
@@ -39,7 +42,7 @@ export function RepositoryLaunch({ supported, access }: { supported: boolean; ac
 	}
 
 	return (
-		<main {...access.dropHandlers()} className='mx-auto flex min-h-[100dvh] w-full max-w-[860px] items-center px-6 py-24 text-sm max-sm:px-4'>
+		<main {...access.dropHandlers} className='mx-auto flex min-h-[100dvh] w-full max-w-[860px] items-center px-6 py-24 text-sm max-sm:px-4'>
 			<div className='grid w-full gap-12 lg:grid-cols-[360px_420px] lg:items-center lg:justify-center'>
 				<motion.section initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}>
 					<h1 className='text-primary text-5xl font-semibold tracking-[-.045em] max-sm:text-3xl'>版本控制器</h1>
@@ -81,6 +84,10 @@ export function RepositoryLaunch({ supported, access }: { supported: boolean; ac
 								<Github size={18} />
 								{loading ? '正在读取…' : '打开仓库'}
 							</button>
+							<RecentList busy={loading} items={recentRepos.map(name => ({
+								id: name, name, Icon: Github, open: () => void openRemoteRepository(name),
+								remove: () => setRecentRepos(recentGitHub(names => names.filter(item => item !== name)))
+							}))} />
 						</form>
 					) : (
 						<div className='relative'>
@@ -101,14 +108,12 @@ export function RepositoryLaunch({ supported, access }: { supported: boolean; ac
 								{connected ? <FolderGit2 size={18} /> : <Cable size={18} />}
 								{connected ? '选择项目' : '连接 Agent'}
 							</button>
-							<p className='text-secondary mt-3 text-xs leading-5'>连接 Agent 可查看 Git / SVN 历史。</p>
-							{!supported && <p className='text-secondary mt-2 text-xs'>Agent 需要支持 WebTransport 的 Windows 浏览器。</p>}
+							<div className='mt-3'>
+								<LocalFileActions access={access} layout='launch' inlineError={false} />
+							</div>
 						</div>
 					)}
-					<div className='relative mt-5 border-t border-border pt-4'>
-						<p className='text-secondary mb-3 text-xs'>直接浏览本地文件或拖入文件夹</p>
-						<LocalFileActions access={access} />
-					</div>
+					{access.error && <p role='alert' className='mt-3 text-xs text-rose-500'>{access.error}</p>}
 				</motion.section>
 			</div>
 			<RepositoryCandidatePicker />
