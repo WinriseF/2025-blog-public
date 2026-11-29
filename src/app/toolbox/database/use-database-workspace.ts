@@ -42,6 +42,7 @@ function createDocument(id: string, kind: Document['kind'], title: string, sql =
 
 export function useDatabaseWorkspace() {
 	const client = useRef<DatabaseClient | null>(null)
+	const opening = useRef<DatabaseClient | null>(null)
 	const task = useRef(0)
 	const sqlSerial = useRef(0)
 	const [info, setInfo] = useState<DatabaseInfo | null>(null)
@@ -63,6 +64,7 @@ export function useDatabaseWorkspace() {
 		client.current = new DatabaseClient()
 		return () => {
 			task.current++
+			opening.current?.dispose()
 			client.current?.dispose()
 			void cleanDatabaseScratch().catch(() => {})
 		}
@@ -106,26 +108,33 @@ export function useDatabaseWorkspace() {
 		setActiveId('')
 		sqlSerial.current = 0
 	}
-	function open(file?: File) {
-		if (!file) return
-		resetDatabase()
-		void perform('', async id => {
-			const opened = await client.current!.open(file)
-			if (id !== task.current) return
-			setInfo(opened)
-			const first = opened.objects.find(object => object.type === 'table') || opened.objects[0]
-			if (first) {
-				const document = createDocument(`table:${first.name}`, 'table', first.name)
-				setDocuments([document])
-				setActiveId(document.id)
-				setOperation({ owner: document.id, kind: 'read' })
-				try {
-					await loadTable(document, id)
-				} catch (e) {
-					if (id === task.current) patch(document.id, { error: e instanceof Error ? e.message : '操作失败。' })
+	async function open(file: File) {
+		const candidate = new DatabaseClient()
+		opening.current?.dispose()
+		opening.current = candidate
+		let accepted = false
+		await perform('', async id => {
+			try {
+				const opened = await candidate.open(file)
+				if (id !== task.current) return
+				client.current?.dispose()
+				client.current = candidate
+				accepted = true
+				resetDatabase()
+				setInfo(opened)
+				const first = opened.objects.find(object => object.type === 'table') || opened.objects[0]
+				if (first) {
+					const document = createDocument(`table:${first.name}`, 'table', first.name)
+					setDocuments([document])
+					setActiveId(document.id)
+					void perform(document.id, readId => loadTable(document, readId))
 				}
+			} finally {
+				if (!accepted) candidate.dispose()
+				if (opening.current === candidate) opening.current = null
 			}
 		})
+		return accepted
 	}
 	function browse(next: TableQuery) {
 		if (busy || !active || active.kind !== 'table') return
@@ -195,7 +204,8 @@ export function useDatabaseWorkspace() {
 	}
 	function cancel() {
 		task.current++
-		client.current?.cancel()
+		if (opening.current) opening.current.dispose()
+		else client.current?.cancel()
 		if (operation?.owner) patch(operation.owner, { notice: '查询已取消。' })
 		else setFileNotice('查询已取消。')
 		setOperation(null)
@@ -210,6 +220,7 @@ export function useDatabaseWorkspace() {
 	}
 	function close() {
 		task.current++
+		opening.current?.dispose()
 		client.current?.dispose()
 		resetDatabase()
 		setOperation(null)

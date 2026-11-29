@@ -2,6 +2,7 @@
 
 import { create } from 'zustand'
 import { BrowserDirectory } from './browser-directory'
+import type { LocalEntry } from '../local-files/source'
 import { VersionControlBridge } from './bridge'
 import { GitHubRestRepositoryDataSource } from './github-rest-repository-data-source'
 import { LocalAgentRepositoryDataSource, type RepositoryDataSource } from './repository-data-source'
@@ -27,7 +28,7 @@ type VersionControlState = {
 	workspaceKey: string | null
 	browserDirectory: BrowserDirectory | null
 	fileRevision: number
-	openLocalDirectory: () => Promise<void>
+	openLocalSource: (source: LocalEntry) => void
 	authorizeLocalEditing: () => Promise<boolean>
 	disconnectAgent: () => void
 	agentBridge: VersionControlBridge | null
@@ -116,15 +117,11 @@ export const useVersionControlStore = create<VersionControlState>((set, get) => 
 	workspaceKey: null,
 	browserDirectory: null,
 	fileRevision: 0,
-	openLocalDirectory: async () => {
-		try {
-			const directory = await BrowserDirectory.pick()
-			get().repository?.dispose?.()
-			get().disconnectAgent()
-			set({ ...initialSession, browserDirectory: directory, workspaceKey: directory.key, fileRevision: 0, error: null, loading: false })
-		} catch (error) {
-			if (!(error instanceof DOMException && error.name === 'AbortError')) set({ error: message(error) })
-		}
+	openLocalSource: source => {
+		const directory = new BrowserDirectory(source)
+		get().repository?.dispose?.()
+		get().disconnectAgent()
+		set({ ...initialSession, browserDirectory: directory, workspaceKey: directory.key, fileRevision: 0, error: null, loading: false })
 	},
 	authorizeLocalEditing: async () => {
 		const repository = get().repository

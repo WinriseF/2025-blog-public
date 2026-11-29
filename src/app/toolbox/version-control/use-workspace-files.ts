@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { useVersionControlStore } from '@/lib/version-control/store'
-import type { TextSnapshot } from '@/lib/version-control/browser-directory'
+import type { TextSnapshot } from '@/lib/local-files/text-file'
 import type { RepositoryTreeEntry } from '@/lib/version-control/types'
 import type { WorkspaceChoice } from './workspace-choice'
 
@@ -15,7 +15,7 @@ export function useWorkspaceFiles() {
 	const revision = useVersionControlStore(state => state.fileRevision)
 	const key = useVersionControlStore(state => state.workspaceKey)
 	const isBare = useVersionControlStore(state => state.overview?.isBare)
-	const canEdit = Boolean(directory || (repository?.source === 'local-agent' && !isBare))
+	const canEdit = Boolean(directory ? directory.canEdit : repository?.source === 'local-agent' && !isBare)
 	const [tabs, setTabs] = useState<Tab[]>([])
 	const [active, setActive] = useState<RepositoryTreeEntry | null>(null)
 	const [editable, setEditable] = useState(false)

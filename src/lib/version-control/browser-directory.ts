@@ -1,56 +1,56 @@
 import type { WorkspaceFileSource, DirectoryPage } from './repository-data-source'
-import type { RepositoryTreeEntry } from './types'
+import { fileAt, listDirectory, LOCAL_PAGE_SIZE, mapLimited, pathParts, permission, pickSource, supportsPicker, type LocalEntry } from '../local-files/source'
+import { decodeText, saveTextSnapshot, type TextSnapshot } from '../local-files/text-file'
 
-type DirectoryHandle = FileSystemDirectoryHandle & {
-	values(): AsyncIterableIterator<FileSystemHandle>
-	requestPermission(options: { mode: 'readwrite' }): Promise<PermissionState>
-}
-type WritableFile = FileSystemFileHandle & {
-	createWritable(): Promise<{ write(data: Uint8Array): Promise<void>; close(): Promise<void>; abort(): Promise<void> }>
-}
-export type TextSnapshot = { content: string; raw: string; bom: boolean; newline: '\n' | '\r\n' }
-export const TEXT_LIMIT = 2 * 1024 * 1024
 const hiddenEntry = (name: string) => name === '.git' || name === '.svn'
 
 export class BrowserDirectory implements WorkspaceFileSource {
 	readonly source = 'browser-directory'
 	readonly key = `browser-directory:${crypto.randomUUID()}`
-	private directories = new Map<string, RepositoryTreeEntry[]>()
+	private directories = new Map<string, LocalEntry[]>()
 
-	constructor(readonly handle: DirectoryHandle) {}
+	constructor(private readonly root: LocalEntry) {}
 
 	static async pick(mode: 'read' | 'readwrite' = 'read') {
-		const picker = (window as unknown as { showDirectoryPicker?: (options: object) => Promise<DirectoryHandle> }).showDirectoryPicker
-		if (!window.isSecureContext || !picker) throw new Error('请使用支持目录访问的 Chrome 或 Edge，通过 HTTPS 打开此页面。')
-		return new BrowserDirectory(await picker.call(window, { id: 'version-control-workspace', mode }))
+		if (!supportsPicker('directory')) throw new Error('请使用支持目录访问的 Chrome 或 Edge，通过 HTTPS 打开此页面。')
+		return new BrowserDirectory(await pickSource('toolbox-version-control', 'directory', mode))
 	}
 
-	get name() { return this.handle.name }
+	get name() {
+		return this.root.name
+	}
+	get canEdit() {
+		return !!this.root.handle
+	}
 
 	async enableWriting() {
-		if (await this.handle.requestPermission({ mode: 'readwrite' }) !== 'granted') throw new Error('未获得文件夹写入权限，仍保持只读。')
+		if (!this.root.handle || (await permission(this.root.handle, 'readwrite', true)) !== 'granted') throw new Error('未获得文件写入权限，仍保持只读。')
 	}
 
-	refresh() { this.directories.clear() }
+	refresh() {
+		this.directories = new Map()
+	}
 
-	async getDirectory(path: string, cursor: string | null, limit = 96): Promise<DirectoryPage> {
-		let entries = this.directories.get(path)
-		if (!entries) {
-			const directory = await this.directory(path)
-			entries = []
-			for await (const handle of directory.values()) {
-				if (hiddenEntry(handle.name)) continue
-				entries.push({ name: handle.name, path: path ? `${path}/${handle.name}` : handle.name, kind: handle.kind, size: null, isBinary: false })
-			}
-			entries.sort((a, b) => Number(b.kind === 'directory') - Number(a.kind === 'directory') || a.name.localeCompare(b.name))
-			this.directories.set(path, entries)
-		}
+	async getDirectory(path: string, cursor: string | null, limit = LOCAL_PAGE_SIZE): Promise<DirectoryPage> {
+		validatePath(path)
+		const cache = this.directories
+		const entries = cache.get(path) ?? (await listDirectory(this.root, path)).filter(entry => !hiddenEntry(entry.name))
+		cache.set(path, entries)
+
 		const start = Number(cursor || 0)
 		const end = start + limit
-		const items = entries.slice(start, end)
-		await Promise.all(items.map(async entry => {
-			if (entry.kind !== 'file' || entry.size !== null) return
-			try { entry.size = (await (await this.file(entry.path)).getFile()).size } catch { /* Keep unreadable entries visible. */ }
+		const items = await mapLimited(entries.slice(start, end), async entry => ({
+			name: entry.name,
+			path: path ? `${path}/${entry.name}` : entry.name,
+			kind: entry.kind,
+			size:
+				entry.kind === 'file'
+					? await entry.getFile().then(
+							file => file.size,
+							() => null
+						)
+					: null,
+			isBinary: false
 		}))
 		return { items, nextCursor: end < entries.length ? String(end) : null }
 	}
@@ -71,48 +71,17 @@ export class BrowserDirectory implements WorkspaceFileSource {
 	}
 
 	async saveText(path: string, content: string, baseline: TextSnapshot): Promise<TextSnapshot | null> {
-		const handle = await this.file(path) as WritableFile
-		const current = await decodeText(await handle.getFile())
-		if (current.raw !== baseline.raw) return null
-		const raw = (baseline.bom ? '\uFEFF' : '') + content.replace(/\r\n|\r|\n/g, baseline.newline)
-		const bytes = new TextEncoder().encode(raw)
-		if (bytes.length > TEXT_LIMIT) throw new Error('文件超过 2 MiB 编辑限制')
-		const writable = await handle.createWritable()
-		try {
-			await writable.write(bytes)
-			await writable.close()
-		} catch (error) {
-			await writable.abort().catch(() => {})
-			throw error
-		}
-		return { ...baseline, raw, content }
+		const file = await this.file(path)
+		if (!file.handle) throw new Error('当前文件仅支持只读预览')
+		return saveTextSnapshot(file.handle, content, baseline)
 	}
 
-	private async directory(path: string) {
-		let directory = this.handle
-		for (const name of parts(path)) directory = await directory.getDirectoryHandle(name) as DirectoryHandle
-		return directory
-	}
-
-	private async file(path: string) {
-		const names = parts(path)
-		const name = names.pop()
-		if (!name) throw new Error('文件路径为空')
-		return (await this.directory(names.join('/'))).getFileHandle(name)
+	private file(path: string) {
+		validatePath(path)
+		return fileAt(this.root, path)
 	}
 }
 
-function parts(path: string) {
-	if (!path) return []
-	const names = path.split('/')
-	if (names.some(name => !name || name === '.' || name === '..' || /[\\:]/.test(name) || name === '.git' || name === '.svn')) throw new Error('无效文件路径')
-	return names
-}
-
-export async function decodeText(file: Blob): Promise<TextSnapshot> {
-	if (file.size > TEXT_LIMIT) throw new Error('文件超过 2 MiB 预览和编辑限制')
-	const raw = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(await file.arrayBuffer())
-	if (raw.includes('\0')) throw new Error('二进制文件无法在线编辑')
-	const bom = raw.startsWith('\uFEFF')
-	return { raw, bom, newline: raw.includes('\r\n') ? '\r\n' : '\n', content: (bom ? raw.slice(1) : raw).replace(/\r\n|\r/g, '\n') }
+function validatePath(path: string) {
+	if (pathParts(path).some(name => /[\\:]/.test(name) || hiddenEntry(name))) throw new Error('无效文件路径')
 }

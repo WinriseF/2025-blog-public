@@ -1,14 +1,14 @@
 'use client'
 
-import { useState, type DragEvent } from 'react'
-import { ArrowLeft, FileJson2, FilePlus2, FolderOpen, FolderSearch2, RotateCcw, Trash2, X } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
+import { ArrowLeft, FileJson2, FolderSearch2, RotateCcw, Trash2, X } from 'lucide-react'
 import { isAuditCommand } from '@/lib/codex-session/command-semantics'
 import type { SessionParseResult } from '@/lib/codex-session/types'
 import { formatBytes, formatCompactNumber, formatDate, formatNumber, formatPercent } from './format'
 import { MetricLabel } from './metric-help'
 
 type SessionImportProps = {
-	onFiles: (files: File[]) => void
+	fileActions: ReactNode
 	progress?: {
 		currentName: string
 		bytesRead: number
@@ -16,25 +16,16 @@ type SessionImportProps = {
 		records: number
 		completedFiles?: number
 		totalFiles?: number
+		scanning?: boolean
+		reusedFiles?: number
 	}
 	error?: string
 	onCancel?: () => void
 }
 
-export function SessionImport({ onFiles, progress, error, onCancel }: SessionImportProps) {
+export function SessionImport({ fileActions, progress, error, onCancel }: SessionImportProps) {
 	const [dragging, setDragging] = useState(false)
 	const percent = progress?.totalBytes ? Math.min((progress.bytesRead / progress.totalBytes) * 100, 100) : 0
-
-	const takeFiles = (files: FileList | null) => {
-		const selected = Array.from(files ?? [])
-		if (selected.length) onFiles(selected)
-	}
-
-	const handleDrop = (event: DragEvent<HTMLDivElement>) => {
-		event.preventDefault()
-		setDragging(false)
-		takeFiles(event.dataTransfer.files)
-	}
 
 	return (
 		<section className='mx-auto flex min-h-[520px] max-w-3xl flex-col justify-center px-4 py-10 max-sm:min-h-[calc(100dvh-8rem)]'>
@@ -49,8 +40,9 @@ export function SessionImport({ onFiles, progress, error, onCancel }: SessionImp
 						<div className='min-w-0'>
 							<p className='truncate font-medium'>{progress.currentName}</p>
 							<p className='text-secondary mt-1 text-xs'>
-								{progress.totalFiles ? `${progress.completedFiles ?? 0} / ${progress.totalFiles} 个文件 · ` : ''}
-								{formatBytes(progress.bytesRead)} / {formatBytes(progress.totalBytes)} · {progress.records.toLocaleString('zh-CN')} 条记录
+								{progress.scanning ? `已发现 ${progress.totalFiles ?? 0} 个 JSONL 文件 · ` : progress.totalFiles ? `${progress.completedFiles ?? 0} / ${progress.totalFiles} 个文件 · ` : ''}
+								{progress.scanning ? '正在读取文件信息' : `${formatBytes(progress.bytesRead)} / ${formatBytes(progress.totalBytes)} · ${progress.records.toLocaleString('zh-CN')} 条记录`}
+								{!!progress.reusedFiles && ` · 复用 ${progress.reusedFiles} 个摘要`}
 							</p>
 						</div>
 						<button type='button' onClick={onCancel} className='text-secondary hover:text-primary flex shrink-0 items-center gap-1 rounded-full border border-border px-3 py-1.5 text-xs transition'>
@@ -60,29 +52,20 @@ export function SessionImport({ onFiles, progress, error, onCancel }: SessionImp
 					<div className='mt-5 h-2 overflow-hidden rounded-full bg-border/50'>
 						<div className='bg-brand h-full rounded-full transition-[width] duration-150' style={{ width: `${percent}%` }} />
 					</div>
-					<p className='text-secondary mt-3 text-xs'>正在 Worker 中流式解析，页面仍可交互。</p>
+					<p className='text-secondary mt-3 text-xs'>{progress.scanning ? '仅扫描文件名和元数据。' : '正在 Worker 中流式解析，页面仍可交互。'}</p>
 				</div>
 			) : (
 				<div
 					onDragEnter={() => setDragging(true)}
 					onDragLeave={() => setDragging(false)}
 					onDragOver={event => event.preventDefault()}
-					onDrop={handleDrop}
+					onDrop={() => setDragging(false)}
 					className={`group flex flex-col items-center rounded-3xl border border-dashed px-6 py-12 text-center transition ${dragging ? 'border-brand bg-brand/10' : 'border-brand/35 bg-brand/5 hover:border-brand/65 hover:bg-brand/10'}`}>
 					<span className='border-brand/25 bg-article text-brand flex size-16 items-center justify-center rounded-2xl border shadow-sm'>
 						<FileJson2 size={29} />
 					</span>
-					<span className='mt-5 text-base font-semibold'>选择或拖入 Codex Session 文件</span>
-					<div className='mt-5 flex flex-wrap justify-center gap-2'>
-						<label className='bg-brand flex cursor-pointer items-center gap-2 rounded-full px-4 py-2 text-xs font-medium text-white'>
-							<input type='file' accept='.jsonl,application/x-ndjson' multiple className='hidden' onClick={event => (event.currentTarget.value = '')} onChange={event => takeFiles(event.target.files)} />
-							<FilePlus2 size={14} /> 选择文件
-						</label>
-						<label className='hover:border-brand/50 flex cursor-pointer items-center gap-2 rounded-full border border-border bg-background/35 px-4 py-2 text-xs font-medium transition'>
-							<input type='file' multiple className='hidden' {...{ webkitdirectory: '' }} onClick={event => (event.currentTarget.value = '')} onChange={event => takeFiles(event.target.files)} />
-							<FolderOpen size={14} /> 选择目录
-						</label>
-					</div>
+					<span className='mt-5 text-base font-semibold'>选择或拖入 Codex Session 文件 / 目录</span>
+					<div className='mt-5'>{fileActions}</div>
 				</div>
 			)}
 
@@ -102,11 +85,11 @@ export function SessionImport({ onFiles, progress, error, onCancel }: SessionImp
 type SessionOverviewProps = {
 	result: SessionParseResult
 	onClear: () => void
-	onFile: (file: File) => void
+	fileActions: ReactNode
 	backToTimeline?: boolean
 }
 
-export function SessionOverview({ result, onClear, onFile, backToTimeline }: SessionOverviewProps) {
+export function SessionOverview({ result, onClear, fileActions, backToTimeline }: SessionOverviewProps) {
 	const tokenTotal = result.tokenUsage.status === 'available' ? formatCompactNumber(result.tokenUsage.total?.total) : '不可用'
 	const commands = result.processes.flatMap(process => (process.analysis?.commands ?? []).filter(isAuditCommand).map(command => ({ process, command })))
 	const auditedProcesses = [...new Map(commands.map(item => [item.process.id, item.process])).values()]
@@ -136,10 +119,7 @@ export function SessionOverview({ result, onClear, onFile, backToTimeline }: Ses
 				</div>
 				<div className='flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2 text-xs'>
 					<span className='text-secondary min-w-0 max-w-[min(48vw,36rem)] truncate' title={result.source.name}>{result.source.name}</span>
-					<label className='hover:border-brand/45 flex cursor-pointer items-center gap-1.5 rounded-full border border-border px-3 py-2 transition'>
-						<input type='file' accept='.jsonl,application/x-ndjson' className='hidden' onClick={event => (event.currentTarget.value = '')} onChange={event => event.target.files?.[0] && onFile(event.target.files[0])} />
-						<FilePlus2 size={14} /> 重新导入
-					</label>
+					{fileActions}
 					<button type='button' onClick={onClear} className={`flex items-center gap-1.5 rounded-full border border-border px-3 py-2 transition ${backToTimeline ? 'hover:border-brand/50 hover:text-brand' : 'hover:border-rose-400/50 hover:text-rose-500'}`}>
 						{backToTimeline ? <ArrowLeft size={14} /> : <Trash2 size={14} />} {backToTimeline ? '返回时间线' : '清空'}
 					</button>

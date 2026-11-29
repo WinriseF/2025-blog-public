@@ -1,7 +1,9 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { ParserWorkerResponse, SessionBatchResult } from '@/lib/codex-session/types'
+import type { ParserWorkerResponse, SessionBatchResult, SessionBatchSource, SessionSummary } from '@/lib/codex-session/types'
+import { walkFiles, mapLimited, yieldToPage, type LocalEntry, type LocalFile } from '@/lib/local-files/source'
+import { loadSummaries, saveSummaries } from '@/lib/local-files/storage'
 
 export type CollectionProgress = {
 	completedFiles: number
@@ -10,6 +12,8 @@ export type CollectionProgress = {
 	bytesRead: number
 	totalBytes: number
 	records: number
+	scanning?: boolean
+	reusedFiles?: number
 }
 
 type CollectionState =
@@ -20,94 +24,124 @@ type CollectionState =
 
 export function useSessionCollection() {
 	const [state, setState] = useState<CollectionState>({ status: 'idle' })
-	const workerRef = useRef<Worker | null>(null)
-	const requestRef = useRef(0)
-	const filesRef = useRef(new Map<string, File>())
+	const operation = useRef<AbortController | null>(null)
+	const filesRef = useRef(new Map<string, LocalFile>())
 
-	const stopWorker = useCallback(() => {
-		workerRef.current?.terminate()
-		workerRef.current = null
+	const stop = useCallback(() => {
+		operation.current?.abort()
+		operation.current = null
 	}, [])
 
-	useEffect(() => stopWorker, [stopWorker])
+	useEffect(() => stop, [stop])
 
-	const parse = useCallback((inputFiles: File[]) => {
-		stopWorker()
-		const id = ++requestRef.current
-		const files = inputFiles.filter(file => /\.jsonl$/i.test(file.name))
-		const ignoredFiles = inputFiles.length - files.length
-		if (!files.length) {
-			setState({ status: 'error', message: '没有找到可解析的 JSONL 文件' })
-			return
-		}
-
-		let worker: Worker
-		try {
-			worker = new Worker(new URL('../../../lib/codex-session/parser.worker.ts', import.meta.url), { type: 'module' })
-		} catch (error) {
-			setState({ status: 'error', message: `解析 Worker 初始化失败：${error instanceof Error ? error.message : '浏览器不支持 Worker'}` })
-			return
-		}
-
+	async function parse(source: LocalEntry, cacheId?: string) {
+		stop()
+		const controller = new AbortController()
+		operation.current = controller
+		const signal = controller.signal
 		filesRef.current.clear()
-		const sources = files.map((file, index) => {
-			const key = `source-${index}-${file.size}-${file.lastModified}`
-			filesRef.current.set(key, file)
-			return { key, file, relativePath: file.webkitRelativePath || undefined }
-		})
-		const totalBytes = files.reduce((total, file) => total + file.size, 0)
-		workerRef.current = worker
-		setState({
-			status: 'parsing',
-			progress: { completedFiles: 0, totalFiles: files.length, currentName: files[0].name, bytesRead: 0, totalBytes, records: 0 }
-		})
-
-		worker.onmessage = (event: MessageEvent<ParserWorkerResponse>) => {
-			const response = event.data
-			if (response.id !== requestRef.current) return
-			if (response.type === 'batch-progress') setState({ status: 'parsing', progress: response })
-			else if (response.type === 'batch-success') {
-				setState({
-					status: 'success',
-					result: response.result,
-					ignoredFiles
+		const scanning: CollectionProgress = {
+			completedFiles: 0,
+			totalFiles: 0,
+			currentName: '正在扫描目录…',
+			bytesRead: 0,
+			totalBytes: 0,
+			records: 0,
+			scanning: true
+		}
+		const report = (progress: CollectionProgress) => {
+			if (!signal.aborted) setState({ status: 'parsing', progress })
+		}
+		report(scanning)
+		function fail(message: string) {
+			if (signal.aborted) return
+			stop()
+			setState({ status: 'error', message })
+		}
+		try {
+			const cached = cacheId ? await loadSummaries(cacheId).catch(() => undefined) : undefined
+			const reused: SessionSummary[] = []
+			const sources: SessionBatchSource[] = []
+			const failures: SessionBatchResult['failures'] = []
+			let ignoredFiles = 0
+			const batch: { path: string; file: LocalFile }[] = []
+			async function flush() {
+				await mapLimited(batch, async ({ path, file }) => {
+					if (signal.aborted) return
+					try {
+						const snapshot = await file.getFile()
+						if (signal.aborted) return
+						filesRef.current.set(path, file)
+						const summary = cached?.get(path)
+						if (summary && summary.source.size === snapshot.size && summary.source.lastModified === snapshot.lastModified) reused.push(summary)
+						else sources.push({ key: path, file: snapshot, relativePath: path })
+					} catch (error) {
+						failures.push({ key: path, name: file.name, relativePath: path, message: error instanceof Error ? error.message : '文件读取失败' })
+					}
 				})
-				stopWorker()
-			} else if (response.type === 'error') {
-				setState({ status: 'error', message: response.message })
-				stopWorker()
+				batch.length = 0
+				report({ ...scanning, totalFiles: filesRef.current.size + failures.length, reusedFiles: reused.length })
+				await yieldToPage()
 			}
-		}
-		worker.onerror = event => {
-			if (id !== requestRef.current) return
-			setState({ status: 'error', message: `解析 Worker 运行失败：${event.message || '未知错误'}` })
-			stopWorker()
-		}
-		try {
-			worker.postMessage({ type: 'parse-batch', id, sources })
+			for await (const entry of walkFiles(source, signal)) {
+				if (!/\.jsonl$/i.test(entry.file.name)) {
+					ignoredFiles++
+					continue
+				}
+				batch.push(entry)
+				if (batch.length === 64) await flush()
+			}
+			if (batch.length) await flush()
+			if (signal.aborted) return
+			const totalFiles = reused.length + sources.length + failures.length
+			const finish = (result: SessionBatchResult) => {
+				if (signal.aborted) return
+				const sessions = [...reused, ...result.sessions]
+				if (cacheId) void saveSummaries(cacheId, new Set(sessions.map(session => session.key)), result.sessions).catch(() => {})
+				setState(
+					totalFiles
+						? { status: 'success', result: { sessions, failures: [...failures, ...result.failures] }, ignoredFiles }
+						: { status: 'error', message: '没有找到可解析的 JSONL 文件' }
+				)
+				stop()
+			}
+			if (!sources.length) return finish({ sessions: [], failures: [] })
+
+			const completed = reused.length + failures.length
+			const totalBytes = sources.reduce((total, item) => total + item.file.size, 0)
+			const worker = new Worker(new URL('../../../lib/codex-session/parser.worker.ts', import.meta.url), { type: 'module' })
+			signal.addEventListener('abort', () => worker.terminate(), { once: true })
+			report({
+				completedFiles: completed,
+				totalFiles,
+				currentName: sources[0].relativePath!,
+				bytesRead: 0,
+				totalBytes,
+				records: 0,
+				reusedFiles: reused.length
+			})
+			worker.onmessage = (event: MessageEvent<ParserWorkerResponse>) => {
+				const response = event.data
+				if (signal.aborted) return
+				if (response.type === 'batch-progress')
+					report({ ...response, completedFiles: completed + response.completedFiles, totalFiles, reusedFiles: reused.length })
+				else if (response.type === 'batch-success') finish(response.result)
+				else if (response.type === 'error') fail(response.message)
+			}
+			worker.onerror = event => fail(`解析 Worker 运行失败：${event.message || '未知错误'}`)
+			// Each job owns a fresh worker; aborting the job ignores all of its later messages.
+			worker.postMessage({ type: 'parse-batch', id: 1, sources })
 		} catch (error) {
-			setState({ status: 'error', message: `无法把文件交给解析 Worker：${error instanceof Error ? error.message : '未知错误'}` })
-			stopWorker()
+			fail(error instanceof Error ? error.message : '目录读取失败')
 		}
-	}, [stopWorker])
+	}
 
-	const cancel = useCallback(() => {
-		const id = requestRef.current
-		workerRef.current?.postMessage({ type: 'cancel', id })
-		requestRef.current++
-		stopWorker()
+	function clear() {
+		stop()
 		filesRef.current.clear()
 		setState({ status: 'idle' })
-	}, [stopWorker])
+	}
+	const fileFor = (key: string) => filesRef.current.get(key)?.getFile()
 
-	const clear = useCallback(() => {
-		requestRef.current++
-		stopWorker()
-		filesRef.current.clear()
-		setState({ status: 'idle' })
-	}, [stopWorker])
-
-	const fileFor = useCallback((key: string) => filesRef.current.get(key), [])
-
-	return { state, parse, cancel, clear, fileFor }
+	return { state, parse, clear, fileFor }
 }

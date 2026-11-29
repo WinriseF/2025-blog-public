@@ -1,13 +1,15 @@
 'use client'
 
 import { useState } from 'react'
-import { Cable, FolderGit2, FolderOpen, Github } from 'lucide-react'
+import { Cable, FolderGit2, Github } from 'lucide-react'
 import { motion } from 'motion/react'
+import { LocalFileActions } from '@/components/local-file-actions'
+import type { LocalAccess } from '@/hooks/use-local-files'
 import { createVersionControlLaunchRequest, launchVersionControlAgent } from '@/lib/version-control/launch-client'
 import { useVersionControlStore } from '@/lib/version-control/store'
 import { RepositoryCandidatePicker } from './repository-candidate-picker'
 
-export function RepositoryLaunch({ supported, directorySupported }: { supported: boolean; directorySupported: boolean }) {
+export function RepositoryLaunch({ supported, access }: { supported: boolean; access: LocalAccess }) {
 	const [mode, setMode] = useState<'github' | 'local'>('github')
 	const [repositoryUrl, setRepositoryUrl] = useState('')
 	const connection = useVersionControlStore(state => state.connection)
@@ -16,7 +18,6 @@ export function RepositoryLaunch({ supported, directorySupported }: { supported:
 	const setLaunch = useVersionControlStore(state => state.setLaunch)
 	const openRemoteRepository = useVersionControlStore(state => state.openRemoteRepository)
 	const selectRepository = useVersionControlStore(state => state.selectRepository)
-	const openLocalDirectory = useVersionControlStore(state => state.openLocalDirectory)
 	const clearError = useVersionControlStore(state => state.clearError)
 	const connected = connection === 'connected'
 
@@ -38,7 +39,7 @@ export function RepositoryLaunch({ supported, directorySupported }: { supported:
 	}
 
 	return (
-		<main className='mx-auto flex min-h-[100dvh] w-full max-w-[860px] items-center px-6 py-24 text-sm max-sm:px-4'>
+		<main {...access.dropHandlers()} className='mx-auto flex min-h-[100dvh] w-full max-w-[860px] items-center px-6 py-24 text-sm max-sm:px-4'>
 			<div className='grid w-full gap-12 lg:grid-cols-[360px_420px] lg:items-center lg:justify-center'>
 				<motion.section initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}>
 					<h1 className='text-primary text-5xl font-semibold tracking-[-.045em] max-sm:text-3xl'>版本控制器</h1>
@@ -100,15 +101,14 @@ export function RepositoryLaunch({ supported, directorySupported }: { supported:
 								{connected ? <FolderGit2 size={18} /> : <Cable size={18} />}
 								{connected ? '选择项目' : '连接 Agent'}
 							</button>
-							<button onClick={() => void openLocalDirectory()} disabled={!directorySupported || loading}
-								className='border-border bg-background/45 text-primary mt-3 flex w-full items-center justify-center gap-2 rounded-lg border px-5 py-3.5 font-semibold transition hover:border-brand/40 disabled:opacity-50'>
-								<FolderOpen size={18} />选择文件夹
-							</button>
-							<p className='text-secondary mt-3 text-xs leading-5'>连接 Agent 可查看 Git / SVN 历史；选择文件夹可直接浏览和编辑文件。</p>
+							<p className='text-secondary mt-3 text-xs leading-5'>连接 Agent 可查看 Git / SVN 历史。</p>
 							{!supported && <p className='text-secondary mt-2 text-xs'>Agent 需要支持 WebTransport 的 Windows 浏览器。</p>}
-							{!directorySupported && <p className='text-secondary mt-2 text-xs'>文件夹访问需要支持此功能的 Chrome / Edge 和安全连接。</p>}
 						</div>
 					)}
+					<div className='relative mt-5 border-t border-border pt-4'>
+						<p className='text-secondary mb-3 text-xs'>直接浏览本地文件或拖入文件夹</p>
+						<LocalFileActions access={access} />
+					</div>
 				</motion.section>
 			</div>
 			<RepositoryCandidatePicker />

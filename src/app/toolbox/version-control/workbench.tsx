@@ -4,6 +4,8 @@ import { useRouter } from 'next/navigation'
 import { ArrowLeft, FolderSync, GitBranch, Github, LockKeyhole, LockKeyholeOpen, RefreshCw, Server, X } from 'lucide-react'
 import { motion, useMotionValue, type MotionStyle } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
+import { LocalFileActions } from '@/components/local-file-actions'
+import type { LocalAccess } from '@/hooks/use-local-files'
 import { useVersionControlStore } from '@/lib/version-control/store'
 import type { RepositoryTreeEntry } from '@/lib/version-control/types'
 import { CommitGraph } from './commit-graph'
@@ -16,11 +18,10 @@ import { WorkspaceChoiceDialog } from './workspace-choice'
 import { RepositoryTree } from './repository-tree'
 import type { RepositoryViewMode } from './repository-sidebar-header'
 
-export function Workbench() {
+export function Workbench({ access }: { access: LocalAccess }) {
 	const router = useRouter()
 	const files = useWorkspaceFiles()
 	const directory = useVersionControlStore(state => state.browserDirectory)
-	const openLocalDirectory = useVersionControlStore(state => state.openLocalDirectory)
 	const selectRepository = useVersionControlStore(state => state.selectRepository)
 	const workspaceKey = useVersionControlStore(state => state.workspaceKey)
 	const containerRef = useRef<HTMLDivElement>(null)
@@ -111,8 +112,8 @@ export function Workbench() {
 	}, [graphWidth])
 
 	return (
-		<main className='bg-background text-primary fixed inset-0 z-[110] grid grid-rows-[48px_minmax(0,1fr)]'>
-			<header className='border-border bg-background/95 flex items-center border-b px-3 backdrop-blur-xl'>
+		<main {...access.dropHandlers(files.guard)} className='bg-background text-primary fixed inset-0 z-[110] grid grid-rows-[48px_minmax(0,1fr)]'>
+			<header className='relative z-20 border-border bg-background/95 flex items-center border-b px-3 backdrop-blur-xl'>
 				<button
 					onClick={() => void files.guard(async () => { await closeRepository(); router.push('/toolbox') })}
 					className='border-border bg-article/70 text-secondary hover:border-brand/40 hover:text-primary flex h-8 items-center gap-2 rounded-lg border px-2.5 text-xs transition max-lg:h-10'>
@@ -124,7 +125,7 @@ export function Workbench() {
 					{repository?.source === 'github-rest' ? <Github className='text-brand' size={16} /> : overview?.repositoryKind === 'svn' ? <Server className='text-orange-300' size={16} /> : <GitBranch className='text-brand' size={16} />}
 					<span className='max-w-52 truncate text-sm font-semibold'>{directory?.name || overview?.displayName}</span>
 					<span className='border-border text-secondary hidden rounded border px-2 py-0.5 font-mono text-[9px] md:inline'>
-						{overview?.repositoryKind === 'svn' ? 'SVN' : overview?.isBare ? 'BARE' : overview?.isDetachedHead ? 'DETACHED' : overview?.currentBranch || (directory ? '本地文件夹' : 'NO HEAD')}
+						{overview?.repositoryKind === 'svn' ? 'SVN' : overview?.isBare ? 'BARE' : overview?.isDetachedHead ? 'DETACHED' : overview?.currentBranch || (directory ? '本地文件' : 'NO HEAD')}
 					</span>
 					{overview?.ahead || overview?.behind ? (
 						<span className='text-secondary hidden text-[10px] lg:inline'>
@@ -133,6 +134,7 @@ export function Workbench() {
 					) : null}
 				</div>
 				<div className='ml-auto flex items-center gap-1'>
+					<LocalFileActions access={access} guard={files.guard} compact refresh={() => void files.guard(refresh)} />
 					<button onClick={files.toggleEditable} disabled={!files.canEdit || files.saving} aria-pressed={files.editable} title={files.canEdit ? directory ? '切换工作区编辑模式' : '选择当前仓库的同一个根文件夹，授权浏览器编辑' : '当前仓库只读'} className={`mr-2 flex items-center gap-1 rounded px-2 py-2 text-[11px] hover:bg-primary/5 disabled:cursor-default ${files.editable ? 'text-brand' : 'text-emerald-400'}`}>
 						{files.editable ? <LockKeyholeOpen size={14} /> : <LockKeyhole size={14} />}{files.editable ? '可编辑' : '只读'}
 					</button>
@@ -144,8 +146,8 @@ export function Workbench() {
 						<RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
 					</button>
 					<button
-						onClick={() => void files.guard(repository?.source === 'local-agent' ? selectRepository : directory ? openLocalDirectory : closeRepository)}
-						title={repository?.source === 'github-rest' ? '切换仓库' : '切换项目'}
+						onClick={() => void files.guard(repository?.source === 'local-agent' ? selectRepository : closeRepository)}
+						title={repository?.source === 'local-agent' ? '切换项目' : '返回仓库选择'}
 						className='text-secondary hover:text-primary flex size-10 items-center justify-center rounded p-2 lg:size-auto'>
 						<FolderSync size={16} />
 					</button>

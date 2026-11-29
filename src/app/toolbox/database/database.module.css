@@ -93,6 +93,18 @@
 	border-bottom: 1px solid var(--db-line);
 	background: var(--db-panel);
 }
+.titlebar details {
+	--color-article: var(--db-bg);
+	--color-primary: var(--db-text);
+	--color-secondary: var(--db-muted);
+	--color-border: var(--db-line);
+	--color-brand: var(--db-accent);
+	--radius-lg: 4px;
+}
+.titlebar details > div {
+	border-radius: 5px;
+	box-shadow: 0 5px 18px #0003;
+}
 .titlebar h1 {
 	font-size: 13px;
 	font-weight: 600;
@@ -725,6 +737,11 @@
 	justify-content: center;
 	color: var(--db-muted);
 }
+.start {
+	align-items: flex-start;
+	padding-top: max(0px, calc(50dvh - 17rem));
+	overflow-y: auto;
+}
 .emptyInner {
 	max-width: 460px;
 	padding: 28px;
@@ -818,6 +835,15 @@
 	}
 }
 @media (max-width: 600px) {
+	.titlebar {
+		position: relative;
+	}
+	.titlebar details {
+		position: static;
+	}
+	.titlebar details > div {
+		right: 12px;
+	}
 	.sidebar {
 		max-width: 170px;
 	}

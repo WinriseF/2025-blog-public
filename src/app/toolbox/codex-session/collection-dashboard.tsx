@@ -1,7 +1,7 @@
 'use client'
 
-import { useMemo } from 'react'
-import { AlertTriangle, CalendarDays, FilePlus2, FolderKanban, RotateCcw } from 'lucide-react'
+import { useMemo, type ReactNode } from 'react'
+import { AlertTriangle, CalendarDays, FolderKanban, RotateCcw } from 'lucide-react'
 import { SelectMenu, type SelectMenuOption } from '@/components/select-menu'
 import { buildCollectionAnalytics, localDateKey, projectLabel } from '@/lib/codex-session/collection'
 import type { SessionBatchFailure, SessionCollectionFilters, SessionSummary } from '@/lib/codex-session/types'
@@ -33,12 +33,12 @@ type CollectionDashboardProps = {
 	ignoredFiles: number
 	onSelect: (session: SessionSummary) => void
 	onClear: () => void
-	onFiles: (files: File[]) => void
+	fileActions: ReactNode
 	filters: SessionCollectionFilters
 	onFiltersChange: (filters: SessionCollectionFilters) => void
 }
 
-export function CollectionDashboard({ sessions, failures, ignoredFiles, onSelect, onClear, onFiles, filters, onFiltersChange }: CollectionDashboardProps) {
+export function CollectionDashboard({ sessions, failures, ignoredFiles, onSelect, onClear, fileActions, filters, onFiltersChange }: CollectionDashboardProps) {
 	const projects = useMemo(() => [...new Set(sessions.flatMap(session => session.projectKeys))].sort(), [sessions])
 	const models = useMemo(() => [...new Set(sessions.flatMap(session => [...session.meta.models, ...session.tokenUsage.samples.flatMap(sample => sample.model ? [sample.model] : [])]))].sort(), [sessions])
 	const projectOptions = useMemo<readonly SelectMenuOption<string>[]>(() => [
@@ -85,10 +85,7 @@ export function CollectionDashboard({ sessions, failures, ignoredFiles, onSelect
 						<p className='text-secondary mt-2 text-sm'>按模型步骤增量汇总 Token，并保留每次 Session 的完整审计下钻。</p>
 					</div>
 					<div className='flex flex-wrap gap-2 text-xs'>
-						<label className='hover:border-brand/45 flex cursor-pointer items-center gap-1.5 rounded-full border border-border px-3 py-2 transition'>
-							<input type='file' accept='.jsonl,application/x-ndjson' multiple className='hidden' onClick={event => (event.currentTarget.value = '')} onChange={event => event.target.files && onFiles(Array.from(event.target.files))} />
-							<FilePlus2 size={14} /> 重新导入
-						</label>
+						{fileActions}
 						<button type='button' onClick={onClear} className='hover:border-rose-400/50 hover:text-rose-500 flex items-center gap-1.5 rounded-full border border-border px-3 py-2 transition'>
 							<RotateCcw size={14} /> 清空
 						</button>

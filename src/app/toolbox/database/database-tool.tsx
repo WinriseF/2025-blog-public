@@ -11,7 +11,6 @@ import {
 	Eye,
 	FileCode2,
 	Filter,
-	FolderOpen,
 	LockKeyhole,
 	PanelLeftClose,
 	PanelLeftOpen,
@@ -24,6 +23,8 @@ import {
 	Columns3,
 	Rows3
 } from 'lucide-react'
+import { LocalFileActions } from '@/components/local-file-actions'
+import { useLocalFiles } from '@/hooks/use-local-files'
 import { PAGE_ROWS } from '@/lib/database/types'
 import { ResultTable } from './result-table'
 import { SqlEditor } from './sql-editor'
@@ -36,8 +37,9 @@ const formatBytes = (bytes: number) => (bytes >= 1e9 ? `${(bytes / 1e9).toFixed(
 
 export function DatabaseTool() {
 	const db = useDatabaseWorkspace()
-	const input = useRef<HTMLInputElement>(null)
-	const [sidebar, setSidebar] = useState(true)
+	const access = useLocalFiles('database', false, db.open)
+	const [sidebar, setSidebar] = useState(false)
+	useEffect(() => setSidebar(Boolean(db.info)), [db.info])
 	const [sidebarWidth, setSidebarWidth] = useState(232)
 	const [editorRatio, setEditorRatio] = useState(32)
 	const [search, setSearch] = useState('')
@@ -65,7 +67,7 @@ export function DatabaseTool() {
 	const views = db.info?.objects.filter(object => object.type === 'view') || []
 	const selectedObject = db.info?.objects.find(object => object.name === db.table)
 	const readingLabel = db.counting ? '正在统计行数' : selectedObject?.type === 'view' && db.tab !== 'sql' ? '正在计算视图' : '正在读取'
-	const chooseFile = () => input.current?.click()
+	const fileActions = (compact = false) => <LocalFileActions access={access} fileLabel='选择 SQLite 文件' compact={compact} />
 	const switchTab = (tab: 'data' | 'structure' | 'sql') => {
 		if (tab === 'sql') db.showSql()
 		else db.setTab(tab)
@@ -185,25 +187,7 @@ export function DatabaseTool() {
 		<section
 			className={styles.workspace}
 			aria-label='数据库工作台'
-			onDragOver={event => {
-				if (event.dataTransfer.types.includes('Files')) event.preventDefault()
-			}}
-			onDrop={event => {
-				if (event.dataTransfer.files.length) {
-					event.preventDefault()
-					db.open(event.dataTransfer.files[0])
-				}
-			}}>
-			<input
-				ref={input}
-				aria-label='选择 SQLite 文件'
-				type='file'
-				hidden
-				onChange={event => {
-					db.open(event.target.files?.[0])
-					event.target.value = ''
-				}}
-			/>
+			{...access.dropHandlers()}>
 			<header className={styles.titlebar}>
 				<Link href='/toolbox' className={styles.back} title='返回工具箱' aria-label='返回工具箱'>
 					<ArrowLeft size={15} />
@@ -219,20 +203,16 @@ export function DatabaseTool() {
 					</>
 				)}
 				<span className={styles.spacer} />
-				{db.info && (
-					<button className={`${styles.button} ${styles.primary}`} onClick={chooseFile}>
-						<FolderOpen size={15} />
-						切换文件
-					</button>
-				)}
+				{db.info && fileActions(true)}
 				<button
 					className={styles.button}
 					onClick={() => setSidebar(!sidebar)}
+					aria-expanded={sidebar}
 					aria-label={sidebar ? '隐藏对象导航' : '显示对象导航'}
 					title={sidebar ? '隐藏对象导航' : '显示对象导航'}>
 					{sidebar ? <PanelLeftClose size={15} /> : <PanelLeftOpen size={15} />}
 				</button>
-				<button className={styles.button} disabled={!db.info && !db.busy} onClick={db.close} aria-label='关闭数据库'>
+				<button className={styles.button} disabled={!db.info && !db.busy} onClick={() => { access.closeFile(); db.close() }} aria-label='关闭数据库'>
 					<X size={14} />
 					关闭
 				</button>
@@ -321,27 +301,24 @@ export function DatabaseTool() {
 							<FileCode2 size={13} /> SQL +
 						</button>
 					</nav>
-					{db.error && (
+					{(db.error || (db.info && access.error)) && (
 						<div role='alert' className={styles.message}>
-							<span>{db.error}</span>
-							<button title='关闭错误提示' aria-label='关闭错误提示' onClick={() => db.setError('')}>
+							<span>{db.error || access.error}</span>
+							<button title='关闭错误提示' aria-label='关闭错误提示' onClick={() => { db.setError(''); access.setError('') }}>
 								<X size={13} />
 							</button>
 						</div>
 					)}
 					{!db.info ? (
-						<div className={styles.empty}>
+						<div className={`${styles.empty} ${styles.start}`}>
 							<div className={styles.emptyInner}>
 								<Database size={36} strokeWidth={1.4} />
 								<h2>打开本地数据库</h2>
 								<p>
 									浏览表结构、筛选数据，或使用 SQL 查询。
-									<br />将 SQLite 文件拖入窗口，即可开始。
+									<br />支持拖入 SQLite 文件。
 								</p>
-								<button className={`${styles.button} ${styles.primary}`} onClick={chooseFile}>
-									<FolderOpen size={15} />
-									选择 SQLite 文件
-								</button>
+								{fileActions()}
 								<p className={styles.hint}>最大 20 GB · 仅本地读取 · 支持完整、未加密的数据库文件</p>
 							</div>
 						</div>

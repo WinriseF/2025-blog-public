@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
-import { BrowserDirectory, decodeText } from '../../src/lib/version-control/browser-directory'
+import { BrowserDirectory } from '../../src/lib/version-control/browser-directory'
+import { fromHandle } from '../../src/lib/local-files/source'
+import { decodeText } from '../../src/lib/local-files/text-file'
 
 function workspace(initial: string) {
 	let disk = new Blob([initial])
@@ -12,8 +14,8 @@ function workspace(initial: string) {
 		}
 	})
 	const getFileHandle = vi.fn(async () => ({ getFile: async () => disk, createWritable }))
-	const handle = { name: 'project', getFileHandle, requestPermission: vi.fn(async () => 'granted') }
-	const directory = new BrowserDirectory(handle as unknown as ConstructorParameters<typeof BrowserDirectory>[0])
+	const handle = { kind: 'directory', name: 'project', getFileHandle, requestPermission: vi.fn(async () => 'granted') }
+	const directory = new BrowserDirectory(fromHandle(handle as unknown as FileSystemDirectoryHandle))
 	return { directory, handle, createWritable, disk: () => disk, replace: (text: string) => { disk = new Blob([text]) } }
 }
 
