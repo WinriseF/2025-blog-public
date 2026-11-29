@@ -168,3 +168,11 @@ describe('session collection analytics', () => {
 		expect(analytics.activity).toMatchObject({ observedDurationMs: 300_000, toolDurationMs: 60_000, toolTimeShare: 0.2 })
 	})
 })
+
+it('筛选模型时仅纳入已归属的步骤，累计差额及未知模型不挂到最后一个模型', () => {
+	const known = sample(100, '2026-01-01T10:00:00', '/a')
+	const unknown = { ...sample(200, '2026-01-01T10:01:00', '/a'), model: undefined }
+	const session = summary('mixed', [known, unknown], false, 350)
+	expect(buildCollectionAnalytics([session], {}).total.total).toBe(350)
+	expect(buildCollectionAnalytics([session], { model: 'gpt-test' })).toMatchObject({ total: { total: 100 }, requestCount: 1, unallocatedTokens: 0 })
+})

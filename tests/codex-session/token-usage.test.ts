@@ -1,5 +1,6 @@
+import { estimateApiCost } from '../../src/lib/codex-session/api-cost'
 import { describe, expect, it } from 'vitest'
-import type { RecordEnvelope } from '../../src/lib/codex-session/record-utils'
+import { recordPayload, type RecordEnvelope } from '../../src/lib/codex-session/record-utils'
 import { buildTokenUsage } from '../../src/lib/codex-session/token-usage'
 import type { ParseDiagnostic } from '../../src/lib/codex-session/types'
 
@@ -54,4 +55,26 @@ describe('buildTokenUsage', () => {
 		const usage = buildTokenUsage([context, tokenRecord(2, 120)], false, [])
 		expect(usage.samples[0]).toMatchObject({ turnId: 'turn-1', cwd: 'C:\\project-a', model: 'gpt-test' })
 	})
+})
+
+it('新旧镜像只算一份，重复响应 ID 去重，独立响应保留，累计量不与步骤相加', () => {
+	const old = tokenRecord(3, 120)
+	const last = recordPayload(old.record!).info as { last_token_usage: Record<string, number> }
+	const response = (sequence: number, id: string, usage: Record<string, number>, turn_id = 't'): RecordEnvelope => ({
+		sequence, sourceRef: { line: sequence, byteStart: sequence, byteEnd: sequence + 1 },
+		record: { type: 'token_usage_record', payload: { response_id: id, turn_id, usage } }
+	})
+	const first = response(2, 'first', last.last_token_usage)
+	const other = response(5, 'compaction', { total_tokens: 30, input_tokens: 30 })
+	const context = { ...old, sequence: 1, record: { type: 'turn_context', payload: { turn_id: 't', model: 'gpt-6.1-sol', cwd: '/a' } } }
+	const records = [context, first, old, { ...first, sequence: 4 }, other]
+	const result = buildTokenUsage(records, false, [])
+	expect(result.samples.map(s => [s.sequence, s.total, s.model])).toEqual([[3, 120, 'gpt-6.1-sol'], [5, 30, undefined]])
+	expect(result.total?.total).toBe(150)
+	expect(estimateApiCost(result, 'gpt-6.1-sol')).toBeUndefined()
+	expect(buildTokenUsage([other], false, []).total?.total).toBe(30)
+	expect(buildTokenUsage([context, old, response(4, 'late', last.last_token_usage)], false, []).samples).toHaveLength(1)
+	expect(buildTokenUsage([context, old, response(4, 'other-turn', last.last_token_usage, 'different')], false, []).samples).toHaveLength(2)
+	const second = response(6, 'another', last.last_token_usage)
+	expect(buildTokenUsage([...records, second], false, []).samples).toHaveLength(3)
 })

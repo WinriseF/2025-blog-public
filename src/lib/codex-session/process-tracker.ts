@@ -1,5 +1,5 @@
 import { asObject, asString } from './record-utils'
-import { appendSourceRefs, ContinuationIndex, isCommandTool, isContinuationTool, parseToolResult, toolLeafName } from './tool-record'
+import { appendSourceRefs, ContinuationIndex, isCommandTool, isContinuationTool, parseToolResult, processOutputPreview, toolLeafName } from './tool-record'
 import type { ProcessRun, SourceRef } from './types'
 
 type ToolContext = {
@@ -11,8 +11,6 @@ type ToolContext = {
 	parentCallId?: string
 	sourceRefs: SourceRef[]
 }
-
-const MAX_OUTPUT_CHARS = 300_000
 
 function displayArgument(value: string) {
 	if (value && !/[\s"'`;|&<>(){}\[\]]/.test(value)) return value
@@ -34,7 +32,7 @@ function commandInput(input: unknown) {
 function appendOutput(current: string | undefined, next: string) {
 	if (!next) return current
 	const value = current ? `${current}\n${next}` : next
-	return value.length > MAX_OUTPUT_CHARS ? `${value.slice(0, MAX_OUTPUT_CHARS)}\n... 批次输出过长，已截断` : value
+	return processOutputPreview(value)
 }
 
 export class ProcessTracker {

@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef } from 'react'
+import { useMemo, useRef } from 'react'
 import { GripVertical } from 'lucide-react'
 
 export type TimelineRange = [number, number]
@@ -23,6 +23,24 @@ export function TimelineBrush({ totalWidth, range, segments, onChange, onCommit,
 	keyboardStep?: number
 	embedded?: boolean
 }) {
+	// Each style is drawn as one SVG path, including when the overview spans tens of thousands of records.
+	const paths = useMemo(() => {
+		const fills = new Map<string, { color: string; opacity: number; shapes: string[] }>()
+		const dividers: string[] = []
+		for (const segment of segments) {
+			const { x, y = 8, height = 20, opacity = 0.55, color } = segment
+			const key = color + '/' + opacity
+			let fill = fills.get(key)
+			if (!fill) {
+				fill = { color, opacity, shapes: [] }
+				fills.set(key, fill)
+			}
+			const width = Math.max(segment.width, 1)
+			fill.shapes.push(`M${x} ${y}h${width}v${height}h-${width}z`)
+			if (segment.startDivider) dividers.push(`M${x} ${y}v${height}`)
+		}
+		return { fills: [...fills.values()].map(({ color, opacity, shapes }) => ({ color, opacity, d: shapes.join('') })), dividers: dividers.join('') }
+	}, [segments])
 	const minimumSpan = Math.min(requestedMinimumSpan, range[1] - range[0])
 	const drag = useRef<{ mode: DragMode; x: number; range: TimelineRange; latest: TimelineRange } | undefined>(undefined)
 	const update = (next: TimelineRange) => {
@@ -80,14 +98,8 @@ export function TimelineBrush({ totalWidth, range, segments, onChange, onCommit,
 	return <div className={embedded ? undefined : 'border-t border-border px-3 py-3'}>
 		<div className={`${embedded ? 'h-12' : 'h-11'} relative touch-none select-none rounded-md border border-border bg-foreground/[0.018]`} onPointerDown={jump} onPointerMove={move} onPointerUp={finish} onPointerCancel={cancel}>
 			<svg viewBox={`0 0 ${Math.max(totalWidth, 1)} 36`} width='100%' height='100%' preserveAspectRatio='none' className='pointer-events-none absolute inset-0'>
-				{segments.map(segment => {
-					const y = segment.y ?? 8
-					const height = segment.height ?? 20
-					return <g key={segment.id}>
-						<rect x={segment.x} y={y} width={Math.max(segment.width, 1)} height={height} fill={segment.color} fillOpacity={segment.opacity ?? 0.55} />
-						{segment.startDivider && <line x1={segment.x} x2={segment.x} y1={y} y2={y + height} stroke='var(--color-border)' strokeWidth={1} strokeOpacity={0.9} vectorEffect='non-scaling-stroke' />}
-					</g>
-				})}
+				{paths.fills.map(({ color, opacity, d }) => <path key={color + '/' + opacity} d={d} fill={color} fillOpacity={opacity} />)}
+				{paths.dividers && <path d={paths.dividers} stroke='var(--color-border)' strokeWidth={1} strokeOpacity={0.9} vectorEffect='non-scaling-stroke' />}
 			</svg>
 			<div className='pointer-events-none absolute inset-y-0 left-0 bg-background/65' style={{ width: `${range[0] * 100}%` }} />
 			<div className='pointer-events-none absolute inset-y-0 right-0 bg-background/65' style={{ width: `${(1 - range[1]) * 100}%` }} />

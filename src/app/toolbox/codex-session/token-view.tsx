@@ -28,12 +28,12 @@ export function TokenView({ usage, performance, fallbackModel, onSelect }: { usa
 	const reasoningRate = total?.output ? total.reasoningOutput / total.output : undefined
 	const listedSamples = usage.samples.slice(-200)
 	const stats: Array<{ label: string; value: string; help?: string }> = [
-		{ label: usage.totalSource === 'samples' ? usage.complete === false ? '已记录步骤' : '步骤重建总量' : '累计总量', value: total ? formatCompactNumber(total.total) : '不可用', help: usage.totalSource === 'samples' ? '累计计数器曾回退，使用每个有效模型步骤记录的 Input 与 Output 相加。' : 'Session 记录的累计 Input 与 Output Token。' },
+		{ label: usage.totalSource === 'samples' ? usage.complete === false ? '已记录步骤' : '步骤重建总量' : '累计总量', value: total ? formatCompactNumber(total.total) : '不可用', help: usage.totalSource === 'samples' ? '按去重后的模型步骤用量相加。' : 'Session 记录的累计 Input 与 Output Token。' },
 		{ label: 'Input', value: total ? formatNumber(total.input) : '不可用' },
 		{ label: 'Output', value: total ? formatNumber(total.output) : '不可用', help: '模型产生的全部 Output Token，包含 Reasoning、可见回复和工具调用参数。' },
 		{ label: '推理 Token / Output', value: formatPercent(reasoningRate), help: 'Reasoning Output Token 占全部 Output Token 的比例；工具调用参数不属于推理 Token。' },
 		{ label: '缓存率', value: total ? `${cacheRate.toFixed(1)}%` : '不可用', help: 'Cached Input Token 占全部 Input Token 的比例。' },
-		{ label: '模型步骤', value: formatNumber(requests), help: '有效 token_count 样本数，近似模型生成一次结果的次数；一个用户回合通常包含多个步骤。' },
+		{ label: '模型步骤', value: formatNumber(requests), help: '两种日志格式去重后的用量样本数，近似模型生成一次结果的次数；一个用户回合通常包含多个步骤。' },
 		{ label: '步骤平均', value: formatNumber(average), help: '所有有效模型步骤的平均 Total Token。' },
 		{ label: '步骤峰值', value: formatNumber(peak.total), help: '单个有效模型步骤记录到的最高 Total Token。' }
 	]
@@ -41,7 +41,7 @@ export function TokenView({ usage, performance, fallbackModel, onSelect }: { usa
 	return (
 		<div className='space-y-5'>
 			{usage.status === 'invalid' && <div className='border-l-2 border-rose-400 bg-rose-400/5 px-4 py-3 text-xs leading-5 text-rose-500'>累计 Token 曾出现下降，且缺少可用于重建总量的模型步骤样本。</div>}
-			{usage.totalSource === 'samples' && <div className='border-l-2 border-amber-400 bg-amber-400/5 px-4 py-3 text-xs leading-5 text-amber-700'>累计计数器曾回退；{usage.complete === false ? '以下仅是已记录模型步骤的合计，可能低于实际用量。' : '以下总量由模型步骤用量相加重建。'}</div>}
+			{usage.totalSource === 'samples' && <div className='border-l-2 border-amber-400 bg-amber-400/5 px-4 py-3 text-xs leading-5 text-amber-700'>{usage.complete === false ? '以下仅是已记录模型步骤的合计，可能低于实际用量。' : '以下总量由模型步骤用量相加重建。'}</div>}
 			{usage.scope === 'possibly-inherited' && <div className='border-l-2 border-amber-400 bg-amber-400/5 px-4 py-3 text-xs leading-5 text-amber-600'>该 Session 来自 fork / subagent，累计值可能包含父 Session 的继承前缀。</div>}
 
 			<div className='grid grid-cols-2 border-y border-border sm:grid-cols-4 xl:grid-cols-8'>
@@ -50,6 +50,7 @@ export function TokenView({ usage, performance, fallbackModel, onSelect }: { usa
 					<p className='mt-1 truncate text-base font-semibold' title={index === 0 ? formatNumber(total?.total) : undefined}>{item.value}</p>
 				</div>)}
 			</div>
+			{!cost && usage.samples.some(sample => sample.responseOnly && !sample.model) && <p className='text-secondary text-xs'>部分响应用量只记录了 Token，缺少可核实的计价模型，因此无法估算整个 Session 的费用。</p>}
 			{cost && <ApiCostView estimate={cost} />}
 			<PerformanceStats metrics={performance} />
 

@@ -156,6 +156,7 @@ export type TokenUsageNumbers = {
 }
 
 export type TokenUsageSample = TokenUsageNumbers & {
+	responseOnly?: true
 	id: string
 	sequence: number
 	timestamp?: string
@@ -256,16 +257,6 @@ export type SessionActivity = {
 	requests: RequestActivity[]
 	tools: ToolActivity[]
 	categories: ToolCategoryMetrics[]
-	metrics: SessionActivityMetrics
-}
-
-export type SessionActivityRequestSummary = Pick<RequestActivity,
-	'tokenSampleId' | 'sequence' | 'timestamp' | 'startedAt' | 'reasoningOutputTokens' | 'visibleOutputTokens' |
-	'toolCallCount' | 'toolExecutionCount' | 'timedToolExecutionCount' | 'toolDurationMs' | 'spanMs'
->
-
-export type SessionActivitySummary = {
-	requests: SessionActivityRequestSummary[]
 	metrics: SessionActivityMetrics
 }
 

@@ -214,7 +214,7 @@ export function parseCodexSession(source: SourceDescriptor, envelopes: RecordEnv
 		processes: processTracker.list(),
 		fileAudit: fileEvidence.result(),
 		tokenUsage,
-		activity: buildSessionActivity(envelopes, tokenUsage, performance, { execDecodes }),
+		activity: buildSessionActivity(envelopes, tokenUsage, performance, execDecodes),
 		performance,
 		diagnostics
 	}

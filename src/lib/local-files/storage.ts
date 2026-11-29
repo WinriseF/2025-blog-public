@@ -82,7 +82,7 @@ export function saveSource(tool: LocalTool, source: SavedSource | null) {
 }
 
 // Increment this when SessionSummary semantics change.
-const SUMMARY_VERSION = 1
+const SUMMARY_VERSION = 2
 export async function loadSummaries(source: string) {
 	const rows = await transaction(['session-summaries'], 'readonly', tx =>
 		value<CachedSummary[]>(tx.objectStore('session-summaries').index('source').getAll(source))

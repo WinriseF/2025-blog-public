@@ -1,3 +1,4 @@
+import { visitJsonlFile } from './jsonl-reader'
 import { asNumber, asObject, asString, extractText, recordPayload, type CodexRecord, type RecordEnvelope } from './record-utils'
 import { isResponseToolCallType, isResponseToolOutputType, toolCallId } from './tool-record'
 import type {
@@ -58,19 +59,26 @@ type RuleMatch = { occurrences: number; candidateBytes: number }
 type RecordFacts = { matches: Map<SessionCompressionRuleId, RuleMatch>; duplicateDeveloper: boolean; duplicateToken: boolean }
 type RewriteResult = { value: unknown; changed: boolean; occurrences: number; candidateBytes: number }
 
-function createState(envelopes: RecordEnvelope[]): CompressionState {
-	const userMessages = new Set<string>()
-	const assistantMessages = new Set<string>()
-	for (const envelope of envelopes) {
-		if (envelope.record?.type !== 'response_item') continue
-		const payload = recordPayload(envelope.record)
-		if (asString(payload.type) !== 'message') continue
-		const text = extractText(payload.content)
-		if (!text) continue
-		if (asString(payload.role) === 'user') userMessages.add(text)
-		else if (asString(payload.role) === 'assistant') assistantMessages.add(text)
-	}
-	return { developerMessages: new Set(), userMessages, assistantMessages }
+type ScanProgress = Parameters<typeof visitJsonlFile>[2]
+
+// A mirror or tool result can precede the corresponding message or call.
+// The first pass retains only the keys needed to recognize those records.
+async function visitCompressionRecords(file: File, visit: (envelope: RecordEnvelope, state: CompressionState, names: Map<string, string>) => void, progress?: ScanProgress, signal?: AbortSignal) {
+	const state: CompressionState = { developerMessages: new Set(), userMessages: new Set(), assistantMessages: new Set() }
+	const names = new Map<string, string>()
+	await visitJsonlFile(file, ({ record, sequence }) => {
+		if (!record) return
+		const payload = recordPayload(record)
+		const name = asString(payload.name)
+		if (name) names.set(structuredClone(toolCallId(payload, sequence)), structuredClone(name))
+		if (record.type !== 'response_item' || payload.type !== 'message') return
+		const messages = payload.role === 'user' ? state.userMessages : payload.role === 'assistant' ? state.assistantMessages : undefined
+		if (messages) {
+			const text = extractText(payload.content)
+			if (text) messages.add(structuredClone(text))
+		}
+	}, p => progress?.({ ...p, records: 0 }), signal)
+	return visitJsonlFile(file, envelope => visit(envelope, state, names), p => progress?.({ ...p, bytesRead: file.size + p.bytesRead }), signal)
 }
 
 function jsonBytes(value: unknown) {
@@ -293,8 +301,6 @@ function orderedStats(stats: Map<SessionCompressionRuleId, SessionCompressionRul
 	return RULE_IDS.map(id => stats.get(id) ?? { id, affectedRecords: 0, occurrences: 0, candidateBytes: 0 })
 }
 
-type ConversationBucket = { key: string; timestamp?: string; entries: RecordEnvelope[] }
-
 const ACTION_RULE_ORDER: SessionCompressionRuleId[] = [
 	'duplicate-records',
 	'reasoning',
@@ -351,7 +357,7 @@ function recordKind(record: CodexRecord): SessionCompressionRecordKind {
 	if (record.type === 'event_msg' && TOOL_EVENT_TYPES.has(type ?? '')) return 'tool-result'
 	if (record.type === 'event_msg' && type === 'user_message') return 'user'
 	if (record.type === 'event_msg' && type === 'agent_message') return 'assistant'
-	if (record.type === 'event_msg' && type === 'token_count') return 'token'
+	if (record.type === 'token_usage_record' || (record.type === 'event_msg' && type === 'token_count')) return 'token'
 	if (record.type === 'turn_context' || record.type === 'world_state' || type === 'thread_settings_applied') return 'context'
 	if (record.type === 'session_meta') return 'metadata'
 	if (record.type === 'compacted') return 'compaction'
@@ -384,7 +390,7 @@ function recordPreview(record: CodexRecord, kind: SessionCompressionRecordKind) 
 	if (kind === 'tool-call') return valuePreview(payload.arguments ?? payload.input ?? payload.params) || asString(payload.name) || '无参数'
 	if (kind === 'tool-result') return valuePreview(payload.output ?? payload.result) || asString(payload.call_id) || asString(payload.id) || '无结果正文'
 	if (kind === 'token') {
-		const usage = asObject(asObject(payload.info)?.total_token_usage)
+		const usage = asObject(payload.usage ?? asObject(payload.info)?.total_token_usage)
 		return usage ? `总计 ${asNumber(usage.total_tokens)?.toLocaleString('zh-CN') ?? '—'} · Output ${asNumber(usage.output_tokens)?.toLocaleString('zh-CN') ?? '—'} · Reasoning ${asNumber(usage.reasoning_output_tokens)?.toLocaleString('zh-CN') ?? '—'}` : 'Token 状态记录'
 	}
 	if (kind === 'context' || kind === 'metadata') {
@@ -419,20 +425,42 @@ function recordActions(sequence: number, facts: RecordFacts): SessionCompression
 	})
 }
 
-function buildConversationTurns(envelopes: RecordEnvelope[], factsBySequence: Map<number, RecordFacts>): SessionCompressionTurn[] {
-	const toolNames = new Map<string, string>()
-	for (const envelope of envelopes) {
-		if (!envelope.record) continue
-		const payload = recordPayload(envelope.record)
-		const callId = toolCallId(payload, envelope.sequence)
-		const name = asString(payload.name)
-		if (callId && name) toolNames.set(callId, name)
+function scanRecord(envelope: RecordEnvelope, state: CompressionState, toolNames: Map<string, string>, stats: Map<SessionCompressionRuleId, SessionCompressionRuleStat>): SessionCompressionRecord {
+	const byteSize = Math.max(envelope.sourceRef.byteEnd - envelope.sourceRef.byteStart, 0)
+	if (!envelope.record) return {
+		id: `record-${envelope.sequence}`,
+		label: '无法解析的 JSONL 记录',
+		detail: envelope.parseError ?? '原始行将在输出中保留',
+		byteSize,
+		kind: 'invalid',
+		line: envelope.sourceRef.line,
+		actions: []
 	}
+	const facts = recordFacts(envelope.record, state, byteSize)
+	accumulate(stats, facts)
+	const kind = recordKind(envelope.record)
+	return {
+		id: `record-${envelope.sequence}`,
+		label: recordLabel(envelope.record, envelope.sequence, kind, toolNames),
+		detail: recordPreview(envelope.record, kind),
+		timestamp: envelope.record.timestamp,
+		byteSize,
+		kind,
+		recordType: envelope.record.type,
+		payloadType: asString(recordPayload(envelope.record).type),
+		line: envelope.sourceRef.line,
+		actions: recordActions(envelope.sequence, facts)
+	}
+}
 
-	const buckets = new Map<string, ConversationBucket>()
+export async function scanSessionCompression(file: File, progress?: ScanProgress, signal?: AbortSignal): Promise<SessionCompressionScan> {
+	const stats = new Map<SessionCompressionRuleId, SessionCompressionRuleStat>()
+	const turns = new Map<string, SessionCompressionTurn>()
 	let currentTurnId: string | undefined
 	let syntheticTurn = 0
-	for (const envelope of envelopes) {
+	let turnNumber = 0
+	let recordCount = 0
+	const { diagnosticCount } = await visitCompressionRecords(file, (envelope, state, names) => {
 		const record = envelope.record
 		if (record) {
 			const payload = recordPayload(record)
@@ -442,116 +470,77 @@ function buildConversationTurns(envelopes: RecordEnvelope[], factsBySequence: Ma
 			else if (!currentTurnId && ((record.type === 'event_msg' && type === 'user_message') || (record.type === 'response_item' && type === 'message' && asString(payload.role) === 'user'))) currentTurnId = `turn-${++syntheticTurn}`
 		}
 		const key = currentTurnId ?? '__session__'
-		let bucket = buckets.get(key)
-		if (!bucket) {
-			bucket = { key, timestamp: record?.timestamp, entries: [] }
-			buckets.set(key, bucket)
+		let turn = turns.get(key)
+		if (!turn) {
+			turn = { id: structuredClone(key), label: key === '__session__' ? 'Session 初始化' : `回合 #${++turnNumber}`,
+				detail: '', timestamp: structuredClone(record?.timestamp), recordCount: 0, byteSize: 0, records: [] }
+			turns.set(turn.id, turn)
 		}
-		bucket.entries.push(envelope)
-	}
-
-	let turnNumber = 0
-	return [...buckets.values()].map(bucket => {
-		const records: SessionCompressionRecord[] = bucket.entries.map(envelope => {
-			const byteSize = Math.max(envelope.sourceRef.byteEnd - envelope.sourceRef.byteStart, 0)
-			if (!envelope.record) return {
-				id: `record-${envelope.sequence}`,
-				label: '无法解析的 JSONL 记录',
-				detail: envelope.parseError ?? '原始行将在输出中保留',
-				byteSize,
-				kind: 'invalid',
-				line: envelope.sourceRef.line,
-				actions: []
-			} satisfies SessionCompressionRecord
-			const facts = factsBySequence.get(envelope.sequence)!
-			const kind = recordKind(envelope.record)
-			return {
-				id: `record-${envelope.sequence}`,
-				label: recordLabel(envelope.record, envelope.sequence, kind, toolNames),
-				detail: recordPreview(envelope.record, kind),
-				timestamp: envelope.record.timestamp,
-				byteSize,
-				kind,
-				recordType: envelope.record.type,
-				payloadType: asString(recordPayload(envelope.record).type),
-				line: envelope.sourceRef.line,
-				actions: recordActions(envelope.sequence, facts)
-			} satisfies SessionCompressionRecord
-		})
-		const label = bucket.key === '__session__' ? 'Session 初始化' : `回合 #${++turnNumber}`
-		const user = records.find(record => record.kind === 'user')
-		return {
-			id: bucket.key,
-			label,
-			detail: user?.detail || (bucket.key === '__session__' ? '系统提示、Session 元数据与初始化记录' : bucket.key),
-			timestamp: bucket.timestamp,
-			recordCount: records.length,
-			byteSize: records.reduce((total, record) => total + record.byteSize, 0),
-			records
-		} satisfies SessionCompressionTurn
-	})
+		const entry = structuredClone(scanRecord(envelope, state, names, stats))
+		turn.records.push(entry)
+		turn.recordCount++
+		turn.byteSize += entry.byteSize
+		if (!turn.detail && entry.kind === 'user') turn.detail = entry.detail
+		recordCount++
+	}, progress, signal)
+	for (const turn of turns.values()) turn.detail ||= turn.id === '__session__' ? '系统提示、Session 元数据与初始化记录' : turn.id
+	return { sourceBytes: file.size, recordCount, invalidRecords: diagnosticCount, rules: orderedStats(stats), turns: [...turns.values()] }
 }
 
-export function scanSessionCompression(envelopes: RecordEnvelope[], sourceBytes: number): SessionCompressionScan {
-	const state = createState(envelopes)
-	const stats = new Map<SessionCompressionRuleId, SessionCompressionRuleStat>()
-	const factsBySequence = new Map<number, RecordFacts>()
-	for (const envelope of envelopes) {
-		if (!envelope.record) continue
-		const facts = recordFacts(envelope.record, state, envelope.sourceRef.byteEnd - envelope.sourceRef.byteStart)
-		factsBySequence.set(envelope.sequence, facts)
-		accumulate(stats, facts)
-	}
-	return {
-		sourceBytes,
-		recordCount: envelopes.length,
-		invalidRecords: envelopes.filter(envelope => !envelope.record).length,
-		rules: orderedStats(stats),
-		turns: buildConversationTurns(envelopes, factsBySequence)
-	}
-}
-
-export function compressSessionRecords(envelopes: RecordEnvelope[], sourceBytes: number, selections: SessionCompressionSelection[]) {
+export async function compressSessionRecords(file: File, selections: SessionCompressionSelection[], progress?: ScanProgress, signal?: AbortSignal) {
 	const selectedBySequence = new Map<number, Set<SessionCompressionRuleId>>()
 	for (const selection of selections) {
 		const rules = selectedBySequence.get(selection.sequence) ?? new Set<SessionCompressionRuleId>()
 		rules.add(selection.ruleId)
 		selectedBySequence.set(selection.sequence, rules)
 	}
-	const state = createState(envelopes)
 	const stats = new Map<SessionCompressionRuleId, SessionCompressionRuleStat>()
-	const records: RecordEnvelope[] = []
-	const rewrittenSequences = new Set<number>()
+	const parts: BlobPart[] = []
+	let rawStart = 0
+	let rawEnd = -1
+	const flushRaw = () => {
+		if (rawEnd < 0) return
+		parts.push(file.slice(rawStart, rawEnd), '\n')
+		rawEnd = -1
+	}
 	let droppedRecords = 0
 	let rewrittenRecords = 0
-	for (const envelope of envelopes) {
-		if (!envelope.record) {
-			records.push(envelope)
-			continue
+	let sourceRecords = 0
+	const { diagnosticCount } = await visitCompressionRecords(file, (envelope, state) => {
+		sourceRecords++
+		const { byteStart, byteEnd } = envelope.sourceRef
+		if (envelope.record) {
+			const facts = recordFacts(envelope.record, state, byteEnd - byteStart)
+			const selected = selectedBySequence.get(envelope.sequence)
+			if (selected) {
+				accumulate(stats, facts, selected)
+				const record = transformRecord(envelope.record, facts, selected)
+				if (!record) {
+					droppedRecords++
+					return
+				}
+				if (record !== envelope.record) {
+					flushRaw()
+					parts.push(new Blob([JSON.stringify(record), '\n']))
+					rewrittenRecords++
+					return
+				}
+			}
 		}
-		const facts = recordFacts(envelope.record, state, envelope.sourceRef.byteEnd - envelope.sourceRef.byteStart)
-		const selected = selectedBySequence.get(envelope.sequence) ?? new Set<SessionCompressionRuleId>()
-		accumulate(stats, facts, selected)
-		const record = transformRecord(envelope.record, facts, selected)
-		if (!record) {
-			droppedRecords++
-			continue
+		if (rawEnd < 0 || byteStart !== rawEnd + 1) {
+			flushRaw()
+			rawStart = byteStart
 		}
-		if (record !== envelope.record) {
-			rewrittenRecords++
-			rewrittenSequences.add(envelope.sequence)
-		}
-		records.push({ ...envelope, record })
-	}
-	const report: SessionCompressionReport = {
-		sourceBytes,
-		outputBytes: 0,
-		sourceRecords: envelopes.length,
-		outputRecords: records.length + 1,
-		droppedRecords,
-		rewrittenRecords,
-		invalidRecords: envelopes.filter(envelope => !envelope.record).length,
-		rules: orderedStats(stats)
-	}
-	return { records, report, rewrittenSequences }
+		rawEnd = byteEnd
+	}, progress, signal)
+	flushRaw()
+	const selectionCounts = new Map<string, number>()
+	for (const selection of selections) selectionCounts.set(selection.ruleId, (selectionCounts.get(selection.ruleId) ?? 0) + 1)
+	const manifest = { type: 'audit_compaction_meta', payload: { version: 1, generated_at: new Date().toISOString(),
+		source_name: file.name, source_bytes: file.size, selections: [...selectionCounts].map(([rule_id, records]) => ({ rule_id, records })) } }
+	parts.unshift(JSON.stringify(manifest) + '\n')
+	const blob = new Blob(parts, { type: 'application/x-ndjson;charset=utf-8' })
+	const report: SessionCompressionReport = { sourceBytes: file.size, outputBytes: blob.size, sourceRecords,
+		outputRecords: sourceRecords - droppedRecords + 1, droppedRecords, rewrittenRecords, invalidRecords: diagnosticCount, rules: orderedStats(stats) }
+	return { blob, report }
 }

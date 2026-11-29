@@ -93,7 +93,7 @@ export function buildSessionPerformance(envelopes: RecordEnvelope[], usage: Sess
 	const ordered = [...turns.values()].sort((left, right) => (left.startedAt ?? '').localeCompare(right.startedAt ?? ''))
 	for (const sample of usage.samples) {
 		let turn = sample.turnId ? turns.get(sample.turnId) : undefined
-		if (!turn) {
+		if (!turn && !sample.turnId) {
 			const sampleTime = timestampMs(sample.timestamp)
 			turn = ordered.findLast(item => {
 				const start = timestampMs(item.startedAt)

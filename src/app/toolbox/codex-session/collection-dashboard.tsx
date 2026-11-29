@@ -60,11 +60,11 @@ export function CollectionDashboard({ sessions, failures, ignoredFiles, onSelect
 	const issueCount = failures.length + ignoredFiles
 	const partialToolTiming = analytics.activity.toolExecutionCount > 0 && (analytics.activity.toolTimeCoverage ?? 0) < 1
 	const stats: Array<{ label: string; value: string; help?: string }> = [
-		{ label: '总 Token', value: formatCompactNumber(analytics.total.total), help: '当前筛选范围内记录的 Input 与 Output Token 总量；缓存 Input 已包含在 Input 中，不会重复相加。' },
+		{ label: '总 Token', value: formatCompactNumber(analytics.total.total), help: '筛选时只统计能归属到所选日期、项目和模型的步骤。全部范围包含累计记录中未细分的差额。' },
 		{ label: 'Session', value: formatNumber(analytics.sessions.length) },
 		{ label: '活跃天数', value: formatNumber(analytics.activeDays) },
 		{ label: '项目', value: formatNumber(analytics.projects.length) },
-		{ label: '模型步骤', value: formatNumber(analytics.requestCount), help: '有效 token_count 样本数，近似 Codex 调用模型生成一次结果的次数；一个用户回合通常包含多个模型步骤。' },
+		{ label: '模型步骤', value: formatNumber(analytics.requestCount), help: '两种日志格式去重后的用量样本数，近似 Codex 调用模型生成一次结果的次数；一个用户回合通常包含多个模型步骤。' },
 		{ label: '缓存率', value: analytics.total.input ? `${((analytics.total.cachedInput / analytics.total.input) * 100).toFixed(1)}%` : '不可用', help: 'Cached Input Token 占全部 Input Token 的比例。' },
 		{ label: '推理 Token / Output', value: formatPercent(analytics.activity.reasoningShareOfOutput), help: 'Reasoning Output Token 占全部 Output Token 的比例。工具调用参数属于非推理 Output，不计入推理 Token。' },
 		{ label: '工具调用步骤率', value: formatPercent(analytics.activity.toolRequestRate), help: '产生至少一次逻辑工具调用的模型步骤，占全部有效模型步骤的比例；同一步骤调用多个工具仍只计一次。' },

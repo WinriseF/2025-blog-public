@@ -4,7 +4,7 @@ import { FileEvidenceCollector } from './file-evidence'
 import { parseCodexSession } from './parser'
 import { compressSessionRecords, scanSessionCompression } from './session-compression'
 import { analyzeShellProcesses } from './shell-analysis'
-import { parseCodexSessionSummary, projectSummaryRecord } from './summary-parser'
+import { parseCodexSessionSummary, projectDetailRecord, projectSummaryRecord } from './summary-parser'
 import type { CodexSessionWorkerRequest, CodexSessionWorkerResponse, SessionBatchFailure, SessionSummary } from './types'
 
 let active: { id: number; controller: AbortController } | undefined
@@ -27,41 +27,18 @@ self.onmessage = async (event: MessageEvent<CodexSessionWorkerRequest>) => {
 	try {
 		if (request.type === 'scan-compression' || request.type === 'compress-session') {
 			const phase = request.type === 'scan-compression' ? 'scan' : 'compress'
-			const parsed = await readJsonlFile(
-				request.file,
-				progress => {
-					if (active?.id === request.id && !controller.signal.aborted) post({ type: 'compression-progress', id: request.id, phase, bytesRead: progress.bytesRead, records: progress.records })
-				},
-				controller.signal
-			)
-			if (active?.id !== request.id || controller.signal.aborted) return
+			const progress = ({ bytesRead, records }: { bytesRead: number; records: number }) => {
+				if (active?.id === request.id && !controller.signal.aborted) post({ type: 'compression-progress', id: request.id, phase, bytesRead, records })
+			}
 			if (request.type === 'scan-compression') {
-				post({ type: 'compression-scan-success', id: request.id, scan: scanSessionCompression(parsed.records, request.file.size) })
+				const scan = await scanSessionCompression(request.file, progress, controller.signal)
+				if (!controller.signal.aborted) post({ type: 'compression-scan-success', id: request.id, scan })
 				return
 			}
-
-			const compressed = compressSessionRecords(parsed.records, request.file.size, request.selections)
-			const selectionCounts = new Map<string, number>()
-			for (const selection of request.selections) selectionCounts.set(selection.ruleId, (selectionCounts.get(selection.ruleId) ?? 0) + 1)
-			const manifest = {
-				type: 'audit_compaction_meta',
-				payload: {
-					version: 1,
-					generated_at: new Date().toISOString(),
-					source_name: request.file.name,
-					source_bytes: request.file.size,
-					selections: [...selectionCounts].map(([rule_id, records]) => ({ rule_id, records }))
-				}
-			}
-			const parts: BlobPart[] = [`${JSON.stringify(manifest)}\n`]
-			for (const envelope of compressed.records) {
-				if (envelope.record && compressed.rewrittenSequences.has(envelope.sequence)) parts.push(`${JSON.stringify(envelope.record)}\n`)
-				else parts.push(request.file.slice(envelope.sourceRef.byteStart, envelope.sourceRef.byteEnd), '\n')
-			}
-			const blob = new Blob(parts, { type: 'application/x-ndjson;charset=utf-8' })
-			compressed.report.outputBytes = blob.size
+			const { blob, report } = await compressSessionRecords(request.file, request.selections, progress, controller.signal)
+			if (controller.signal.aborted) return
 			const fileName = request.file.name.replace(/\.jsonl$/i, '') + '.audit-compact.jsonl'
-			post({ type: 'compression-success', id: request.id, blob, fileName, report: compressed.report })
+			post({ type: 'compression-success', id: request.id, blob, fileName, report })
 			return
 		}
 
@@ -129,7 +106,8 @@ self.onmessage = async (event: MessageEvent<CodexSessionWorkerRequest>) => {
 			progress => {
 				if (active?.id === request.id && !controller.signal.aborted) post({ type: 'progress', id: request.id, bytesRead: progress.bytesRead, records: progress.records })
 			},
-			controller.signal
+			controller.signal,
+			projectDetailRecord
 		)
 		if (active?.id !== request.id || controller.signal.aborted) return
 		const result = parseCodexSession(

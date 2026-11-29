@@ -96,6 +96,7 @@ export function ActivityWaterfall({ activity, onTool }: { activity: SessionActiv
 					const startX = layout.x(start, request.sequence)
 					const endX = layout.x(end, request.sequence)
 					const width = Math.max(endX - startX, 2)
+					if (startX + width < viewStart || startX > viewStart + viewWidth) return null
 					const color = request.reasoningOutputTokens > 0 ? '#8b5cf6' : '#f59e0b'
 					return <g key={request.id}>
 						<rect x={startX} y={34} width={Math.max(Math.min(width, 4), 2)} height={14} rx={1} fill='#3b82f6'><title>{`模型步骤输入边界 · #${request.sequence}`}</title></rect>
@@ -106,6 +107,7 @@ export function ActivityWaterfall({ activity, onTool }: { activity: SessionActiv
 				{layout.tools.map(({ tool, start, end }) => {
 					const startX = layout.x(start, tool.sequence)
 					const width = Math.max(layout.x(end, tool.sequence) - startX, 2)
+					if (startX + width < viewStart || startX > viewStart + viewWidth) return null
 					return <g key={tool.id} className='cursor-pointer' onClick={() => onTool(tool)}><rect x={startX} y={82} width={width} height={14} rx={2} fill={toolCategoryColors[tool.category]} fillOpacity={tool.status === 'completed' ? 0.9 : 0.55} /><title>{`${tool.name} · ${formatDurationMs(tool.durationMs)} · ${tool.status}`}</title></g>
 				})}
 				</svg>

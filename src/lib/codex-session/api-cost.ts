@@ -24,7 +24,7 @@ export function estimateApiCost(usage: SessionTokenUsage, fallbackModel?: string
 	const steps: ApiCostStep[] = []
 	let cumulative = 0
 	for (const [index, sample] of usage.samples.entries()) {
-		const name = sample.model || fallbackModel
+		const name = sample.model ?? (sample.responseOnly ? undefined : fallbackModel)
 		const price = name && modelPrice(name)
 		if (!name || !price || sample.cachedInput + sample.cacheWriteInput > sample.input) return
 		const rates = price.longContext && sample.input >= price.longContext.minInputTokens ? price.longContext.rates : price.rates

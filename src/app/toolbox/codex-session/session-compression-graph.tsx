@@ -58,11 +58,11 @@ function buildLayout(turns: SessionCompressionTurn[]) {
 	return { nodes, bands, width: Math.max(x, 880) }
 }
 
-export function SessionCompressionGraph({ turns, selected }: { turns: SessionCompressionTurn[]; selected: Set<string> }) {
+export function SessionCompressionGraph({ turns, selected, onLocate }: { turns: SessionCompressionTurn[]; selected: Set<string>; onLocate: (id: string) => void }) {
 	const layout = useMemo(() => buildLayout(turns), [turns])
 	const records = layout.nodes.map(item => item.node)
 	const visibleKinds = Object.entries(COMPRESSION_KIND).filter(([kind]) => records.some(node => (node.kind ?? 'unknown') === kind))
-	const [range, setRange] = useState<TimelineRange>([0, 1])
+	const [range, setRange] = useState<TimelineRange>(() => [0, Math.min(1, Math.max(0.02, 900 / layout.width))])
 	useEffect(() => setRange([0, Math.min(1, Math.max(0.02, 900 / layout.width))]), [layout.width])
 	const viewStart = range[0] * layout.width
 	const viewWidth = Math.max((range[1] - range[0]) * layout.width, 1)
@@ -98,9 +98,10 @@ export function SessionCompressionGraph({ turns, selected }: { turns: SessionCom
 						<title>{band.turn.label}</title>
 					</g>)}
 					{layout.nodes.map(({ node, x, y, width }) => {
+						if (x + width < viewStart || x > viewStart + viewWidth) return null
 						const kind = node.kind ?? 'unknown'
 						const isSelected = selected.has(node.id)
-						return <g key={node.id} className='cursor-pointer' onClick={() => document.getElementById(`compression-${node.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })}>
+						return <g key={node.id} className='cursor-pointer' onClick={() => onLocate(node.id)}>
 							<rect x={x} y={y} width={width} height={16} rx={2} fill={COMPRESSION_KIND[kind].color} fillOpacity={isSelected ? 0.18 : 0.9} stroke={isSelected ? '#f43f5e' : 'transparent'} strokeWidth={2} />
 							{isSelected && <line x1={x + 2} x2={x + width - 2} y1={y + 14} y2={y + 2} stroke='#f43f5e' strokeWidth={1} />}
 							<title>{`${COMPRESSION_KIND[kind].label} · ${node.label}\n${node.detail ?? ''}\n${formatBytes(node.byteSize)}`}</title>

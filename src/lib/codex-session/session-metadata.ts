@@ -1,7 +1,7 @@
 import { asObject, asString, recordPayload, type RecordEnvelope } from './record-utils'
 import type { SessionMetadata } from './types'
 
-export const CODEX_RECORD_TYPES = new Set(['session_meta', 'turn_context', 'response_item', 'event_msg', 'compacted', 'world_state', 'rollback'])
+export const CODEX_RECORD_TYPES = new Set(['session_meta', 'turn_context', 'response_item', 'event_msg', 'compacted', 'world_state', 'rollback', 'token_usage_record'])
 
 function metaContainsSubagent(payload: Record<string, unknown>) {
 	return /subagent|sub_agent|fork/.test(JSON.stringify([payload.source, payload.thread_source, payload.originator]).toLowerCase())

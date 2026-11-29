@@ -1,3 +1,4 @@
+import { readJsonlFile } from '../../src/lib/codex-session/jsonl-reader'
 import { describe, expect, it } from 'vitest'
 import { compressSessionRecords, scanSessionCompression } from '../../src/lib/codex-session/session-compression'
 import { recordPayload, type RecordEnvelope } from '../../src/lib/codex-session/record-utils'
@@ -31,16 +32,26 @@ function sessionRecords(turns: SessionCompressionTurn[]) {
 	return turns.flatMap(turn => turn.records)
 }
 
-function selections(input: RecordEnvelope[], rules?: SessionCompressionRuleId[]): SessionCompressionSelection[] {
-	return sessionRecords(scanSessionCompression(input, 100_000).turns)
+function file(input: RecordEnvelope[]) {
+	return new File(input.map(item => JSON.stringify(item.record) + '\n'), 'test.jsonl')
+}
+
+async function compress(input: RecordEnvelope[], selections: SessionCompressionSelection[]) {
+	const { blob, report } = await compressSessionRecords(file(input), selections)
+	const { records } = await readJsonlFile(new File([blob], 'compressed.jsonl'))
+	return { records: records.slice(1), report }
+}
+
+async function selections(input: RecordEnvelope[], rules?: SessionCompressionRuleId[]): SessionCompressionSelection[] {
+	return sessionRecords((await scanSessionCompression(file(input))).turns)
 		.flatMap(record => record.actions)
 		.filter(action => rules ? rules.includes(action.selection.ruleId) : action.defaultSelected)
 		.map(action => action.selection)
 }
 
 describe('Codex Session compression', () => {
-	it('扫描当前 Session 中实际存在的可裁剪内容', () => {
-		const scan = scanSessionCompression(records(), 100_000)
+	it('扫描当前 Session 中实际存在的可裁剪内容', async () => {
+		const scan = await scanSessionCompression(file(records()))
 		const stats = new Map(scan.rules.map(rule => [rule.id, rule]))
 		const nodes = sessionRecords(scan.turns)
 
@@ -55,9 +66,9 @@ describe('Codex Session compression', () => {
 		expect(nodes.find(node => node.line === 7)?.actions.map(action => action.selection.ruleId)).toEqual(expect.arrayContaining(['inline-media', 'internal-metadata', 'conversation-user']))
 	})
 
-	it('默认删除思考和冗余记录但保留推理 Token 与媒体', () => {
+	it('默认删除思考和冗余记录但保留推理 Token 与媒体', async () => {
 		const input = records()
-		const compressed = compressSessionRecords(input, 100_000, selections(input))
+		const compressed = await compress(input, await selections(input))
 		const payloads = compressed.records.flatMap(item => item.record ? [recordPayload(item.record)] : [])
 
 		expect(payloads.some(payload => payload.type === 'reasoning' || payload.type === 'agent_reasoning')).toBe(false)
@@ -69,13 +80,12 @@ describe('Codex Session compression', () => {
 		expect(message).not.toHaveProperty('internal_chat_message_metadata_passthrough')
 		expect(payloads.find(payload => payload.type === 'custom_tool_call_output')).toMatchObject({ output: expect.stringMatching(/^x+$/) })
 		expect(recordPayload(compressed.records.find(item => item.record?.type === 'compacted')!.record!)).not.toHaveProperty('replacement_history')
-		expect(compressed.rewrittenSequences.has(7)).toBe(true)
-		expect(compressed.rewrittenSequences.has(8)).toBe(false)
+		expect(compressed.report.rewrittenRecords).toBeGreaterThan(0)
 	})
 
-	it('深度规则替换媒体并截断超长工具输出', () => {
+	it('深度规则替换媒体并截断超长工具输出', async () => {
 		const input = records()
-		const compressed = compressSessionRecords(input, 100_000, selections(input, ['inline-media', 'tool-outputs']))
+		const compressed = await compress(input, await selections(input, ['inline-media', 'tool-outputs']))
 		const payloads = compressed.records.flatMap(item => item.record ? [recordPayload(item.record)] : [])
 		const message = payloads.find(payload => payload.type === 'message')
 		const output = payloads.find(payload => payload.type === 'custom_tool_call_output')?.output
@@ -85,27 +95,38 @@ describe('Codex Session compression', () => {
 		expect((output as string).length).toBeLessThan(80_000)
 	})
 
-	it('只清理能够和主消息精确匹配的事件正文', () => {
+	it('只清理能够和主消息精确匹配的事件正文', async () => {
 		const input = [
 			record(1, 'response_item', { type: 'message', role: 'user', content: [{ type: 'input_text', text: 'hello' }] }),
 			record(2, 'event_msg', { type: 'user_message', message: 'hello' }),
 			record(3, 'event_msg', { type: 'user_message', message: 'only-event' })
 		]
-		const compressed = compressSessionRecords(input, 3000, selections(input, ['event-messages']))
+		const compressed = await compress(input, await selections(input, ['event-messages']))
 		const events = compressed.records.flatMap(item => item.record?.type === 'event_msg' ? [recordPayload(item.record)] : [])
 
 		expect(events[0]).not.toHaveProperty('message')
 		expect(events[1]).toMatchObject({ message: 'only-event' })
 	})
 
-	it('复用共享调用 ID 规范关联工具名称', () => {
+	it('复用共享调用 ID 规范关联工具名称', async () => {
 		const input = [
 			record(1, 'response_item', { type: 'function_call', id: 'call-by-id', name: 'read_file', arguments: '{}' }),
 			record(2, 'response_item', { type: 'function_call_output', id: 'call-by-id', output: 'done' })
 		]
-		const nodes = sessionRecords(scanSessionCompression(input, 2000).turns)
+		const nodes = sessionRecords((await scanSessionCompression(file(input))).turns)
 
 		expect(nodes[0].label).toBe('工具调用 · read_file')
 		expect(nodes[1].label).toBe('工具结果 · read_file')
 	})
+})
+
+it('保留无法解析的行和未选内容，支持先出现的镜像、BOM、CRLF 和无末尾换行', async () => {
+	const event = JSON.stringify({ type: 'event_msg', payload: { type: 'user_message', message: '中文' } })
+	const message = JSON.stringify({ type: 'response_item', payload: { type: 'message', role: 'user', content: '中文' } })
+	const source = new File(['\ufeff' + event + '\r\n\r\nbroken 😃\r\n' + message], 'test.jsonl')
+	const { turns } = await scanSessionCompression(source)
+	const actions = turns.flatMap(turn => turn.records.flatMap(record => record.actions))
+	const { blob, report } = await compressSessionRecords(source, actions.filter(action => action.selection.ruleId === 'event-messages').map(action => action.selection))
+	expect((await blob.text()).split('\n').slice(1)).toEqual([JSON.stringify({ type: 'event_msg', payload: { type: 'user_message' } }), 'broken 😃', message, ''])
+	expect(report).toMatchObject({ sourceRecords: 3, invalidRecords: 1, rewrittenRecords: 1, outputBytes: blob.size })
 })

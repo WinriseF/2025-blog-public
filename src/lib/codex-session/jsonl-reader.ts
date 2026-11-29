@@ -2,11 +2,11 @@ import { codexRecordSchema, type CodexRecord, type RecordEnvelope } from './reco
 
 type ReadProgress = { bytesRead: number; records: number; diagnostics: number }
 
-export async function readJsonlFile(
+export async function visitJsonlFile(
 	file: File,
+	visit: (envelope: RecordEnvelope) => void,
 	onProgress?: (progress: ReadProgress) => void,
-	signal?: AbortSignal,
-	project?: (record: CodexRecord) => CodexRecord
+	signal?: AbortSignal
 ) {
 	const prefix = new Uint8Array(await file.slice(0, 3).arrayBuffer())
 	let offset = prefix[0] === 0xef && prefix[1] === 0xbb && prefix[2] === 0xbf ? 3 : 0
@@ -14,7 +14,7 @@ export async function readJsonlFile(
 	let line = 1
 	let diagnostics = 0
 	let lastProgressAt = 0
-	const records: RecordEnvelope[] = []
+	let records = 0
 	const fragments: string[] = []
 	const decoder = new TextDecoder('utf-8', { ignoreBOM: true })
 
@@ -30,7 +30,7 @@ export async function readJsonlFile(
 			if (newline) byteEnd--
 		}
 		if (!text) return
-		const envelope: RecordEnvelope = { sequence: records.length + 1, sourceRef: { line, byteStart: lineStart, byteEnd } }
+		const envelope: RecordEnvelope = { sequence: ++records, sourceRef: { line, byteStart: lineStart, byteEnd } }
 		try {
 			const parsed = codexRecordSchema.safeParse(JSON.parse(text))
 			if (parsed.success) envelope.record = parsed.data
@@ -39,8 +39,7 @@ export async function readJsonlFile(
 			envelope.parseError = error instanceof Error ? error.message : String(error)
 		}
 		if (!envelope.record) diagnostics++
-		else if (project) envelope.record = project(envelope.record)
-		records.push(envelope)
+		visit(envelope)
 	}
 
 	const reader = file.slice(offset).stream().getReader()
@@ -64,7 +63,7 @@ export async function readJsonlFile(
 			const now = performance.now()
 			if (now - lastProgressAt >= 80) {
 				lastProgressAt = now
-				onProgress?.({ bytesRead: offset, records: records.length, diagnostics })
+				onProgress?.({ bytesRead: offset, records, diagnostics })
 			}
 		}
 		finishLine(decoder.decode(), offset, false)
@@ -75,6 +74,20 @@ export async function readJsonlFile(
 		signal?.removeEventListener('abort', cancel)
 		reader.releaseLock()
 	}
-	onProgress?.({ bytesRead: offset, records: records.length, diagnostics })
-	return { records, lineCount: lineStart === offset ? line - 1 : line, diagnosticCount: diagnostics }
+	onProgress?.({ bytesRead: offset, records, diagnostics })
+	return { lineCount: lineStart === offset ? line - 1 : line, diagnosticCount: diagnostics }
+}
+
+export async function readJsonlFile(
+	file: File,
+	onProgress?: (progress: ReadProgress) => void,
+	signal?: AbortSignal,
+	project?: (record: CodexRecord) => CodexRecord
+) {
+	const records: RecordEnvelope[] = []
+	const counts = await visitJsonlFile(file, envelope => {
+		if (envelope.record && project) envelope.record = project(envelope.record)
+		records.push(envelope)
+	}, onProgress, signal)
+	return { ...counts, records }
 }

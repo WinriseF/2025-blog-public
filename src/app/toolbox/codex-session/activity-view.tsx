@@ -15,7 +15,7 @@ export function ActivityView({ activity, onSelect }: { activity: SessionActivity
 	const stats: Array<{ label: string; value: string; help?: string }> = [
 		{ label: '推理 Token / Output', value: formatPercent(metrics.reasoningShareOfOutput), help: 'Reasoning Output Token 占全部 Output Token 的比例；工具调用参数属于非推理 Output。' },
 		{ label: '工具调用步骤率', value: formatPercent(metrics.toolRequestRate), help: '产生至少一次逻辑工具调用的模型步骤，占全部有效模型步骤的比例。' },
-		{ label: '工具耗时 / 回合耗时', value: formatPercent(metrics.toolTimeShare), help: '可确认工具执行区间的并集，占累计回合耗时的比例；并行重叠只计一次。' },
+		{ label: '工具耗时 / 回合耗时', value: formatPercent(metrics.toolTimeShare), help: '只统计落在已测量回合时间范围内的工具区间，并行重叠只计一次。' },
 		{ label: '逻辑工具调用', value: formatNumber(metrics.logicalToolCallCount), help: '解开 exec 包装后真正调用的工具数量；外层编排包装不会重复计数。' },
 		{ label: '工具执行批次', value: formatNumber(metrics.toolExecutionCount), help: '实际执行批次数。一次 exec 批次可以包含多个逻辑工具调用。' },
 		{ label: '时间覆盖率', value: formatPercent(metrics.toolTimeCoverage), help: '具有可靠开始、结束或 duration 证据的工具执行批次比例。覆盖不完整时，工具耗时会偏低。' }
@@ -55,7 +55,7 @@ export function ActivityView({ activity, onSelect }: { activity: SessionActivity
 					{metrics.toolDurationMs > 0 && <span className='h-full bg-sky-500' style={{ width: `${toolTimePercent * 100}%` }} />}
 					{metrics.nonToolDurationMs > 0 && <span className='h-full flex-1 bg-slate-400/55' />}
 				</div>
-				<div className='text-secondary mt-3 flex flex-wrap gap-x-5 gap-y-1 text-[10px]'><span><i className='mr-1.5 inline-block size-2 rounded-sm bg-sky-500' />工具执行 {formatDurationMs(metrics.toolDurationMs)}</span><span><i className='mr-1.5 inline-block size-2 rounded-sm bg-slate-400/55' />非工具时间 {formatDurationMs(metrics.nonToolDurationMs)}</span></div>
+				<div className='text-secondary mt-3 flex flex-wrap gap-x-5 gap-y-1 text-[10px]'><span><i className='mr-1.5 inline-block size-2 rounded-sm bg-sky-500' />工具执行 {formatDurationMs(metrics.observedDurationMs - metrics.nonToolDurationMs)}</span><span><i className='mr-1.5 inline-block size-2 rounded-sm bg-slate-400/55' />非工具时间 {formatDurationMs(metrics.nonToolDurationMs)}</span></div>
 				<p className='text-secondary mt-2 text-[10px] leading-4'>非工具时间包含模型响应、运行时与等待；日志不能将其全部证明为“思考时间”。</p>
 			</div>
 		</section>

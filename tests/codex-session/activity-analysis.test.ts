@@ -22,10 +22,10 @@ function tokenRecord(sequence: number, output = 30, reasoning = 10): RecordEnvel
 	})
 }
 
-function analyze(records: RecordEnvelope[], decodeExec = true) {
+function analyze(records: RecordEnvelope[]) {
 	const usage = buildTokenUsage(records, false, [])
 	const performance = buildSessionPerformance(records, usage)
-	return buildSessionActivity(records, usage, performance, { decodeExec })
+	return buildSessionActivity(records, usage, performance)
 }
 
 describe('Codex Session activity analysis', () => {
@@ -100,4 +100,14 @@ describe('Codex Session activity analysis', () => {
 		expect(activity.metrics.toolTimeShare).toBe(0.5)
 	})
 
+})
+
+it('工具记录晚于回合结束时，仅把回合窗口内的区间计入墙钟占比', () => {
+	const activity = analyze([
+		record(1, 'turn_context', { turn_id: 'one' }),
+		record(2, 'response_item', { type: 'function_call', call_id: 'a', name: 'read_file' }),
+		record(4, 'event_msg', { type: 'task_complete', turn_id: 'one', duration_ms: 2000 }),
+		record(5, 'response_item', { type: 'function_call_output', call_id: 'a', output: { wall_time_seconds: 2 } })
+	])
+	expect(activity.metrics).toMatchObject({ toolDurationMs: 2000, observedDurationMs: 2000, nonToolDurationMs: 1000, toolTimeShare: 0.5 })
 })

@@ -66,9 +66,14 @@ export function toolIdentifiers(value: unknown) {
 	}
 }
 
-export function parseToolResult(value: unknown, inspectText = true) {
+export function processOutputPreview(output: string) {
+	const limit = 300_000
+	return output.length > limit ? `${output.slice(0, limit)}\n... 批次输出过长，已截断` : output
+}
+
+export function parseToolResult(value: unknown) {
 	const objects = resultObjects(value)
-	const text = inspectText ? stripAnsi(extractText(value)) : ''
+	const text = stripAnsi(extractText(value))
 	const explicitError = objects.map(item => asBoolean(item.is_error) ?? asBoolean(item.isError)).find(item => item !== undefined)
 	const success = objects.map(item => asBoolean(item.success)).find(item => item !== undefined)
 	const structuredExitCode = objects.map(item => asNumber(item.exit_code) ?? asNumber(item.exitCode)).find(item => item !== undefined)
@@ -104,7 +109,7 @@ export class ContinuationIndex<T extends LinkableExecution> {
 	resolve(input: unknown, turnId?: string) {
 		const { sessionId, cellId } = toolIdentifiers(input)
 		const linked = (sessionId && this.sessions.get(sessionId)) || (cellId && this.cells.get(cellId))
-		if (linked) return linked
+		if (sessionId || cellId) return linked || undefined
 		const running = this.candidates.filter(item => item.status === 'running' && (!turnId || item.turnId === turnId))
 		return running.length === 1 ? running[0] : undefined
 	}

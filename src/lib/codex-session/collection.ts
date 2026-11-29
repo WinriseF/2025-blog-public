@@ -4,7 +4,6 @@ import type {
 	SessionCollectionFilters,
 	SessionParseResult,
 	SessionActivityMetrics,
-	SessionActivitySummary,
 	SessionSummary,
 	TokenTimeBucket,
 	TokenUsageNumbers
@@ -13,7 +12,7 @@ import { summarizePerformance } from './performance'
 
 export const UNKNOWN_PROJECT = '__unknown_project__'
 
-type SessionSummaryInput = Pick<SessionParseResult, 'source' | 'meta' | 'tokenUsage' | 'performance' | 'diagnostics'> & { activity: SessionActivitySummary }
+type SessionSummaryInput = Pick<SessionParseResult, 'source' | 'meta' | 'tokenUsage' | 'performance' | 'diagnostics' | 'activity'>
 
 const emptyUsage = (): TokenUsageNumbers => ({
 	input: 0,
@@ -163,7 +162,7 @@ export function buildCollectionAnalytics(allSessions: SessionSummary[], filters:
 	for (const session of sessions) {
 		for (const sample of session.tokenUsage.samples) {
 			const projectKey = normalizeProjectKey(sample.cwd ?? session.meta.cwd)
-			const model = sample.model ?? session.meta.model
+			const model = sample.model
 			if (!sampleMatchesDate(sample.timestamp, filters) || (filters.projectKey && projectKey !== filters.projectKey) || (filters.model && model !== filters.model)) continue
 			addUsage(total, sample)
 			requestCount++
@@ -209,7 +208,7 @@ export function buildCollectionAnalytics(allSessions: SessionSummary[], filters:
 		if (!unallocated) continue
 		const timestamp = session.meta.endedAt ?? session.meta.startedAt
 		const projectKey = normalizeProjectKey(session.meta.cwd)
-		if (!sampleMatchesDate(timestamp, filters) || (filters.projectKey && projectKey !== filters.projectKey) || (filters.model && session.meta.model !== filters.model)) continue
+		if (filters.model || filters.projectKey || filters.dateFrom || filters.dateTo) continue
 		unallocatedTokens += unallocated
 		total.total += unallocated
 

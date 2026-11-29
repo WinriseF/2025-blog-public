@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { expect, it } from 'vitest'
 import { readJsonlFile } from '../../src/lib/codex-session/jsonl-reader'
-import { parseCodexSessionSummary, projectSummaryRecord } from '../../src/lib/codex-session/summary-parser'
+import { parseCodexSession } from '../../src/lib/codex-session/parser'
+import { parseCodexSessionSummary, projectDetailRecord, projectSummaryRecord } from '../../src/lib/codex-session/summary-parser'
 
 it('keeps summary statistics, late call associations and byte references without retaining log bodies', async () => {
 	const fixture = readFileSync(new URL('./fixtures/basic-rollout.jsonl', import.meta.url), 'utf8')
@@ -26,4 +27,22 @@ it('keeps summary statistics, late call associations and byte references without
 		.toEqual(raw.records.map(({ sourceRef, sequence, parseError }) => [sourceRef, sequence, parseError]))
 	expect(JSON.stringify(lean.records).length).toBeLessThan(16 * 1024)
 	expect(parseCodexSessionSummary('s', undefined, source, lean.records)).toStrictEqual(parseCodexSessionSummary('s', undefined, source, raw.records))
+})
+
+it('日志详情和目录汇总对同一批工具、乱序返回及文本耗时使用相同证据', async () => {
+	const lines = [
+		{ type: 'turn_context', payload: { turn_id: 't', model: 'gpt-test', cwd: '/demo' } },
+		{ type: 'response_item', payload: { type: 'custom_tool_call', name: 'exec', call_id: 'outer', input: "await Promise.all([tools.exec_command({cmd:'ls'}),tools.web__run({})])" } },
+		{ type: 'response_item', payload: { type: 'function_call_output', call_id: 'late', output: { wall_time_seconds: 0.5, output: 'Wall time: 6 seconds' } } },
+		{ type: 'response_item', payload: { type: 'function_call', call_id: 'late', name: 'read_file' } },
+		{ type: 'response_item', payload: { type: 'custom_tool_call_output', call_id: 'outer', output: 'Script completed\nWall time: 0.2 seconds' } },
+		{ type: 'token_usage_record', payload: { response_id: 'r', turn_id: 't', usage: { total_tokens: 10 } } }
+	]
+	const file = new File(lines.map((line, i) => JSON.stringify({ ...line, timestamp: new Date(1700000000000 + i * 2500).toISOString() }) + '\n'), 'parity.jsonl')
+	const source = { name: file.name, size: file.size, lastModified: file.lastModified, lineCount: lines.length }
+	const detail = parseCodexSession(source, (await readJsonlFile(file, undefined, undefined, projectDetailRecord)).records)
+	const summary = parseCodexSessionSummary('s', undefined, source, (await readJsonlFile(file, undefined, undefined, projectSummaryRecord)).records)
+	expect(summary.activity).toEqual(detail.activity.metrics)
+	expect(summary.activity).toMatchObject({ logicalToolCallCount: 3, toolExecutionCount: 2, toolDurationMs: 700 })
+	expect(summary.tokenUsage.samples[0]).toMatchObject({ toolCallCount: 3, toolExecutionCount: 2, toolDurationMs: detail.activity.requests[0].toolDurationMs })
 })
