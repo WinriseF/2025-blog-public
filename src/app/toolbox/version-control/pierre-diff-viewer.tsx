@@ -4,6 +4,7 @@ import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from 
 import { FileDiff, Virtualizer } from '@pierre/diffs/react'
 import type { FileDiffMetadata } from '@pierre/diffs'
 import { FileWarning, LoaderCircle } from 'lucide-react'
+import { CopyButton } from './copy-button'
 import { buildDiffMetadata, type DiffRenderRequest, type DiffRenderResponse, type DiffViewerSource } from '@/lib/version-control/diff-renderer'
 import type { DiffFile } from '@/lib/version-control/types'
 import type { DiffThemeDefinition } from './diff-themes'
@@ -82,6 +83,7 @@ export function PierreDiffViewer({
 			hunkSeparators: 'line-info' as const,
 			disableFileHeader: hideFileHeader,
 			stickyHeader: !hideFileHeader,
+			unsafeCSS: 'slot[name="header-prefix"] { display: inline-flex; order: 1; }',
 			expandUnchanged: !changesOnly,
 			disableErrorHandling: true,
 			theme: theme.shiki,
@@ -104,6 +106,9 @@ export function PierreDiffViewer({
 						fileDiff={metadata}
 						options={options}
 						disableWorkerPool
+						renderHeaderPrefix={hideFileHeader ? undefined : () => (
+							<CopyButton text={file.path} title='复制相对路径' className='grid size-6 place-items-center rounded opacity-70 hover:opacity-100' />
+						)}
 						renderHeaderMetadata={() => <HeaderMetadata file={file} />}
 					/>
 					{emptyMessage && (

@@ -1,5 +1,7 @@
 'use client'
 
+import { toast } from 'sonner'
+import { copyToClipboard } from '@/lib/copy-to-clipboard'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLanInviteQrCode } from './use-lan-invite-qrcode'
 import { useLanRecorder } from './use-lan-recorder'
@@ -200,7 +202,7 @@ export function useLanTransferController({ initialRoomId = null, onLeaveSession 
 			activateSession(next)
 			return true
 		} catch (error) {
-			setStatus(error instanceof Error ? error.message : '创建失败')
+			toast.error(error instanceof Error ? error.message : '创建失败')
 			return false
 		} finally {
 			setBusy(false)
@@ -240,8 +242,7 @@ export function useLanTransferController({ initialRoomId = null, onLeaveSession 
 
 	const copyInvite = async () => {
 		if (!inviteLink) return
-		await navigator.clipboard.writeText(inviteLink)
-		setStatus('链接已复制')
+		await copyToClipboard(inviteLink, '链接已复制')
 	}
 
 	const leaveSession = () => {

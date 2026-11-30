@@ -32,7 +32,7 @@ export function RepositorySidebarHeader({
 			</div>
 			<div className='relative'>
 				<Search size={13} className='text-secondary absolute top-1/2 left-3 -translate-y-1/2' />
-				<input
+				<input data-repository-search
 					value={query}
 					onChange={event => onQueryChange(event.target.value)}
 					placeholder={placeholder}

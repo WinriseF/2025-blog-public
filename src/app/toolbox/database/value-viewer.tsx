@@ -1,5 +1,6 @@
 'use client'
 
+import { toast } from 'sonner'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Copy, Search, WrapText, X } from 'lucide-react'
 import { cellText, formattedJson, isBlob, isJson, writeCellClipboard } from '@/lib/database/cells'
@@ -13,7 +14,6 @@ export function ValueViewer({ value, column, row, onClose }: { value: CellValue;
 	const [pretty, setPretty] = useState(false)
 	const [wrap, setWrap] = useState(true)
 	const [search, setSearch] = useState('')
-	const [message, setMessage] = useState('')
 	const fallback = useRef<HTMLTextAreaElement>(null)
 	const match = useRef(-1)
 	const text = useMemo(() => (pretty && json ? formattedJson(raw) : raw), [pretty, json, raw])
@@ -42,7 +42,6 @@ export function ValueViewer({ value, column, row, onClose }: { value: CellValue;
 	}, [raw])
 	useEffect(() => {
 		setPretty(false)
-		setMessage('')
 		match.current = -1
 	}, [value, column, row])
 	useEffect(() => {
@@ -52,9 +51,9 @@ export function ValueViewer({ value, column, row, onClose }: { value: CellValue;
 	async function copy() {
 		try {
 			await writeCellClipboard({ text: raw })
-			setMessage(isBlob(value) ? '已复制 BLOB 预览' : '已复制原始值')
+			toast.success(isBlob(value) ? '已复制 BLOB 预览' : '已复制原始值')
 		} catch {
-			setMessage('复制失败，请在内容区选择文字后复制。')
+			toast.error('复制失败，请在内容区选择文字后复制。')
 		}
 	}
 	function find() {
@@ -67,13 +66,13 @@ export function ValueViewer({ value, column, row, onClose }: { value: CellValue;
 			found = expression.exec(text)
 		}
 		if (!found) {
-			setMessage('未找到匹配内容')
+			toast.info('未找到匹配内容')
 			return
 		}
 		const index = found.index,
 			length = found[0].length
 		match.current = index + length
-		setMessage('已定位匹配内容')
+		toast.info('已定位匹配内容')
 		const model = editor.current?.getModel()
 		if (model) {
 			const start = model.getPositionAt(index),
@@ -150,7 +149,7 @@ export function ValueViewer({ value, column, row, onClose }: { value: CellValue;
 				{status !== 'ready' && <textarea ref={fallback} readOnly aria-label='单元格完整内容' value={text} wrap={wrap ? 'soft' : 'off'} />}
 			</div>
 			<div className={styles.valueStatus} role='status'>
-				{message || (pretty ? '格式化预览 · 复制保留原文' : '可选择文字片段复制')}
+				{pretty ? '格式化预览 · 复制保留原文' : '可选择文字片段复制'}
 			</div>
 		</aside>
 	)

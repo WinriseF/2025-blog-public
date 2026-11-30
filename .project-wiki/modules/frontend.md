@@ -9,6 +9,7 @@ Owns the shared layout, time theme, navigation, atmosphere, homepage behavior, c
 | Path | Use it for |
 | --- | --- |
 | `src/app/layout.tsx` | Root metadata, CSS, theme variables, initial scripts. |
+| `src/layout/site-toaster.tsx` | Shared Sonner notifications for action results, including inside native modal dialogs and fullscreen. Field validation, progress and errors with recovery controls stay with their content. |
 | `src/layout/index.tsx` | Providers, atmosphere, global navigation, mobile scroll-top, homepage fitting. |
 | `src/layout/backgrounds/click-effect-layer.tsx` | Theme-aware, on-demand global click feedback. |
 | `src/components/appearance-control.tsx` | Shared theme picker and click-effect switch. |

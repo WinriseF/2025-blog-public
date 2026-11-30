@@ -108,7 +108,7 @@ an unimplemented future editor option, not a parallel runtime.
    AES-256-GCM uses a fresh random 12-byte nonce, 16-byte tag and exact v1 AAD.
 4. Show the recovery key as naturally wrapping, selectable read-only text in a
    compact panel; do not reserve extra rows with a fixed-height textarea.
-   Copy only the raw key, with inline success or manual-copy error feedback.
+   Copy only the raw key, with success or failure reported through the shared site toast.
    Require explicit save acknowledgement before setup/rewrap; copying alone
    does not acknowledge storage. Verify both wrappers locally before submitting.
    Uncertain setup/rewrap delivery is resolved by comparing both wrappers from

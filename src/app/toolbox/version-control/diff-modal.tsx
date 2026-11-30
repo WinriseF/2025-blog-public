@@ -8,7 +8,8 @@ import {
 	type ButtonHTMLAttributes,
 	type ReactNode
 } from 'react'
-import { Check, Columns2, Copy, FileWarning, Palette, Rows3, SunMoon, X } from 'lucide-react'
+import { Columns2, FileWarning, Palette, Rows3, SunMoon, X } from 'lucide-react'
+import { CopyButton } from './copy-button'
 import { useTimeTheme } from '@/components/time-theme-provider'
 import { useVersionControlStore } from '@/lib/version-control/store'
 import type { DiffViewerSource } from '@/lib/version-control/diff-renderer'
@@ -21,6 +22,7 @@ import {
 	createDiffThemeStyle,
 	type DiffThemeId
 } from './diff-themes'
+import { pastedPreview } from '@/lib/version-control/pasted-patch'
 import { PierreDiffViewer } from './pierre-diff-viewer'
 
 const perspectives: Array<{ value: ConflictPerspective; label: string }> = [
@@ -34,6 +36,8 @@ export function DiffModal() {
 	const activeFile = useVersionControlStore(state => state.activeFile)
 	const repository = useVersionControlStore(state => state.repository)
 	const diff = useVersionControlStore(state => state.diff)
+	const entry = useVersionControlStore(state => state.activeFile ? state.pastedPatch?.[state.activeFile.fileId] : undefined)
+	const directory = useVersionControlStore(state => state.browserDirectory)
 	const repositoryKind = useVersionControlStore(state => state.overview?.repositoryKind)
 	const perspective = useVersionControlStore(state => state.conflictPerspective)
 	const setPerspective = useVersionControlStore(state => state.setPerspective)
@@ -43,11 +47,10 @@ export function DiffModal() {
 	const [error, setError] = useState<string | null>(null)
 	const [sideBySide, setSideBySide] = useState(true)
 	const [changesOnly, setChangesOnly] = useState(true)
-	const [copied, setCopied] = useState(false)
 	const [themeOverride, setThemeOverride] = useState<DiffThemeId | null>(null)
 	const request = useRef(0)
-	const patchSource = repositoryKind === 'svn' || repository?.source === 'github-rest'
-	const defaultToPatch = patchSource && Boolean(activeFile && !activeFile.isBinary && activeFile.nodeKind !== 'dir' && (repository?.source === 'github-rest' || activeFile.previewTooLarge))
+	const patchSource = !!entry || repositoryKind === 'svn' || repository?.source === 'github-rest'
+	const defaultToPatch = !!entry || patchSource && Boolean(activeFile && !activeFile.isBinary && activeFile.nodeKind !== 'dir' && (repository?.source === 'github-rest' || activeFile.previewTooLarge))
 	const previewMode = patchSource && changesOnly ? 'patch' : 'full'
 	const themeId = themeOverride ?? siteTheme.name
 	const diffTheme = diffThemes[themeId]
@@ -88,11 +91,11 @@ export function DiffModal() {
 		const current = ++request.current
 		setPreview(null)
 		setError(null)
-		if (!activeFile || !repository || !diff || activeFile.isBinary || activeFile.nodeKind === 'dir' || (previewMode === 'full' && activeFile.previewTooLarge)) return
+		if (!activeFile || !(entry && directory || repository) || !diff || activeFile.isBinary || activeFile.nodeKind === 'dir' || (previewMode === 'full' && activeFile.previewTooLarge)) return
 		const key = previewKey(diff.diffId, activeFile.fileId, perspective, previewMode)
 		const timer = window.setTimeout(() => {
-			void repository
-				.openPreview(diff.diffId, activeFile.fileId, perspective, previewMode)
+			const load = entry ? pastedPreview(entry, (directory ?? repository)!, previewMode) : repository!.openPreview(diff.diffId, activeFile.fileId, perspective, previewMode)
+			void load
 				.then(value => {
 					if (request.current === current) setPreview({ key, content: value })
 				})
@@ -101,7 +104,7 @@ export function DiffModal() {
 				})
 		}, 70)
 		return () => window.clearTimeout(timer)
-	}, [activeFile, diff, perspective, previewMode, repository])
+	}, [activeFile, diff, perspective, previewMode, repository, directory, entry])
 
 	useEffect(() => {
 		if (!activeFile) return
@@ -136,17 +139,7 @@ export function DiffModal() {
 					: '文件超过单侧 2MiB 预览上限，可在未超过导出上限时完整导出。'
 				: null
 	const copyTitle = currentMode === 'patch' ? '复制 Patch' : isDeleted(activeFile.status) ? '复制旧版本源码' : '复制新版本源码'
-	const copy = async () => {
-		if (!currentPreview) return
-		const value = currentMode === 'patch' ? currentPreview.original : isDeleted(activeFile.status) ? currentPreview.original : currentPreview.modified
-		try {
-			await navigator.clipboard.writeText(value)
-			setCopied(true)
-			window.setTimeout(() => setCopied(false), 1200)
-		} catch (cause) {
-			setError(cause instanceof Error ? cause.message : '复制失败')
-		}
-	}
+	const copyText = currentMode === 'patch' || isDeleted(activeFile.status) ? currentPreview?.original : currentPreview?.modified
 
 	return (
 		<div className='fixed inset-0 z-[140] flex items-center justify-center bg-black/75 p-0 lg:p-5' onMouseDown={event => event.target === event.currentTarget && close(null)}>
@@ -216,15 +209,7 @@ export function DiffModal() {
 						</SegmentButton>
 					</Segment>
 					</div>
-					<button
-						type='button'
-						onClick={() => void copy()}
-						disabled={!currentPreview || Boolean(unavailable || error)}
-						title={copyTitle}
-						aria-label={copyTitle}
-						className={iconButton('col-start-2 row-start-1')}>
-						{copied ? <Check size={15} /> : <Copy size={15} />}
-					</button>
+					<CopyButton text={unavailable || error ? undefined : copyText} title={copyTitle} className={iconButton('col-start-2 row-start-1')} />
 					<button type='button' onClick={() => close(null)} title='关闭' aria-label='关闭' className={iconButton('col-start-3 row-start-1')}>
 						<X size={17} />
 					</button>

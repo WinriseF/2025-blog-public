@@ -1,7 +1,8 @@
 'use client'
 
+import { copyToClipboard } from '@/lib/copy-to-clipboard'
 import { useEffect, useId, useRef, useState } from 'react'
-import { Check, Copy } from 'lucide-react'
+import { Copy } from 'lucide-react'
 import { stackError, stackRequest } from '@/lib/stack/api'
 import { randomKey, unlockKey, wrapKeys } from '@/lib/stack/crypto'
 import type { StackAccount, WrappedKeys } from '@/lib/stack/types'
@@ -24,7 +25,6 @@ export function VaultGate({ owner, account, onUnlock, dataKey }: Props) {
 	const [prepared, setPrepared] = useState<Prepared | null>(null)
 	const preparedRef = useRef<Prepared | null>(null)
 	const recoveryId = useId()
-	const [copied, setCopied] = useState(false)
 	const [saved, setSaved] = useState(false)
 	const [busy, setBusy] = useState(false)
 	const [error, setError] = useState('')
@@ -34,18 +34,6 @@ export function VaultGate({ owner, account, onUnlock, dataKey }: Props) {
 		alive.current = true
 		return () => { alive.current = false; preparedRef.current?.key.fill(0); preparedRef.current = null }
 	}, [])
-
-	async function copyRecovery() {
-		if (!prepared) return
-		setError('')
-		try {
-			await navigator.clipboard.writeText(prepared.recovery)
-			setCopied(true)
-		} catch {
-			setCopied(false)
-			setError('复制失败，请选中密钥手动复制。')
-		}
-	}
 
 	async function submit() {
 		if (busy) return
@@ -95,7 +83,7 @@ export function VaultGate({ owner, account, onUnlock, dataKey }: Props) {
 		<fieldset disabled={busy}>
 			{prepared ? <>
 				<div className={styles.recovery}>
-					<div className={styles.recoveryHeader}><span id={recoveryId}>恢复密钥</span><button type='button' className={styles.copyButton} onClick={() => void copyRecovery()} aria-label='复制恢复密钥'>{copied ? <Check size={14}/> : <Copy size={14}/>}<span role='status'>{copied ? '已复制' : '复制'}</span></button></div>
+					<div className={styles.recoveryHeader}><span id={recoveryId}>恢复密钥</span><button type='button' className={styles.copyButton} onClick={() => void copyToClipboard(prepared.recovery)} aria-label='复制恢复密钥'><Copy size={14}/>复制</button></div>
 					<div className={styles.recoveryKey} role='textbox' aria-readonly='true' aria-labelledby={recoveryId} tabIndex={0}>{prepared.recovery}</div>
 					<p>丢失加密口令和恢复密钥后，笔记将无法找回。</p>
 				</div>

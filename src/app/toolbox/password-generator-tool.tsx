@@ -1,5 +1,6 @@
 'use client'
 
+import { copyToClipboard } from '@/lib/copy-to-clipboard'
 import { useCallback, useEffect, useState, type CSSProperties } from 'react'
 import { Check, ChevronDown, Copy, LoaderCircle, RefreshCw, ShieldCheck } from 'lucide-react'
 import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from 'motion/react'
@@ -191,14 +192,8 @@ export function PasswordGeneratorTool() {
 		setRandomOptions(current => ({ ...current, groups: { ...current.groups, [name]: !current.groups[name] } }))
 	}
 
-	const copyResult = async () => {
-		if (!result.password) return
-		try {
-			await navigator.clipboard.writeText(result.password)
-			toast.success('密码已复制')
-		} catch {
-			toast.error('复制失败，请手动选中复制')
-		}
+	const copyResult = () => {
+		if (result.password) void copyToClipboard(result.password, '密码已复制')
 	}
 
 	const passphraseUnavailable = mode === 'passphrase' && wordlistStatus !== 'ready'

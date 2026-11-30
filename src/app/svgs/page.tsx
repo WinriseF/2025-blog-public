@@ -1,11 +1,11 @@
 'use client'
 
+import { copyToClipboard } from '@/lib/copy-to-clipboard'
 import { useMemo, useState } from 'react'
 import { SvgComponent, svgItems } from '@/svgs/index'
 
 export default function Page() {
 	const [query, setQuery] = useState('')
-	const [copiedKey, setCopiedKey] = useState<string | null>(null)
 
 	const items = useMemo(
 		() =>
@@ -31,17 +31,7 @@ export default function Page() {
 			.join('')
 	}
 
-	const handleCopy = async (label: string, key: string) => {
-		try {
-			const varName = `${toPascalCase(label)}SVG`
-			const importCmd = `import ${varName} from '@/svgs/${label}.svg'`
-			await navigator.clipboard.writeText(importCmd)
-			setCopiedKey(key)
-			window.setTimeout(() => setCopiedKey(null), 1500)
-		} catch (_) {
-			// no-op
-		}
-	}
+	const handleCopy = (label: string) => copyToClipboard(`import ${toPascalCase(label)}SVG from '@/svgs/${label}.svg'`, 'Import command copied')
 
 	return (
 		<div className='mx-auto max-w-5xl space-y-4 px-6 py-8'>
@@ -59,7 +49,7 @@ export default function Page() {
 				{filteredItems.map(({ key, Component, label }: { key: string; Component: SvgComponent; label: string }) => (
 					<button
 						key={key}
-						onClick={() => handleCopy(label, key)}
+						onClick={() => handleCopy(label)}
 						title={'Click to copy import command'}
 						type='button'
 						className='bg-background group relative flex flex-col items-center rounded-md border p-3 text-left transition-colors hover:bg-slate-800/5'>
@@ -69,11 +59,6 @@ export default function Page() {
 						<div title={label} className='text-muted-foreground mt-2 w-full overflow-hidden text-center text-xs break-all text-ellipsis whitespace-nowrap'>
 							{label}
 						</div>
-						{copiedKey === key && (
-							<span className='bg-foreground/90 text-background pointer-events-none absolute top-2 right-2 rounded px-1.5 py-0.5 text-[10px] font-medium'>
-								Copied
-							</span>
-						)}
 					</button>
 				))}
 			</div>

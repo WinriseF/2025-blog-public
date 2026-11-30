@@ -1,5 +1,6 @@
 'use client'
 
+import { toast } from 'sonner'
 import Link from 'next/link'
 import { ArrowLeft, Camera, DraftingCompass, Pause, PictureInPicture2, Play, RotateCcw, Square, ZoomIn, ZoomOut, Minus, Plus } from 'lucide-react'
 import { memo, useEffect, useRef, useState, type PointerEvent } from 'react'
@@ -95,7 +96,7 @@ export function Protractor() {
 	const [offset, setOffset] = useState({ x: 0, y: 0 })
 	const [base, setBase] = useState(0),
 		[angle, setAngle] = useState(45)
-	const [notice, setNotice] = useState('')
+	const [trackingStatus, setTrackingStatus] = useState('')
 	const [mode, setMode] = useState<'screen' | 'camera' | null>(null)
 	const [pending, setPending] = useState(false),
 		[frozen, setFrozen] = useState(false)
@@ -153,7 +154,7 @@ export function Protractor() {
 		setPending(false)
 		setMode(null)
 		setFrozen(false)
-		setNotice('')
+		setTrackingStatus('')
 	}
 	async function start(next: 'screen' | 'camera') {
 		const id = ++generation.current
@@ -173,7 +174,7 @@ export function Protractor() {
 				surface = track.getSettings().displaySurface
 			if (next === 'screen' && surface && surface !== 'monitor') {
 				stop()
-				setNotice('需要共享整个显示器')
+				toast.error('需要共享整个显示器')
 				return
 			}
 			track.onended = stop
@@ -182,15 +183,15 @@ export function Protractor() {
 			setMode(next)
 			await player.play()
 			if (id !== generation.current) return
-			setNotice('')
+			setTrackingStatus('')
 			if (next === 'screen') {
-				cleanup.current = mirrorScreen(player, canvas.current!, marker.current!, setNotice)
+				cleanup.current = mirrorScreen(player, canvas.current!, marker.current!, setTrackingStatus)
 			}
 			setPending(false)
 		} catch (error) {
 			if (id !== generation.current) return
 			stop()
-			setNotice(error instanceof DOMException && error.name === 'NotAllowedError' ? '未获得取景权限' : '无法开启取景')
+			toast.error(error instanceof DOMException && error.name === 'NotAllowedError' ? '未获得取景权限' : '无法开启取景')
 		}
 	}
 	async function openWindow() {
@@ -223,9 +224,9 @@ export function Protractor() {
 				if (!popup) throw new Error()
 				child.current = popup
 			}
-			setNotice('')
+			setTrackingStatus('')
 		} catch {
-			setNotice('无法打开小窗')
+			toast.error('无法打开小窗')
 		}
 	}
 	function changeZoom(step: number) {
@@ -346,7 +347,7 @@ export function Protractor() {
 										await v.play()
 										setFrozen(false)
 									} catch {
-										setNotice('无法恢复取景')
+										toast.error('无法恢复取景')
 									}
 								} else {
 									v.pause()
@@ -383,7 +384,7 @@ export function Protractor() {
 						<RotateCcw />
 					</button>
 				</nav>
-				{notice && <p role='status'>{notice}</p>}
+				{trackingStatus && <p role='status'>{trackingStatus}</p>}
 			</footer>
 			{['left', 'right', 'bottomLeft', 'bottomRight'].map((side, i) => (
 				<i key={side} ref={i === 2 ? marker : undefined} className={`${styles.marker} ${styles[side]}`} hidden={mode !== 'screen'} />

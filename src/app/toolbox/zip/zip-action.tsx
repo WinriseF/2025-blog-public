@@ -1,7 +1,7 @@
 import { CheckCircle2, LoaderCircle, type LucideIcon } from 'lucide-react'
 
 export type ZipFeedback = {
-	state: 'working' | 'done' | 'error' | 'canceled'
+	state: 'working' | 'done'
 	title: string
 	detail?: string
 	percent?: number
@@ -31,7 +31,6 @@ export function ZipAction({ label, icon: Icon, feedback, secondary, disabled, on
 			{value !== undefined && <span className='tabular-nums'>{value}%</span>}
 		</button>
 		{working && <span className='sr-only' role='progressbar' aria-label={label} aria-valuenow={value} aria-valuemin={0} aria-valuemax={100} />}
-		{feedback && !(working || done) && <p role='status' className='mt-1.5 break-words text-xs text-secondary'>{feedback.title}</p>}
 		{feedback?.detail && <p className='mt-1.5 truncate text-xs text-secondary' title={feedback.detail}>{feedback.detail}</p>}
 	</div>
 }

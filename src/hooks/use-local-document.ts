@@ -1,5 +1,6 @@
 'use client'
 
+import { toast } from 'sonner'
 import { useState } from 'react'
 import { useLocalFiles, type LocalWorkspace, type SourceGuard } from './use-local-files'
 import { fileAt, type LocalFile } from '@/lib/local-files/source'
@@ -31,7 +32,7 @@ export function useLocalDocument(
 				return
 			} catch (error) {
 				signal.throwIfAborted()
-				access.setError(error instanceof Error ? error.message : String(error))
+				toast.error(error instanceof Error ? error.message : String(error))
 			}
 		}
 		// A remembered document can disappear while the folder itself is still usable.

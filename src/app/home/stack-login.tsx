@@ -88,7 +88,7 @@ export default function StackLogin() {
 							{screen === 'connection-error' && <button className={styles.primary} disabled={busy} onClick={() => void auth.retry()}>重新连接</button>}
 							{(spaceScreen || screen === 'deleting' || screen === 'verify' || screen === 'connection-error') && <p className={styles.switchMode}><button disabled={busy} onClick={auth.signOut}>退出当前账户</button></p>}
 						</motion.div>
-						<div className={styles.feedback} aria-live='polite'>{auth.error ? <p className={styles.error} role='alert'>{auth.error}</p> : auth.notice ? <p>{auth.notice}</p> : null}</div>
+						<div className={styles.feedback} aria-live='polite'>{auth.error && <p className={styles.error} role='alert'>{auth.error}</p>}</div>
 					</motion.div>}
 				</motion.article>
 			</div>

@@ -1,5 +1,6 @@
 'use client'
 
+import { toast } from 'sonner'
 import { useEffect, useRef, useState } from 'react'
 import { useVersionControlStore } from '@/lib/version-control/store'
 import type { TextSnapshot } from '@/lib/local-files/text-file'
@@ -22,7 +23,6 @@ export function useWorkspaceFiles() {
 	const [document, setDocument] = useState<Document | null>(null)
 	const [reading, setReading] = useState(false)
 	const [saving, setSaving] = useState(false)
-	const [error, setError] = useState<string | null>(null)
 	const [choice, setChoice] = useState<WorkspaceChoice | null>(null)
 	const choiceRef = useRef<WorkspaceChoice | null>(null)
 	const busy = useRef(false)
@@ -32,7 +32,7 @@ export function useWorkspaceFiles() {
 	const dirty = Boolean(document && document.text !== document.snapshot.content)
 
 	useEffect(() => {
-		setTabs([]); setActive(null); setDocument(null); setEditable(false); setError(null)
+		setTabs([]); setActive(null); setDocument(null); setEditable(false)
 	}, [key])
 
 	useEffect(() => {
@@ -40,13 +40,12 @@ export function useWorkspaceFiles() {
 		const current = documentRef.current
 		if (current?.key === directory?.key && current?.path === active?.path && current && current.text !== current.snapshot.content) return
 		setDocument(null)
-		setError(null)
 		setReading(false)
 		if (!editable || !directory || !active || active.kind !== 'file' || isImage(active.path)) return
 		setReading(true)
 		void directory.readText(active.path).then(snapshot => {
 			if (!cancelled) setDocument({ key: directory.key, path: active.path, snapshot, text: snapshot.content })
-		}).catch(error => { if (!cancelled) setError(message(error)) }).finally(() => { if (!cancelled) setReading(false) })
+		}).catch(error => { if (!cancelled) toast.error(message(error)) }).finally(() => { if (!cancelled) setReading(false) })
 		return () => { cancelled = true }
 	}, [directory, active?.path, revision, editable])
 
@@ -76,7 +75,7 @@ export function useWorkspaceFiles() {
 		if (!directory || !current || saveBusy.current) return false
 		if (current.text === current.snapshot.content) return true
 		saveBusy.current = true
-		setSaving(true); setError(null)
+		setSaving(true)
 		try {
 			let snapshot = await directory.saveText(current.path, current.text, current.snapshot)
 			if (!snapshot) {
@@ -92,7 +91,7 @@ export function useWorkspaceFiles() {
 			}
 			setDocument({ ...current, snapshot })
 			return true
-		} catch (error) { setError(message(error)); return false }
+		} catch (error) { toast.error(message(error)); return false }
 		finally { saveBusy.current = false; setSaving(false) }
 	}
 
@@ -108,7 +107,7 @@ export function useWorkspaceFiles() {
 			}
 			await action()
 			return true
-		} catch (error) { setError(message(error)); return false }
+		} catch (error) { toast.error(message(error)); return false }
 		finally { busy.current = false }
 	}
 
@@ -149,7 +148,7 @@ export function useWorkspaceFiles() {
 		void authorize.then(granted => {
 			if (granted && useVersionControlStore.getState().workspaceKey === workspace) setEditable(true)
 		}).catch(error => {
-			if (!(error instanceof DOMException && error.name === 'AbortError')) setError(message(error))
+			if (!(error instanceof DOMException && error.name === 'AbortError')) toast.error(message(error))
 		})
 	}
 
@@ -165,7 +164,7 @@ export function useWorkspaceFiles() {
 		return () => window.removeEventListener('keydown', onKey)
 	})
 
-	return { tabs, active, canEdit, editable, document, dirty, reading, saving, error, clearError: () => setError(null), choice, choose, guard, open, close, pin, edit, save, toggleEditable }
+	return { tabs, active, canEdit, editable, document, dirty, reading, saving, choice, choose, guard, open, close, pin, edit, save, toggleEditable }
 }
 
 export const isImage = (path: string) => /\.(?:apng|avif|bmp|gif|ico|jpe?g|png|svg|webp)$/i.test(path)

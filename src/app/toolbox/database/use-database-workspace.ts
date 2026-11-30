@@ -1,5 +1,6 @@
 'use client'
 
+import { toast } from 'sonner'
 import { useEffect, useRef, useState } from 'react'
 import { DatabaseClient, cleanDatabaseScratch } from '@/lib/database/client'
 import { quoteIdentifier, type DatabaseInfo, type QueryResult, type TableQuery, type TableStructure } from '@/lib/database/types'
@@ -19,7 +20,6 @@ type Document = {
 	filter: FilterDraft
 	viewport: GridViewport
 	error: string
-	notice: string
 }
 const emptyFilter: FilterDraft = { open: false, column: '', operator: 'contains', value: '' }
 function createDocument(id: string, kind: Document['kind'], title: string, sql = ''): Document {
@@ -35,8 +35,7 @@ function createDocument(id: string, kind: Document['kind'], title: string, sql =
 		count: null,
 		filter: { ...emptyFilter },
 		viewport: { top: 0, left: 0 },
-		error: '',
-		notice: ''
+		error: ''
 	}
 }
 
@@ -50,8 +49,6 @@ export function useDatabaseWorkspace() {
 	const [activeId, setActiveId] = useState('')
 	const active = documents.find(document => document.id === activeId)
 	const [operation, setOperation] = useState<{ owner: string; kind: 'read' | 'count' } | null>(null)
-	const [fileError, setFileError] = useState('')
-	const [fileNotice, setFileNotice] = useState('')
 	const busy = operation !== null
 	const query = active?.query || { table: '', offset: 0 }
 	const countKey = JSON.stringify([query.table, query.filter || null])
@@ -72,16 +69,14 @@ export function useDatabaseWorkspace() {
 	async function perform(owner: string, work: (id: number) => Promise<void>, kind: 'read' | 'count' = 'read') {
 		const id = ++task.current
 		setOperation({ owner, kind })
-		setFileError('')
-		setFileNotice('')
-		patch(owner, { error: '', notice: '' })
+		patch(owner, { error: '' })
 		try {
 			await work(id)
 		} catch (e) {
 			if (id === task.current) {
 				const error = e instanceof Error ? e.message : '操作失败。'
 				if (owner) patch(owner, { error })
-				else setFileError(error)
+				else toast.error(error)
 			}
 		} finally {
 			if (id === task.current) setOperation(null)
@@ -206,8 +201,7 @@ export function useDatabaseWorkspace() {
 		task.current++
 		if (opening.current) opening.current.dispose()
 		else client.current?.cancel()
-		if (operation?.owner) patch(operation.owner, { notice: '查询已取消。' })
-		else setFileNotice('查询已取消。')
+		toast.info('查询已取消。')
 		setOperation(null)
 		invalidateCursor()
 	}
@@ -224,9 +218,7 @@ export function useDatabaseWorkspace() {
 		client.current?.dispose()
 		resetDatabase()
 		setOperation(null)
-		setFileError('')
-		setFileNotice('')
-		void cleanDatabaseScratch().catch(() => setFileNotice('临时文件将在下次打开数据库时清理。'))
+		void cleanDatabaseScratch().catch(() => toast.info('临时文件将在下次打开数据库时清理。'))
 	}
 	return {
 		info,
@@ -250,12 +242,8 @@ export function useDatabaseWorkspace() {
 		counting: operation?.kind === 'count',
 		operationOwner: operation?.owner,
 		rowCount: active?.count?.key === countKey ? active.count : null,
-		error: active?.error || fileError,
-		setError: (error: string) => {
-			patch(activeId, { error })
-			setFileError(error)
-		},
-		notice: active?.notice || fileNotice,
+		error: active?.error || '',
+		setError: (error: string) => patch(activeId, { error }),
 		countRows,
 		open,
 		browse,

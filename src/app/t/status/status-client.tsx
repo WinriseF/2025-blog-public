@@ -1,5 +1,6 @@
 'use client'
 
+import { toast } from 'sonner'
 import { useEffect, useRef, useState } from 'react'
 import { AlertTriangle, BarChart3, Database, KeyRound, RefreshCw, Trash2 } from 'lucide-react'
 import { mergeTransferStats } from '@/lib/transfer-stats'
@@ -77,16 +78,12 @@ export function TransferStatusClient() {
 				snapshot = mergeTransferStats(snapshot, page, topLimit)
 				cursor = page.cursor
 				setStats(snapshot)
-				setStatus(
-					cursor
-						? `正在查询：已扫描 ${snapshot.objectCount} 个对象，读取失败 ${snapshot.metadataErrorCount} 个...`
-						: snapshot.complete
-							? `统计完成：共 ${snapshot.objectCount} 个对象`
-							: `统计不完整：${snapshot.metadataErrorCount} 个对象读取失败，占用仅包含成功读取的对象`
-				)
+				if (cursor) setStatus(`正在查询：已扫描 ${snapshot.objectCount} 个对象，读取失败 ${snapshot.metadataErrorCount} 个...`)
+				else if (snapshot.complete) toast.success(`统计完成：共 ${snapshot.objectCount} 个对象`)
+				else toast.warning(`统计不完整：${snapshot.metadataErrorCount} 个对象读取失败，占用仅包含成功读取的对象`)
 			} while (cursor)
 		} catch (error) {
-			if (!controller.signal.aborted) setStatus(`统计中断：${error instanceof Error ? error.message : '读取状态失败'}${snapshot ? '，当前仅显示已统计结果' : ''}`)
+			if (!controller.signal.aborted) toast.error(`统计中断：${error instanceof Error ? error.message : '读取状态失败'}${snapshot ? '，当前仅显示已统计结果' : ''}`)
 		} finally {
 			activeRequest.current = null
 			if (!controller.signal.aborted) setBusy(false)
@@ -125,10 +122,13 @@ export function TransferStatusClient() {
 					complete: !page.cursor && deleteErrorCount === 0
 				}
 				setCleanup(result)
-				setStatus(`${result.cursor ? '清理中' : result.complete ? '清理完成' : '清理不完整'}：扫描 ${result.scanned} 个对象，删除 ${result.cleaned} 个，失败 ${result.deleteErrorCount} 个${!result.cursor && !result.complete ? '，可再次清理重试剩余对象' : ''}`)
+				const summary = `扫描 ${result.scanned} 个对象，删除 ${result.cleaned} 个，失败 ${result.deleteErrorCount} 个`
+				if (result.cursor) setStatus(`清理中：${summary}`)
+				else if (result.complete) toast.success(`清理完成：${summary}`)
+				else toast.warning(`清理不完整：${summary}，可再次清理重试剩余对象`)
 			} while (result.cursor)
 		} catch (error) {
-			if (!controller.signal.aborted) setStatus(`清理中断：${error instanceof Error ? error.message : '清理失败'}，已确认删除 ${result.cleaned} 个对象，可再次清理继续`)
+			if (!controller.signal.aborted) toast.error(`清理中断：${error instanceof Error ? error.message : '清理失败'}，已确认删除 ${result.cleaned} 个对象，可再次清理继续`)
 		} finally {
 			activeRequest.current = null
 			if (!controller.signal.aborted) setCleanupBusy(false)
@@ -204,7 +204,7 @@ export function TransferStatusClient() {
 				</button>
 			</section>
 
-			{status && <p role='status' className='text-secondary rounded-2xl border border-border bg-article px-4 py-3 text-sm'>{status}</p>}
+			{(busy || cleanupBusy) && <p role='status' className='text-secondary rounded-2xl border border-border bg-article px-4 py-3 text-sm'>{status}</p>}
 
 			{stats && (
 				<>

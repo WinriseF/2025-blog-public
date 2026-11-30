@@ -1,5 +1,6 @@
 'use client'
 
+import { toast } from 'sonner'
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useTable, tableFeatures, columnSizingFeature, columnResizingFeature } from '@tanstack/react-table'
 import { useVirtualizer } from '@tanstack/react-virtual'
@@ -42,7 +43,6 @@ export function ResultTable({
 	const gridId = useId()
 	const [detailOpen, setDetailOpen] = useState(false)
 	const [gridRatio, setGridRatio] = useState(62)
-	const [copyStatus, setCopyStatus] = useState('')
 	const [menu, setMenu] = useState<{ point: CellPosition; x: number; y: number; rows: CellValue[][]; columns: string[]; rowOffset: number } | null>(null)
 	const currentMenu = menu?.rows === rows && menu.columns === columns && menu.rowOffset === rowOffset ? menu : null
 	function openMenu(point: CellPosition, x: number, y: number) {
@@ -83,7 +83,6 @@ export function ResultTable({
 	const validActive = active && active.row < rows.length && active.column < columns.length ? active : null
 	const bounds = cells.bounds
 	const selectedCount = bounds ? (bounds.bottom - bounds.top + 1) * (bounds.right - bounds.left + 1) : 0
-	useEffect(() => setCopyStatus(''), [cells.selection])
 	function closeMenu() {
 		setMenu(null)
 		cells.focusGrid()
@@ -92,9 +91,9 @@ export function ResultTable({
 		if (!selection) return
 		try {
 			await writeCellClipboard(selectionClipboard(rows, selection))
-			setCopyStatus('已复制')
+			toast.success('已复制')
 		} catch {
-			setCopyStatus('复制失败，请使用 Ctrl / ⌘ + C 或在查看器中选择文字复制。')
+			toast.error('复制失败，请使用 Ctrl / ⌘ + C 或在查看器中选择文字复制。')
 		}
 	}
 	function showValue(point = validActive) {
@@ -122,7 +121,6 @@ export function ResultTable({
 	useEffect(() => {
 		cells.setSelection(null)
 		cells.stopDrag()
-		setCopyStatus('')
 		setMenu(null)
 	}, [rowOffset, columns, rows])
 	useEffect(() => {
@@ -134,13 +132,11 @@ export function ResultTable({
 		setScrollLeft(container.current.scrollLeft)
 	}, [rows, viewportWidth, viewport])
 
-	const selectionStatus =
-		copyStatus ||
-		(validActive
+	const selectionStatus = validActive
 			? selectedCount > 1
 				? `已选择 ${selectedCount.toLocaleString()} 个单元格`
 				: `第 ${rowOffset + validActive.row + 1} 行 · ${columns[validActive.column]}`
-			: '')
+			: ''
 	useEffect(() => {
 		onSelectionStatusChange(selectionStatus)
 		return () => onSelectionStatusChange('')
@@ -186,7 +182,7 @@ export function ResultTable({
 						event.preventDefault()
 						event.clipboardData.setData('text/plain', payload.text)
 						if (payload.html) event.clipboardData.setData('text/html', payload.html)
-						setCopyStatus('已复制')
+						toast.success('已复制')
 					}}>
 					<div style={{ width: scrollWidth, minWidth: '100%' }}>
 						<div role='row' className={styles.gridHeader}>

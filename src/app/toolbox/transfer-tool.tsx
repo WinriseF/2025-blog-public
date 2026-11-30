@@ -1,5 +1,6 @@
 'use client'
 
+import { copyToClipboard } from '@/lib/copy-to-clipboard'
 import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent } from 'react'
 import Link from 'next/link'
 import { ArrowDown, ArrowUp, ArrowUpRight, Check, Clipboard, Copy, Download, Eye, EyeOff, File as FileIcon, FolderUp, Globe2, Image as ImageIcon, Link as LinkIcon, LockKeyhole, Network, QrCode, RotateCcw, Send, Settings, X } from 'lucide-react'
@@ -32,15 +33,6 @@ const contentLimitLabel = '4MB'
 const fileLimitLabel = TRANSFER_FILE_LIMIT_LABEL
 const primaryButtonClass = 'inline-flex min-h-12 shrink-0 items-center justify-center gap-2 rounded-xl bg-brand px-6 text-sm font-semibold text-bg transition-colors hover:bg-brand/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50'
 const secondaryButtonClass = 'inline-flex items-center justify-center gap-2 rounded-xl border border-brand/20 px-3 py-2 text-sm transition-colors hover:border-brand/40 hover:text-brand disabled:opacity-50'
-
-async function copyToClipboard(value: string, message: string) {
-	try {
-		await navigator.clipboard.writeText(value)
-		toast(message)
-	} catch {
-		toast.error('复制失败，请手动复制')
-	}
-}
 
 function TransferPasswordField({ id, value, onChange, placeholder }: { id: string; value: string; onChange: (value: string) => void; placeholder: string }) {
 	const [visible, setVisible] = useState(false)
@@ -242,7 +234,11 @@ export function TransferTool({ initialCode = '' }: TransferToolProps) {
 			setOpenCode(created.code)
 			setStatus('')
 		} catch (error) {
-			if (activeTransfer.current === controller) setStatus(controller.signal.aborted ? '传输已取消' : error instanceof Error ? error.message : '创建失败')
+			if (activeTransfer.current === controller) {
+				setStatus('')
+				if (controller.signal.aborted) toast.info('传输已取消')
+				else toast.error(error instanceof Error ? error.message : '创建失败')
+			}
 		} finally {
 			if (activeTransfer.current === controller) {
 				activeTransfer.current = null
@@ -280,7 +276,11 @@ export function TransferTool({ initialCode = '' }: TransferToolProps) {
 			if ('file' in opened && opened.file) setOpenedFile(opened.file)
 			else if ('text' in opened) setOpenedText(opened.text)
 		} catch (error) {
-			if (activeTransfer.current === controller) setStatus(controller.signal.aborted ? '传输已取消，已销毁的提取入口无法恢复' : error instanceof Error ? error.message : '读取失败')
+			if (activeTransfer.current === controller) {
+				setStatus('')
+				if (controller.signal.aborted) toast.info('传输已取消，已销毁的提取入口无法恢复')
+				else toast.error(error instanceof Error ? error.message : '读取失败')
+			}
 		} finally {
 			if (activeTransfer.current === controller) {
 				activeTransfer.current = null
@@ -292,7 +292,7 @@ export function TransferTool({ initialCode = '' }: TransferToolProps) {
 	const selectFile = (nextFile: File) => {
 		if (!nextFile.size || nextFile.size > TRANSFER_LIMITS.maxFileBytes) {
 			setFile(null)
-			setStatus(nextFile.size ? `公网中转最多支持 ${fileLimitLabel}` : '请选择非空文件')
+			toast.error(nextFile.size ? `公网中转最多支持 ${fileLimitLabel}` : '请选择非空文件')
 			return
 		}
 		setFile(nextFile)
@@ -305,7 +305,7 @@ export function TransferTool({ initialCode = '' }: TransferToolProps) {
 		if (busy) return
 		if (event.dataTransfer.files.length > 1) {
 			setFile(null)
-			setStatus('每次只能发送一个文件')
+			toast.error('每次只能发送一个文件')
 			return
 		}
 		const nextFile = event.dataTransfer.files[0]
@@ -319,7 +319,7 @@ export function TransferTool({ initialCode = '' }: TransferToolProps) {
 		const pastedImage = namePastedImage(image)
 		if (pastedImage.size > TRANSFER_LIMITS.publicRelayChunkBytes) {
 			setContentImage(null)
-			setStatus(`粘贴图片最多 ${contentLimitLabel}，请用文件上传或局域网互传`)
+			toast.error(`粘贴图片最多 ${contentLimitLabel}，请用文件上传或局域网互传`)
 			return
 		}
 		setKind('text')

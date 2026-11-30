@@ -1,5 +1,6 @@
 'use client'
 
+import { copyToClipboard } from '@/lib/copy-to-clipboard'
 import { useDeferredValue, useEffect, useRef, useState } from 'react'
 import { FileText, Maximize2, Minimize2 } from 'lucide-react'
 import { motion, useReducedMotion } from 'motion/react'
@@ -63,14 +64,7 @@ export function MarkdownTool() {
 		finally { setSaving(false) }
 	}
 
-	const copyMarkdown = async () => {
-		try {
-			await navigator.clipboard.writeText(markdown)
-			toast.success('Markdown 已复制')
-		} catch {
-			toast.error('复制失败，请手动复制')
-		}
-	}
+	const copyMarkdown = () => copyToClipboard(markdown, 'Markdown 已复制')
 
 	const paneHeader = 'flex h-12 shrink-0 items-center justify-between gap-2 border-b border-border bg-background/45 px-4'
 	const previewToggle = (
@@ -126,7 +120,7 @@ export function MarkdownTool() {
 					</div>
 				</section>
 			</div>
-			{access.current?.source.kind === 'directory' && <LocalFileBrowser source={access.current.source} open={local.browsing} onClose={() => local.setBrowsing(false)} onSelect={local.choose} reading={access.busy} selectionError={access.error} recommended={/\.(?:md|markdown|mdown|mdx|txt)$/i} />}
+			{access.current?.source.kind === 'directory' && <LocalFileBrowser source={access.current.source} open={local.browsing} onClose={() => local.setBrowsing(false)} onSelect={local.choose} reading={access.busy} recommended={/\.(?:md|markdown|mdown|mdx|txt)$/i} />}
 		</motion.div>
 	)
 }

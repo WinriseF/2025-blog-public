@@ -71,7 +71,7 @@ export function DatabaseTool() {
 	const views = db.info?.objects.filter(object => object.type === 'view') || []
 	const selectedObject = db.info?.objects.find(object => object.name === db.table)
 	const readingLabel = db.counting ? '正在统计行数' : selectedObject?.type === 'view' && db.tab !== 'sql' ? '正在计算视图' : '正在读取'
-	const fileActions = (compact = false) => <LocalFileActions access={access} fileLabel='选择 SQLite 文件' layout={compact ? 'menu' : 'panel'} inlineError={!compact} />
+	const fileActions = (compact = false) => <LocalFileActions access={access} fileLabel='选择 SQLite 文件' layout={compact ? 'menu' : 'panel'} />
 	const switchTab = (tab: 'data' | 'structure' | 'sql') => {
 		if (tab === 'sql') db.showSql()
 		else db.setTab(tab)
@@ -305,10 +305,10 @@ export function DatabaseTool() {
 							<FileCode2 size={13} /> SQL +
 						</button>
 					</nav>
-					{(db.error || (db.info && access.error)) && (
+					{db.error && (
 						<div role='alert' className={styles.message}>
-							<span>{db.error || access.error}</span>
-							<button title='关闭错误提示' aria-label='关闭错误提示' onClick={() => { db.setError(''); access.setError('') }}>
+							<span>{db.error}</span>
+							<button title='关闭错误提示' aria-label='关闭错误提示' onClick={() => db.setError('')}>
 								<X size={13} />
 							</button>
 						</div>
@@ -456,7 +456,7 @@ export function DatabaseTool() {
 			<footer className={styles.statusbar} aria-label='数据库状态与分页'>
 				<span role='status'>
 					<i className={styles.statusDot} data-busy={db.busy} />
-					{db.busy ? `${readingLabel}… ${elapsedSeconds} 秒` : db.notice || (db.info ? '就绪' : '未连接')}
+					{db.busy ? `${readingLabel}… ${elapsedSeconds} 秒` : (db.info ? '就绪' : '未连接')}
 				</span>
 				{db.busy && (db.tab !== 'sql' || db.operationOwner !== db.activeId) && (
 					<button className={styles.button} onClick={db.cancel} aria-label='取消'>

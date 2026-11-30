@@ -37,7 +37,6 @@ export function WorkspaceFilePanel({ files, onMobileBack }: { files: ReturnType<
 				<WorkspaceTextEditor key={document.path} path={document.path} value={document.text} onChange={files.edit} onSave={() => { void files.save() }} disabled={saving} />
 				<footer className='flex h-6 shrink-0 items-center justify-end gap-3 border-t px-3 text-[10px] [border-color:var(--diff-border)] [color:var(--diff-muted)]'><span>工作区</span><span role='status'>{saving ? '正在保存…' : dirty ? '未保存' : '已保存'}</span></footer>
 			</> : reading && editable ? <>{renderHeader(null)}<div className='text-secondary flex flex-1 items-center justify-center text-sm'>正在读取文件…</div></> : <div className='min-h-0 flex-1'><RepositoryFileViewer entry={active} renderHeader={renderHeader} /></div>}
-			{files.error && <div role='alert' className='shrink-0 border-t border-red-400/30 bg-red-400/10 px-4 py-3 text-xs text-red-400'>{files.error}</div>}
 		</section>
 	)
 }

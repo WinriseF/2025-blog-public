@@ -18,7 +18,6 @@ export function OfficeCompressPanel() {
 	const [preset, setPreset] = useState<ImageCompressionPreset>('smart')
 	const [progress, setProgress] = useState(EMPTY_PROGRESS)
 	const [result, setResult] = useState<Result | null>(null)
-	const [error, setError] = useState('')
 	const [busy, setBusy] = useState(false)
 	const [dragging, setDragging] = useState(false)
 	const controller = useRef<AbortController | null>(null)
@@ -29,7 +28,6 @@ export function OfficeCompressPanel() {
 		if (resultUrl.current) URL.revokeObjectURL(resultUrl.current)
 		resultUrl.current = undefined
 		setResult(null)
-		setError('')
 		setProgress(EMPTY_PROGRESS)
 	}
 	useEffect(() => {
@@ -62,7 +60,8 @@ export function OfficeCompressPanel() {
 		} catch (cause) {
 			if (mounted.current) {
 				const canceled = task.signal.aborted || (cause instanceof DOMException && cause.name === 'AbortError')
-				setError(canceled ? '已取消，未保存压缩结果' : cause instanceof Error ? cause.message : '文档压缩失败')
+				if (canceled) toast.info('已取消，未保存压缩结果')
+				else toast.error(cause instanceof Error ? cause.message : '文档压缩失败')
 			}
 		} finally {
 			controller.current = null
@@ -97,7 +96,6 @@ export function OfficeCompressPanel() {
 								<div className='h-full rounded-full bg-brand transition-[width] duration-300 motion-reduce:transition-none' style={{ width: `${progressPercent}%` }} />
 							</div>
 						</div>}
-						{error && <p role='alert' className='text-sm text-red-500'>{error}</p>}
 					</div>
 					{result && <a href={result.url} download={outputName} className='inline-flex items-center gap-2 rounded-xl bg-brand px-4 py-2.5 font-medium text-background md:mt-1 md:self-start'><Download size={16} />下载压缩文档</a>}
 				</div>

@@ -1,7 +1,8 @@
 'use client'
 
+import { toast } from 'sonner'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Archive, ArchiveRestore, ArrowLeft, ArrowRight, SlidersHorizontal, AlertTriangle, ChevronDown, FileArchive, HardDriveDownload, LoaderCircle, RotateCcw } from 'lucide-react'
+import { Archive, ArchiveRestore, ArrowLeft, ArrowRight, SlidersHorizontal, ChevronDown, FileArchive, HardDriveDownload, LoaderCircle, RotateCcw } from 'lucide-react'
 import {
 	analyzeZipSelection,
 	initialZipSelection,
@@ -53,7 +54,6 @@ export function ZipTool() {
 	const [scanProgress, setScanProgress] = useState({ files: 0, bytes: 0 })
 	const [writeProgress, setWriteProgress] = useState<ZipWriteProgress>(EMPTY_PROGRESS)
 	const [result, setResult] = useState<{ name: string; outputBytes: number; elapsedMs: number; skippedEntries: ZipSkippedEntry[] } | null>(null)
-	const [error, setError] = useState<string | null>(null)
 	const [canPickDirectory, setCanPickDirectory] = useState(false)
 	const [extractBusy, setExtractBusy] = useState(false)
 	const [canSave, setCanSave] = useState(false)
@@ -108,7 +108,7 @@ export function ZipTool() {
 	}
 	const handleLazyLoadError = (cause: unknown) => {
 		if (isAbort(cause)) return
-		setError(errorMessage(cause, '无法读取目录'))
+		toast.error(errorMessage(cause, '无法读取目录'))
 		setPhase('error')
 	}
 	const enqueueDirectoryLoad = (id: string) => {
@@ -189,7 +189,7 @@ export function ZipTool() {
 		setArchiveName(suggestedZipName(nextScan.rootName))
 		setIncludeRoot(keepRoot)
 		setMobileView('files')
-		setError(null)
+
 		setResult(null)
 		setPhase('ready')
 		preloadZipRuntime()
@@ -205,7 +205,7 @@ export function ZipTool() {
 			controller = scanController
 			activeController.current = scanController
 			setScanProgress({ files: 0, bytes: 0 })
-			setError(null)
+
 			setPhase('scanning')
 			const nextScan = await scanZipDirectory(directory, scanController.signal, (files, bytes) => setScanProgress({ files, bytes }))
 			installScan(nextScan, true)
@@ -214,8 +214,8 @@ export function ZipTool() {
 				setPhase('idle')
 				return
 			}
-			setError(errorMessage(cause, '无法读取所选目录'))
-			setPhase('error')
+			toast.error(errorMessage(cause, '无法读取所选目录'))
+			setPhase('idle')
 		} finally {
 			if (activeController.current === controller) activeController.current = null
 		}
@@ -242,7 +242,7 @@ export function ZipTool() {
 			})
 		} catch (cause) {
 			if (isAbort(cause)) return
-			setError(errorMessage(cause, '无法选择保存位置'))
+			toast.error(errorMessage(cause, '无法选择保存位置'))
 			setPhase('error')
 			return
 		}
@@ -251,7 +251,7 @@ export function ZipTool() {
 		activeController.current = controller
 		lazyLoadController.current = controller
 		setScanProgress({ files: 0, bytes: 0 })
-		setError(null)
+
 		setMobileView('settings')
 		setPhase('preparing')
 		try {
@@ -267,12 +267,14 @@ export function ZipTool() {
 			if (output.blob) downloadBlob(output.blob, finalName)
 			setResult({ name: outputHandle?.name ?? finalName, outputBytes: output.outputBytes, elapsedMs: output.elapsedMs, skippedEntries: [...preparedScan.skippedEntries, ...output.skippedEntries] })
 			setPhase('done')
+			toast.success(outputHandle ? 'ZIP 已保存' : 'ZIP 已生成')
 		} catch (cause) {
 			if (isAbort(cause)) {
+				toast.info('打包已取消')
 				setPhase('canceled')
 				return
 			}
-			setError(errorMessage(cause, 'ZIP 打包失败'))
+			toast.error(errorMessage(cause, 'ZIP 打包失败'))
 			setPhase('error')
 		} finally {
 			if (lazyLoadController.current === controller) lazyLoadController.current = null
@@ -291,7 +293,7 @@ export function ZipTool() {
 		setWriteProgress(EMPTY_PROGRESS)
 		setScanProgress({ files: 0, bytes: 0 })
 		setResult(null)
-		setError(null)
+
 	}
 
 	const cancel = () => activeController.current?.abort(new DOMException('用户取消任务', 'AbortError'))
@@ -305,9 +307,7 @@ export function ZipTool() {
 	let packFeedback: ZipFeedback | undefined
 	if (phase === 'preparing') packFeedback = { state: 'working', title: '正在准备' }
 	if (phase === 'running') packFeedback = { state: 'working', title: '正在打包', percent: progressPercent, detail: `${handledFiles} / ${writeProgress.totalFiles} 个文件 · ${writeProgress.currentFile}` }
-	if (phase === 'done' && result) packFeedback = { state: 'done', title: canSave ? 'ZIP 已保存' : 'ZIP 已生成', detail: `${result.name} · ${formatBytes(result.outputBytes)} · ${formatDuration(result.elapsedMs / 1000)}` }
-	if (phase === 'canceled') packFeedback = { state: 'canceled', title: '打包已取消' }
-	if (phase === 'error') packFeedback = { state: 'error', title: error || '打包失败' }
+	if (phase === 'done' && result) packFeedback = { state: 'done', title: result.name, detail: `${formatBytes(result.outputBytes)} · ${formatDuration(result.elapsedMs / 1000)}` }
 	const choosePreset = (value: ZipPreset) => {
 		const option = PRESETS.find(item => item.value === value)
 		if (!option) return
@@ -427,10 +427,6 @@ export function ZipTool() {
 				</div>
 			)}
 
-			{!scan && phase === 'error' && <section role='alert' className='rounded-xl border border-border p-5'>
-				<p className='flex items-center gap-2'><AlertTriangle size={17} />{error}</p>
-				<button type='button' onClick={reset} className='mt-3 rounded-lg border border-border px-3 py-2'>重新选择来源</button>
-			</section>}
 
 			</>}
 		</div>

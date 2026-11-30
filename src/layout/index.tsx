@@ -4,8 +4,7 @@ import { useCenterInit } from '@/hooks/use-center'
 import { ClickEffectLayer } from './backgrounds/click-effect-layer'
 import TimeAtmosphereBackground from './backgrounds/time-atmosphere-background'
 import NavCard from '@/components/nav-card'
-import { Toaster } from 'sonner'
-import { CircleCheckIcon, InfoIcon, Loader2Icon, OctagonXIcon, TriangleAlertIcon } from 'lucide-react'
+import { SiteToaster } from './site-toaster'
 import { useSize, useSizeInit } from '@/hooks/use-size'
 import { ScrollTopButton } from '@/components/scroll-top-button'
 import { MusicPlayerProvider } from '@/components/music-player'
@@ -86,22 +85,7 @@ function ThemedLayout({ children }: PropsWithChildren) {
 
 	return (
 		<MusicPlayerProvider>
-			<Toaster
-				position='bottom-right'
-				richColors
-				icons={{
-					success: <CircleCheckIcon className='size-4' />,
-					info: <InfoIcon className='size-4' />,
-					warning: <TriangleAlertIcon className='size-4' />,
-					error: <OctagonXIcon className='size-4' />,
-					loading: <Loader2Icon className='size-4 animate-spin' />
-				}}
-				style={
-					{
-						'--border-radius': '12px'
-					} as React.CSSProperties
-				}
-			/>
+			<SiteToaster />
 			{mounted && pathname !== '/pictures' && !isStackRoute && !isOrbitalisRoute && !isDatabaseRoute && !isMeasuringTool ? (
 				<TimeAtmosphereBackground animated={atmosphereAnimated} theme={timeTheme} />
 			) : (

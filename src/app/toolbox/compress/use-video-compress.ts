@@ -1,5 +1,6 @@
 'use client'
 
+import { toast } from 'sonner'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type {
 	VideoCompressionConfig,
@@ -20,7 +21,6 @@ type VideoCompressState = {
 	phase: VideoCompressionPhase
 	file: File | null
 	inspection: VideoInspection | null
-	error: string | null
 	progress: number
 	processedTime: number
 	outputBytes: number
@@ -35,7 +35,6 @@ const INITIAL_STATE: VideoCompressState = {
 	phase: 'idle',
 	file: null,
 	inspection: null,
-	error: null,
 	progress: 0,
 	processedTime: 0,
 	outputBytes: 0,
@@ -86,7 +85,7 @@ export function useVideoCompress() {
 			if (response.id !== activeIdRef.current) return
 
 			if (response.type === 'inspection') {
-				setState(current => ({ ...current, phase: 'ready', inspection: response.inspection, error: null }))
+				setState(current => ({ ...current, phase: 'ready', inspection: response.inspection }))
 				return
 			}
 			if (response.type === 'phase') {
@@ -125,18 +124,21 @@ export function useVideoCompress() {
 			}
 
 			activeRef.current = false
-			setState(current => ({ ...current, phase: 'error', error: response.message }))
+			toast.error(response.message)
+			setState(current => ({ ...current, phase: 'error' }))
 		}
 
 		worker.onerror = event => {
 			event.preventDefault()
 			activeRef.current = false
-			setState(current => ({ ...current, phase: 'error', error: event.message || '视频处理 Worker 运行异常' }))
+			toast.error(event.message || '视频处理 Worker 运行异常')
+			setState(current => ({ ...current, phase: 'error' }))
 			terminateWorker()
 		}
 		worker.onmessageerror = () => {
 			activeRef.current = false
-			setState(current => ({ ...current, phase: 'error', error: '无法读取视频处理结果' }))
+			toast.error('无法读取视频处理结果')
+			setState(current => ({ ...current, phase: 'error' }))
 			terminateWorker()
 		}
 
@@ -167,7 +169,8 @@ export function useVideoCompress() {
 			})
 		} catch (error) {
 			if (error instanceof DOMException && error.name === 'AbortError') return
-			setState(current => ({ ...current, phase: 'error', error: error instanceof Error ? error.message : '无法选择保存位置' }))
+			toast.error(error instanceof Error ? error.message : '无法选择保存位置')
+			setState(current => ({ ...current, phase: 'error' }))
 			return
 		}
 
@@ -175,7 +178,6 @@ export function useVideoCompress() {
 		setState(current => ({
 			...current,
 			phase: 'preparing',
-			error: null,
 			progress: 0,
 			processedTime: 0,
 			outputBytes: 0,

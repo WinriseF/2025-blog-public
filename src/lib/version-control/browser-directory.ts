@@ -33,7 +33,7 @@ export class BrowserDirectory implements WorkspaceFileSource {
 	}
 
 	async getDirectory(path: string, cursor: string | null, limit = LOCAL_PAGE_SIZE): Promise<DirectoryPage> {
-		validatePath(path)
+		validateWorkspacePath(path)
 		const cache = this.directories
 		const entries = cache.get(path) ?? (await listDirectory(this.root, path)).filter(entry => !hiddenEntry(entry.name))
 		cache.set(path, entries)
@@ -78,11 +78,11 @@ export class BrowserDirectory implements WorkspaceFileSource {
 	}
 
 	private file(path: string) {
-		validatePath(path)
+		validateWorkspacePath(path)
 		return fileAt(this.root, path)
 	}
 }
 
-function validatePath(path: string) {
+export function validateWorkspacePath(path: string) {
 	if (pathParts(path).some(name => /[\\:]/.test(name) || hiddenEntry(name))) throw new Error('无效文件路径')
 }

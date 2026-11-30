@@ -1,6 +1,7 @@
 'use client'
 
-import { useState } from 'react'
+import { toast } from 'sonner'
+import { useEffect, useState } from 'react'
 import { Archive, CircleAlert, LoaderCircle, X } from 'lucide-react'
 import { useVersionControlStore } from '@/lib/version-control/store'
 import type { ExportFormat, ExportLayout } from '@/lib/version-control/types'
@@ -22,7 +23,6 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
 	const [layout, setLayout] = useState<ExportLayout>('unified')
 	const [pending, setPending] = useState<{ id: string; inside: boolean } | null>(null)
 	const [running, setRunning] = useState(false)
-	const [error, setError] = useState<string | null>(null)
 	const selected = useVersionControlStore(state => state.selectedFileIds.size)
 	const prepare = useVersionControlStore(state => state.prepareExport)
 	const confirm = useVersionControlStore(state => state.confirmExport)
@@ -30,7 +30,6 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
 	const event = useVersionControlStore(state => state.exportEvent)
 
 	const start = async () => {
-		setError(null)
 		try {
 			const target = await prepare(format, layout)
 			if (target.cancelled || !target.exportTargetId) return
@@ -39,7 +38,8 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
 			await confirm(target.exportTargetId, false)
 			setPending({ id: target.exportTargetId, inside: false })
 		} catch (cause) {
-			setError(cause instanceof Error ? cause.message : String(cause))
+			setRunning(false)
+			toast.error(cause instanceof Error ? cause.message : String(cause))
 		}
 	}
 
@@ -50,7 +50,7 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
 			await confirm(pending.id, true)
 		} catch (cause) {
 			setRunning(false)
-			setError(cause instanceof Error ? cause.message : String(cause))
+			toast.error(cause instanceof Error ? cause.message : String(cause))
 		}
 	}
 
@@ -59,7 +59,9 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
 		onClose()
 	}
 
-	const complete = pending && event?.exportTargetId === pending.id ? event : null
+	useEffect(() => {
+		if (pending && event?.exportTargetId === pending.id) onClose()
+	}, [pending, event, onClose])
 
 	return (
 		<div
@@ -78,12 +80,7 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
 						<X size={18} />
 					</button>
 				</header>
-				{complete ? (
-					<div
-						className={`mt-6 rounded-lg border p-5 ${complete.type === 'export-complete' ? 'border-emerald-400/30 bg-emerald-400/7 text-emerald-300' : complete.type === 'export-cancelled' ? 'border-border text-secondary' : 'border-red-400/30 bg-red-400/7 text-red-300'}`}>
-						{complete.type === 'export-complete' ? '导出已完成。' : complete.type === 'export-cancelled' ? '导出已取消。' : complete.error}
-					</div>
-				) : pending?.inside && !running ? (
+				{pending?.inside && !running ? (
 					<div className='mt-6'>
 						<div className='rounded-lg border border-amber-300/30 bg-amber-300/7 p-4 text-sm text-amber-200'>
 							<CircleAlert className='mb-3' size={19} />
@@ -135,7 +132,6 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
 								))}
 							</div>
 						</div>
-						{error && <p className='mt-4 text-xs text-red-300'>{error}</p>}
 						<button onClick={() => void start()} className='bg-brand text-background mt-6 w-full rounded-md py-3 text-sm font-semibold'>
 							打开系统保存框
 						</button>

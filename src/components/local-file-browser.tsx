@@ -11,8 +11,7 @@ export function LocalFileBrowser({
 	onClose,
 	onSelect,
 	recommended,
-	reading,
-	selectionError
+	reading
 }: {
 	source: LocalEntry
 	open: boolean
@@ -20,7 +19,6 @@ export function LocalFileBrowser({
 	onSelect: (path: string, file: LocalFile) => void
 	recommended: RegExp
 	reading?: boolean
-	selectionError?: string
 }) {
 	const dialog = useRef<HTMLDialogElement>(null)
 	const [path, setPath] = useState('')
@@ -143,11 +141,6 @@ export function LocalFileBrowser({
 						下一页
 					</LocalButton>
 				</footer>
-			)}
-			{selectionError && (
-				<p className='mt-3 text-xs text-rose-500' role='alert'>
-					{selectionError}
-				</p>
 			)}
 		</dialog>
 	)

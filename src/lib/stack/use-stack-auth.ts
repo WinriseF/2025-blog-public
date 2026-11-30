@@ -1,5 +1,6 @@
 'use client'
 
+import { toast } from 'sonner'
 import { useEffect, useState } from 'react'
 import { ClientResponseError, type RecordModel } from 'pocketbase'
 import { getStackPocketBase } from './pocketbase'
@@ -33,7 +34,6 @@ export function useStackAuth() {
 	const [busy, setBusy] = useState(false)
 	const [checking, setChecking] = useState(true)
 	const [error, setError] = useState('')
-	const [notice, setNotice] = useState('')
 	const [retryAt, setRetryAt] = useState(0)
 	const [remaining, setRemaining] = useState(0)
 
@@ -99,11 +99,11 @@ export function useStackAuth() {
 
 	function changeScreen(next: AuthScreen) {
 		if (busy) return
-		setScreen(next); setError(''); setNotice(''); setPassword(''); setPasswordConfirm(''); setCode(''); setChallenge('')
+		setScreen(next); setError(''); setPassword(''); setPasswordConfirm(''); setCode(''); setChallenge('')
 	}
 	async function run(action: () => Promise<void>, fallback: string) {
 		if (busy) return
-		setBusy(true); setError(''); setNotice('')
+		setBusy(true); setError('')
 		try { await action() } catch (caught) { setError(message(caught, fallback)) } finally { setBusy(false) }
 	}
 	async function requestCode(purpose: 'register' | 'verify') {
@@ -114,7 +114,7 @@ export function useStackAuth() {
 		setChallenge(result.challenge); setCode(''); setRemaining(result.retry_after)
 		setRetryAt(Date.now() + result.retry_after * 1000)
 		setScreen(purpose === 'register' ? 'register-code' : 'verify')
-		setNotice('验证码已发送，10 分钟内有效。')
+		toast.success('验证码已发送，10 分钟内有效。')
 	}
 	function submit() {
 		return run(async () => {
@@ -131,7 +131,7 @@ export function useStackAuth() {
 					const { record } = await pb.collection('users').authWithPassword(email.trim(), password)
 					await finish(record)
 				} catch {
-					setScreen('login'); setPassword(''); setPasswordConfirm(''); setNotice('注册已完成，请使用邮箱和密码登录。')
+					setScreen('login'); setPassword(''); setPasswordConfirm(''); toast.success('注册已完成，请使用邮箱和密码登录。')
 				}
 			} else if (screen === 'verify') {
 				await pb.send('/api/stack/v1/auth/verify', { method: 'POST', body: { challenge, code } })
@@ -157,6 +157,6 @@ export function useStackAuth() {
 		return run(async () => { const { record } = await getStackPocketBase().collection('users').authRefresh(); await finish(record) }, '无法恢复连接，请稍后重试。').finally(() => setChecking(false))
 	}
 	return { screen, owner, account, email, setEmail, password, setPassword, passwordConfirm, setPasswordConfirm, code, setCode,
-		challenge, busy, checking, error, notice, remaining, changeScreen, submit, oauth, signOut, retry,
+		challenge, busy, checking, error, remaining, changeScreen, submit, oauth, signOut, retry,
 		resend: () => run(() => requestCode(screen === 'verify' ? 'verify' : 'register'), '验证码发送失败，请稍后重试。') }
 }

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { parsePastedPatch } from '../../src/lib/version-control/pasted-patch'
 import { useVersionControlStore } from '../../src/lib/version-control/store'
 import type { DiffFile, GraphCommit, RepositoryDataSource, RepositoryOverview } from '../../src/lib/version-control/types'
 
@@ -53,6 +54,31 @@ describe('version control store', () => {
     await useVersionControlStore.getState().refresh()
     expect(browserDirectory.refresh).toHaveBeenCalledOnce()
     expect(useVersionControlStore.getState().fileRevision).toBe(revision + 1)
+  })
+
+  it('uses the current review tree for a paste and ignores a late Agent diff without replacing repo history', async () => {
+    const head = commit('head', [])
+    let finish!: (value: any) => void
+    const repo = repository({ openDiff: vi.fn().mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+      .mockResolvedValue({diffId: 'native', summary: {}, totalFiles: 0}) })
+    useVersionControlStore.setState({ repository: repo, overview, commits: [head] })
+    const first = useVersionControlStore.getState().selectVersion({kind:'commit', commit:head})
+    await vi.advanceTimersByTimeAsync(100)
+    const entries = parsePastedPatch('diff --git a/a b/a\n--- a/a\n+++ b/a\n@@ -1 +1 @@\n-old\n+new\n')
+    useVersionControlStore.getState().importPatch(entries)
+    finish({ diffId: 'late' })
+    await first
+    const pasted = useVersionControlStore.getState()
+    expect(pasted.diff?.summary).toMatchObject({filesModified: 1, insertions: 1, deletions: 1})
+    expect(pasted.repository).toBe(repo)
+    expect(pasted.commits).toEqual([head])
+    pasted.openFile(pasted.files[0])
+    expect(useVersionControlStore.getState().activeFile?.path).toBe('a')
+    const next = pasted.selectVersion({kind:'commit', commit:head})
+    await vi.advanceTimersByTimeAsync(100)
+    await next
+    expect(useVersionControlStore.getState().pastedPatch).toBeNull()
+    expect(useVersionControlStore.getState().diff?.diffId).toBe('native')
   })
 
   it('opens a root commit against the empty revision and selects only exportable files', async () => {

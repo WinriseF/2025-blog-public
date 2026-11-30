@@ -4,7 +4,8 @@ import { FileTextView } from '@/components/file-text-view'
 import { imageMimeType } from '@/lib/file-preview-type'
 import type { FileContents } from '@pierre/diffs'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Check, Clipboard, FileCode2, FileWarning, Loader2, RotateCcw } from 'lucide-react'
+import { FileCode2, FileWarning, Loader2, RotateCcw } from 'lucide-react'
+import { CopyButton } from './copy-button'
 import { useTimeTheme } from '@/components/time-theme-provider'
 import { useVersionControlStore } from '@/lib/version-control/store'
 import type { WorkspaceFileSource } from '@/lib/version-control/repository-data-source'
@@ -26,7 +27,6 @@ export function RepositoryFileViewer({ entry, renderHeader }: { entry: Repositor
 	const { theme: siteTheme } = useTimeTheme()
 	const [state, setState] = useState<FileState>({ status: 'idle' })
 	const [reload, setReload] = useState(0)
-	const [copied, setCopied] = useState(false)
 	const [imagePreviewOpen, setImagePreviewOpen] = useState(false)
 	const imagePath = entry?.kind === 'file' && !!imageMimeType(entry.path)
 	const remoteImageUrl = imagePath ? repository?.getRepositoryImageUrl?.(entry.path) || null : null
@@ -39,7 +39,6 @@ export function RepositoryFileViewer({ entry, renderHeader }: { entry: Repositor
 			disposed = true
 			if (objectUrl) URL.revokeObjectURL(objectUrl)
 		}
-		setCopied(false)
 		setImagePreviewOpen(false)
 		if (!entry || !repository) {
 			setState({ status: 'idle' })
@@ -119,17 +118,8 @@ export function RepositoryFileViewer({ entry, renderHeader }: { entry: Repositor
 	return (
 		<section style={themeStyle} className='flex h-full min-w-0 flex-col overflow-hidden [background-color:var(--diff-background)] [color:var(--diff-foreground)]'>
 			{renderHeader(state.status === 'ready' && state.file.path === entry.path ? (
-				<button
-					onClick={() => {
-						void navigator.clipboard.writeText(state.file.content).then(() => {
-							setCopied(true)
-							window.setTimeout(() => setCopied(false), 1200)
-						}).catch(() => setCopied(false))
-					}}
-					title='复制文件' aria-label='复制文件'
-					className='flex size-9 shrink-0 items-center justify-center rounded-md transition [color:var(--diff-muted)] hover:[background-color:var(--diff-hover)] hover:[color:var(--diff-foreground)]'>
-					{copied ? <Check size={13} className='text-emerald-400' /> : <Clipboard size={13} />}
-				</button>
+				<CopyButton text={state.file.content} title='复制文件'
+					className='flex size-9 shrink-0 items-center justify-center rounded-md transition [color:var(--diff-muted)] hover:[background-color:var(--diff-hover)] hover:[color:var(--diff-foreground)]' />
 			) : null)}
 
 			{imageUrl ? (

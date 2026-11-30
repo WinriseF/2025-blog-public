@@ -1,5 +1,6 @@
 'use client'
 
+import { toast } from 'sonner'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Languages, Settings2 } from 'lucide-react'
 import { createBrowserConfigStore } from '@/lib/reading-translation/model-config'
@@ -39,7 +40,6 @@ export default function EnglishReadingBody({ children, title }: { children: Reac
 	const [supportsCustomHighlights, setSupportsCustomHighlights] = useState(false)
 	const [selection, setSelection] = useState<ReadingSelection | null>(null)
 	const [panel, setPanel] = useState<'translation' | 'settings' | null>(null)
-	const [notice, setNotice] = useState('')
 	const { state, translate, cancel, clear } = useTranslation(configStore, title)
 	const close = useCallback(() => {
 		cancel()
@@ -49,7 +49,6 @@ export default function EnglishReadingBody({ children, title }: { children: Reac
 	const select = useCallback((value: ReadingSelection) => {
 		setSelection(value)
 		setPanel('translation')
-		setNotice('')
 		void translate(value)
 	}, [translate])
 	const preview = useCallback((value: ReadingSelection) => {
@@ -80,13 +79,13 @@ export default function EnglishReadingBody({ children, title }: { children: Reac
 		setSavedConfig(await configStore.set(config))
 		clear()
 		if (selection) { setPanel('translation'); void translate(selection) }
-		else { setPanel(null); setNotice(enabled ? '模型配置已保存到当前浏览器，可以开始划词翻译。' : '模型配置已保存到当前浏览器，开启划词翻译后即可使用。') }
+		else { setPanel(null); toast.success(enabled ? '模型配置已保存到当前浏览器，可以开始划词翻译。' : '模型配置已保存到当前浏览器，开启划词翻译后即可使用。') }
 	}
 	const translateNativeSelection = () => {
 		if (!rootRef.current) return
 		const value = createReadingTextIndex(rootRef.current).fromNativeSelection()
 		if (value) select(value)
-		else setNotice('请先选中正文文字，再点击翻译；也可按 Alt + Enter。')
+		else toast.info('请先选中正文文字，再点击翻译；也可按 Alt + Enter。')
 	}
 	return (
 		<div className={styles.reader}>
@@ -105,10 +104,9 @@ export default function EnglishReadingBody({ children, title }: { children: Reac
 					<span className={styles.touchHint}>{supportsCustomHighlights ? '轻点查词 · 长按后拖动选词，松手翻译' : '长按选择正文，再点击“翻译选中内容”'}</span>
 				</> : '划词翻译已暂停。'}
 			</p>
-			{notice && <p role='status' className={styles.hint}>{notice}</p>}
 			<div ref={rootRef} tabIndex={0} aria-label='英文阅读正文' data-click-effect='off' className={`prose mt-6 max-w-none cursor-text ${styles.text}`}>{children}</div>
 			{panel && <TranslationPanel selection={selection} state={state} settings={panel === 'settings'} onClose={close} onSettings={() => { cancel(); setPanel('settings') }} onRetry={() => { if (selection) void translate(selection) }}>
-				{configLoaded ? <ModelSettings initial={savedConfig} onSave={saveConfig} onClear={async () => { await configStore.clear(); setSavedConfig(null); clear(); close(); setNotice('模型配置已清除。') }} /> : <p className={styles.muted}>正在读取模型配置…</p>}
+				{configLoaded ? <ModelSettings initial={savedConfig} onSave={saveConfig} onClear={async () => { await configStore.clear(); setSavedConfig(null); clear(); close(); toast.success('模型配置已清除。') }} /> : <p className={styles.muted}>正在读取模型配置…</p>}
 			</TranslationPanel>}
 		</div>
 	)

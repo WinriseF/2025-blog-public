@@ -215,7 +215,7 @@ export class GitHubRestRepositoryDataSource implements RepositoryDataSource {
 			: (await this.getComparison(oldRevision.oid, newRevision.oid)).files || []
 		const entries = changedFiles.map((file, fileId) => ({ file, view: toDiffFile(file, fileId) }))
 		const diffId = `github:${++this.diffSequence}`
-		const info = { diffId, summary: summarize(entries), totalFiles: entries.length }
+		const info = { diffId, summary: summarizeDiffFiles(entries.map(entry => entry.view)), totalFiles: entries.length }
 		this.diffs.set(diffId, { oldRevision, newRevision, entries })
 		return info
 	}
@@ -503,23 +503,23 @@ function repositoryEntryRank(entry: RepositoryTreeEntry) {
 	return 3
 }
 
-function summarize(entries: DiffEntry[]) {
+export function summarizeDiffFiles(files: DiffFile[]) {
 	let filesAdded = 0
 	let filesDeleted = 0
 	let filesRenamed = 0
 	let insertions = 0
 	let deletions = 0
-	for (const { file } of entries) {
-		if (file.status === 'added') filesAdded += 1
-		if (file.status === 'removed') filesDeleted += 1
-		if (file.status === 'renamed') filesRenamed += 1
+	for (const file of files) {
+		if (file.status === 'Added') filesAdded += 1
+		if (file.status === 'Deleted') filesDeleted += 1
+		if (file.status === 'Renamed') filesRenamed += 1
 		insertions += file.additions
 		deletions += file.deletions
 	}
 	return {
-		filesChanged: entries.length,
+		filesChanged: files.length,
 		filesAdded,
-		filesModified: entries.length - filesAdded - filesDeleted - filesRenamed,
+		filesModified: files.length - filesAdded - filesDeleted - filesRenamed,
 		filesDeleted,
 		filesRenamed,
 		filesConflicted: 0,

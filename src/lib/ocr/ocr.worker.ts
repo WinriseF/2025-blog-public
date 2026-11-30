@@ -1,5 +1,5 @@
 import * as ort from 'onnxruntime-web'
-import { PaddleOcrService, V6_MEDIUM_MODEL, V6_SMALL_MODEL, V6_TINY_MODEL } from 'ppu-paddle-ocr/web'
+import { isWebGpuAvailable, MODEL_BASE_URL, PaddleOcrService, V6_MEDIUM_MODEL, V6_SMALL_MODEL, V6_TINY_MODEL } from 'ppu-paddle-ocr/web'
 import type { OcrErrorPhase, OcrModel, OcrWorkerRequest, OcrWorkerResponse } from './types'
 
 const MODEL_BY_KEY = {
@@ -70,12 +70,17 @@ async function getService(model: OcrModel) {
 		serviceModel = null
 	}
 
+	const useWebGpu = model !== 'tiny' && (await isWebGpuAvailable())
+	// The CPU-optimized .ort presets lack kernels for WebGPU's convolution layout.
+	const weights = { ...MODEL_BY_KEY[model] }
+	if (useWebGpu) {
+		weights.detection = `${MODEL_BASE_URL}/detection/PP-OCRv6_${model}_det.onnx`
+		weights.recognition = `${MODEL_BASE_URL}/recognition/PP-OCRv6_${model}_rec.onnx`
+	}
 	const nextService = new PaddleOcrService({
-		model: MODEL_BY_KEY[model],
-		...(model === 'medium' && {
-			detection: { maxSideLength: MEDIUM_MAX_SIDE },
-			session: { executionProviders: ['wasm'], graphOptimizationLevel: 'all' }
-		})
+		model: weights,
+		detection: model === 'medium' ? { maxSideLength: MEDIUM_MAX_SIDE } : {},
+		session: { executionProviders: useWebGpu ? ['webgpu', 'wasm'] : ['wasm'], graphOptimizationLevel: 'all' }
 	})
 	const nextInitialization = nextService
 		.initialize()

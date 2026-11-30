@@ -1,5 +1,6 @@
 'use client'
 
+import { copyToClipboard } from '@/lib/copy-to-clipboard'
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Copy, Settings2, X } from 'lucide-react'
@@ -18,7 +19,6 @@ export function TranslationPanel({ selection, state, settings, children, onClose
 	const panelRef = useRef<HTMLElement>(null)
 	const titleId = useId()
 	const [position, setPosition] = useState<CSSProperties>({ visibility: 'hidden' })
-	const [copyState, setCopyState] = useState('')
 	const handleStart = useRef<number | null>(null)
 	useLayoutEffect(() => {
 		const panel = panelRef.current
@@ -77,19 +77,8 @@ export function TranslationPanel({ selection, state, settings, children, onClose
 		}
 	}, [onClose])
 	useEffect(() => {
-		setCopyState('')
 		if (settings) panelRef.current?.querySelector('input')?.focus({ preventScroll: true })
 	}, [selection, settings])
-	useEffect(() => {
-		if (!copyState) return
-		const timer = window.setTimeout(() => setCopyState(''), 2000)
-		return () => window.clearTimeout(timer)
-	}, [copyState])
-
-	const copy = async (text: string) => {
-		try { await navigator.clipboard.writeText(text); setCopyState('已复制') }
-		catch { setCopyState('复制失败，请手动选择文字复制') }
-	}
 	return createPortal(
 		<section ref={panelRef} role='dialog' aria-labelledby={titleId} data-reading-ignore data-click-effect='off' className={styles.panel} style={position}>
 			<div
@@ -122,10 +111,10 @@ export function TranslationPanel({ selection, state, settings, children, onClose
 					<details className={styles.context}><summary>查看原文语境</summary><p lang='en'>{selection.context}</p></details>
 					<div className={styles.footer}>
 						<div className={styles.actions}>
-							<button type='button' onClick={() => void copy(selection.text)}><Copy size={13} /> 原文</button>
-							{state.status === 'success' && state.result && <button type='button' onClick={() => void copy(state.result!.translation)}><Copy size={13} /> 译文</button>}
+							<button type='button' onClick={() => void copyToClipboard(selection.text)}><Copy size={13} /> 原文</button>
+							{state.status === 'success' && state.result && <button type='button' onClick={() => void copyToClipboard(state.result!.translation)}><Copy size={13} /> 译文</button>}
 						</div>
-						<span role='status'>{copyState || (state.status === 'success' ? 'AI 语境翻译' : '')}</span>
+						<span role='status'>{state.status === 'success' ? 'AI 语境翻译' : ''}</span>
 					</div>
 				</>}
 			</div>

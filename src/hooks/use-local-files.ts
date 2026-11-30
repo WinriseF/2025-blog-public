@@ -1,5 +1,6 @@
 'use client'
 
+import { toast } from 'sonner'
 import { useEffect, useRef, useState, type DragEvent } from 'react'
 import { allowsKind, bindsHandle, localTools, requireInput, type EntryKind, type LocalTool } from '@/lib/local-files/policy'
 import { fromFiles, fromHandle, permission, pickSource, readDrop, type LocalDirectory, type LocalEntry, type LocalFile } from '@/lib/local-files/source'
@@ -24,7 +25,6 @@ export function useLocalFiles<T extends LocalTool>(
 	const [saved, setSaved] = useState<SavedSource | null>(null)
 	const [current, setCurrent] = useState<LocalWorkspace | null>(null)
 	const [busy, setBusy] = useState(true)
-	const [error, setError] = useState('')
 	const operation = useRef<AbortController | null>(null)
 	const callbacks = useRef({ onOpen, guard })
 	callbacks.current = { onOpen, guard }
@@ -34,12 +34,11 @@ export function useLocalFiles<T extends LocalTool>(
 		const controller = new AbortController()
 		operation.current = controller
 		setBusy(true)
-		setError('')
 		try {
 			await action(controller.signal)
 		} catch (error) {
 			if (!controller.signal.aborted && !(error instanceof DOMException && error.name === 'AbortError'))
-				setError(error instanceof Error ? error.message : String(error))
+				toast.error(error instanceof Error ? error.message : String(error))
 		} finally {
 			if (operation.current === controller) {
 				operation.current = null
@@ -87,7 +86,7 @@ export function useLocalFiles<T extends LocalTool>(
 			} catch {
 				signal.throwIfAborted()
 				if (memory === 'recent') sessionStorage.removeItem(sessionKey)
-				setError('已打开，但浏览器无法记住此位置。')
+				toast.warning('已打开，但浏览器无法记住此位置。')
 			}
 			signal.throwIfAborted()
 			setCurrent(workspace)
@@ -151,13 +150,12 @@ export function useLocalFiles<T extends LocalTool>(
 			setRecent(await updateRecentFiles(tool, files => files.filter(file => file.id !== id)))
 			if (sessionStorage.getItem(sessionKey) === id) sessionStorage.removeItem(sessionKey)
 		} catch {
-			setError('无法移除最近打开记录。')
+			toast.error('无法移除最近打开记录。')
 		}
 	}
 	function closeFile() {
 		operation.current?.abort()
 		setCurrent(null)
-		setError('')
 		sessionStorage.removeItem(sessionKey)
 	}
 	function forget() {
@@ -172,10 +170,10 @@ export function useLocalFiles<T extends LocalTool>(
 			const next = await saveSelectedPath(tool, workspace.savedId, path)
 			if (next) setSaved(previous => (previous?.id === next.id ? next : previous))
 		} catch {
-			setError('无法记住上次打开的文件。')
+			toast.warning('无法记住上次打开的文件。')
 		}
 	}
 
-	return { run, input, memory, recent, openRecent, removeRecent, closeFile, saved, current, busy, error, setError, pick, importFiles, dropHandlers, restore, refresh, forget, rememberPath }
+	return { run, input, memory, recent, openRecent, removeRecent, closeFile, saved, current, busy, pick, importFiles, dropHandlers, restore, refresh, forget, rememberPath }
 }
 export type LocalAccess = ReturnType<typeof useLocalFiles>

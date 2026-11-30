@@ -1,11 +1,13 @@
 'use client'
 
+import { toast } from 'sonner'
+import type { PatchEntry } from './pasted-patch'
 import { rememberGitHub } from './recent-github'
 import { create } from 'zustand'
 import { BrowserDirectory } from './browser-directory'
 import type { LocalDirectory } from '../local-files/source'
 import { VersionControlBridge } from './bridge'
-import { GitHubRestRepositoryDataSource } from './github-rest-repository-data-source'
+import { GitHubRestRepositoryDataSource, summarizeDiffFiles } from './github-rest-repository-data-source'
 import { LocalAgentRepositoryDataSource, type RepositoryDataSource } from './repository-data-source'
 import type {
 	ConflictPerspective,
@@ -29,6 +31,8 @@ type VersionControlState = {
 	workspaceKey: string | null
 	browserDirectory: BrowserDirectory | null
 	fileRevision: number
+	pastedPatch: PatchEntry[] | null
+	importPatch: (entries: PatchEntry[]) => void
 	openLocalSource: (source: LocalDirectory) => void
 	authorizeLocalEditing: () => Promise<boolean>
 	disconnectAgent: () => void
@@ -87,6 +91,7 @@ type VersionControlState = {
 }
 
 const initialSession = {
+	pastedPatch: null,
 	repository: null,
 	candidates: [],
 	overview: null,
@@ -118,6 +123,14 @@ export const useVersionControlStore = create<VersionControlState>((set, get) => 
 	workspaceKey: null,
 	browserDirectory: null,
 	fileRevision: 0,
+	importPatch: entries => {
+		invalidateDiffLoads()
+		set({
+			pastedPatch: entries, selection: null, comparison: null, activeFile: null, files: entries, loading: false, error: null,
+			diff: { diffId: 'paste:' + latestDiffGeneration, totalFiles: entries.length, summary: summarizeDiffFiles(entries) },
+			selectedFileIds: new Set(entries.filter(isSelectableFile).map(file => file.fileId))
+		})
+	},
 	openLocalSource: source => {
 		const directory = new BrowserDirectory(source)
 		get().repository?.dispose?.()
@@ -173,6 +186,9 @@ export const useVersionControlStore = create<VersionControlState>((set, get) => 
 			}
 			bridge.onExport(event => {
 				set({ exportEvent: event })
+				if (event.type === 'export-complete') toast.success('导出已完成。')
+				else if (event.type === 'export-cancelled') toast.info('导出已取消。')
+				else toast.error(event.error)
 				if (event.type === 'export-complete' && event.insideRepository) void get().refresh()
 			})
 			get().agentBridge?.close()
@@ -285,6 +301,7 @@ export const useVersionControlStore = create<VersionControlState>((set, get) => 
 		const generation = invalidateHistoryLoads()
 		set({
 			branchFilter,
+			pastedPatch: null,
 			commits: [],
 			historyCursor: null,
 			historyHasMore: false,
@@ -344,7 +361,7 @@ export const useVersionControlStore = create<VersionControlState>((set, get) => 
 	refresh: async () => {
 		get().browserDirectory?.refresh()
 		set({ fileRevision: get().fileRevision + 1 })
-		if (!get().repository) return
+		if (get().pastedPatch || !get().repository) return
 		const selectedPaths = new Set(
 			get()
 				.files.filter(file => get().selectedFileIds.has(file.fileId))
@@ -569,7 +586,7 @@ async function scheduleDiff(
 	action: (generation: number) => Promise<void>
 ) {
 	const generation = ++latestDiffGeneration
-	set({ loading: true, error: null, diff: null, files: [], selectedFileIds: new Set<number>(), activeFile: null })
+	set({ pastedPatch: null, loading: true, error: null, diff: null, files: [], selectedFileIds: new Set<number>(), activeFile: null })
 	await new Promise(resolve => window.setTimeout(resolve, DIFF_INTENT_DEBOUNCE_MS))
 	if (!isLatestDiff(generation)) return
 

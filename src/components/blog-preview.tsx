@@ -1,6 +1,7 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react'
+import { copyToClipboard } from '@/lib/copy-to-clipboard'
+import { useCallback, useRef, useState, type MouseEvent } from 'react'
 import { motion } from 'motion/react'
 import { INIT_DELAY } from '@/consts'
 import { useMarkdownRender } from '@/hooks/use-markdown-render'
@@ -29,42 +30,17 @@ export function BlogPreview({ markdown, title, tags, date, summary, cover, slug,
 	const { content, toc, loading } = useMarkdownRender(markdown, { readingText: enableTranslation })
 	const contentRef = useRef<HTMLDivElement>(null)
 	const articleRef = useRef<HTMLElement>(null)
-	const copyTimersRef = useRef(new Map<HTMLButtonElement, number>())
+
 	const [readyAudioUrl, setReadyAudioUrl] = useState('')
 	useCodeBlockContainment(articleRef, content)
 
-	useEffect(() => {
-		const timers = copyTimersRef.current
-		return () => {
-			for (const timer of timers.values()) window.clearTimeout(timer)
-			timers.clear()
-		}
-	}, [])
 
-	const handleArticleClick = useCallback(async (event: MouseEvent<HTMLElement>) => {
+	const handleArticleClick = useCallback((event: MouseEvent<HTMLElement>) => {
 		if (!(event.target instanceof Element)) return
 		const button = event.target.closest<HTMLButtonElement>('button[data-code-copy]')
 		if (!button || !event.currentTarget.contains(button)) return
 
-		try {
-			await navigator.clipboard.writeText(button.dataset.codeCopy ?? '')
-			button.dataset.copied = 'true'
-			button.setAttribute('aria-label', 'Copied')
-
-			const timers = copyTimersRef.current
-			const previousTimer = timers.get(button)
-			if (previousTimer) window.clearTimeout(previousTimer)
-			timers.set(
-				button,
-				window.setTimeout(() => {
-					button.removeAttribute('data-copied')
-					button.setAttribute('aria-label', 'Copy code')
-					timers.delete(button)
-				}, 2000)
-			)
-		} catch (error) {
-			console.error('Failed to copy code:', error)
-		}
+		void copyToClipboard(button.dataset.codeCopy ?? '')
 	}, [])
 
 	if (loading) {

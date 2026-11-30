@@ -1,5 +1,6 @@
 'use client'
 
+import { toast } from 'sonner'
 import { useEffect, useState } from 'react'
 import { useLocalFiles } from '@/hooks/use-local-files'
 import { subscribeVersionControlCallbacks } from '@/lib/version-control/launch-client'
@@ -18,6 +19,10 @@ export function VersionControlClient() {
 	}, files.guard)
 	const directory = useVersionControlStore(state => state.browserDirectory)
 	const repository = useVersionControlStore(state => state.repository)
+	const error = useVersionControlStore(state => state.error)
+	useEffect(() => {
+		if (error) toast.error(error, { id: 'version-control-error' })
+	}, [error])
 	const connect = useVersionControlStore(state => state.connect)
 	const disconnect = useVersionControlStore(state => state.disconnect)
 

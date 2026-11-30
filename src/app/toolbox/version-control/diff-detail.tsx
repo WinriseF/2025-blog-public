@@ -20,6 +20,7 @@ type StatusFilter = 'A' | 'M' | 'D' | 'R' | 'C' | 'U' | '!' | '~'
 const defaultStatusFilters = new Set<StatusFilter>(['A', 'M', 'D', 'R', 'C', 'U', '!', '~'])
 
 export function DiffDetail({ onMobileBack, onMobileCompare }: { onMobileBack: () => void; onMobileCompare: () => void }) {
+	const pasted = useVersionControlStore(state => state.pastedPatch)
 	const overview = useVersionControlStore(state => state.overview)
 	const selection = useVersionControlStore(state => state.selection)
 	const comparison = useVersionControlStore(state => state.comparison)
@@ -101,11 +102,11 @@ export function DiffDetail({ onMobileBack, onMobileCompare }: { onMobileBack: ()
 		<section className='bg-background flex h-full min-w-0 flex-col overflow-hidden'>
 			<header className='border-border border-b px-4 py-3 max-lg:px-2'>
 				<div className='flex min-w-0 items-start gap-2'>
-					<button type='button' onClick={onMobileBack} className='border-border text-secondary flex h-9 shrink-0 items-center gap-1 rounded-md border px-2 text-xs lg:hidden' aria-label='返回历史列表'>
-						<ArrowLeft size={15} /> 历史
+					<button type='button' onClick={onMobileBack} className='border-border text-secondary flex h-9 shrink-0 items-center gap-1 rounded-md border px-2 text-xs lg:hidden' aria-label={pasted ? '返回列表' : '返回历史列表'}>
+						<ArrowLeft size={15} /> {pasted ? '返回' : '历史'}
 					</button>
 					<div className='min-w-0 flex-1'>
-						<Header selection={selection} comparison={comparison} repositoryName={overview?.displayName || ''} />
+						{pasted ? <h2 className='text-sm font-semibold'>粘贴的 Diff</h2> : <Header selection={selection} comparison={comparison} repositoryName={overview?.displayName || ''} />}
 					</div>
 					{comparison ? (
 						<button type='button' onClick={() => void clearComparison()} className='border-border text-secondary hidden h-9 shrink-0 items-center gap-1 rounded-md border px-2 text-xs max-lg:flex'>
@@ -158,7 +159,7 @@ export function DiffDetail({ onMobileBack, onMobileCompare }: { onMobileBack: ()
 					<Shuffle size={12} />
 					反选
 				</button>
-				{overview?.capabilities?.canExport !== false && (
+				{!pasted && overview?.capabilities?.canExport !== false && (
 					<button
 						onClick={() => setExportOpen(true)}
 						disabled={!selectedIds.size}

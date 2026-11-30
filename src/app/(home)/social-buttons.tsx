@@ -8,7 +8,7 @@ import JuejinSVG from '@/svgs/juejin.svg'
 import EmailSVG from '@/svgs/email.svg'
 import { motion } from 'motion/react'
 import { useEffect, useState, useMemo } from 'react'
-import { toast } from 'sonner'
+import { copyToClipboard } from '@/lib/copy-to-clipboard'
 import { useSize } from '@/hooks/use-size'
 import { StackMark } from '@/app/home/stack-mark'
 import { ToolboxMark } from './toolbox-mark'
@@ -118,11 +118,7 @@ export default function SocialButtons() {
 				return (
 					<motion.button
 						key={button.id}
-						onClick={() => {
-							navigator.clipboard.writeText(button.value).then(() => {
-								toast.success('邮箱已复制到剪贴板')
-							})
-						}}
+						onClick={() => void copyToClipboard(button.value, '邮箱已复制到剪贴板')}
 						{...commonProps}
 						className='card btn relative rounded-xl p-1.5'>
 						<EmailSVG />

@@ -1,3 +1,4 @@
+import { toast } from 'sonner'
 import { ArrowUpRight, FileArchive, Files, FolderOpen, Upload } from 'lucide-react'
 import { useRef, useState } from 'react'
 import type { ZipOutputFileHandle } from '@/lib/zip-packer'
@@ -9,7 +10,6 @@ export type ZipPickers = {
 
 export function ZipInput({ unpack, onFiles, onDirectory }: { unpack?: boolean; onFiles: (files: File[]) => void; onDirectory?: () => void }) {
 	const input = useRef<HTMLInputElement>(null)
-	const [error, setError] = useState('')
 	const [dragging, setDragging] = useState(false)
 	const choices = unpack
 		? [{ label: '选择 ZIP 文件', hint: '浏览目录，提取所需文件', Icon: FileArchive, open: () => input.current?.click() }]
@@ -27,12 +27,12 @@ export function ZipInput({ unpack, onFiles, onDirectory }: { unpack?: boolean; o
 				event.preventDefault()
 				setDragging(false)
 				if ([...event.dataTransfer.items].some(item => item.webkitGetAsEntry?.()?.isDirectory)) {
-					setError(onDirectory ? '请用「选择文件夹」打开目录。' : '请拖入文件。')
+					toast.error(onDirectory ? '请用「选择文件夹」打开目录。' : '请拖入文件。')
 					return
 				}
 				const files = [...event.dataTransfer.files]
 				if (unpack && files.length > 1) {
-					setError('每次打开一个 ZIP 文件。')
+					toast.error('每次打开一个 ZIP 文件。')
 					return
 				}
 				if (files.length) onFiles(files)
@@ -68,11 +68,6 @@ export function ZipInput({ unpack, onFiles, onDirectory }: { unpack?: boolean; o
 					))}
 				</div>
 			</div>
-			{error && (
-				<p role='alert' className='text-secondary mt-3'>
-					{error}
-				</p>
-			)}
 		</section>
 	)
 }

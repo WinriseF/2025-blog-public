@@ -259,12 +259,6 @@ export function VideoCompressPanel() {
 				</section>
 			)}
 
-			{controller.error && (
-				<div className='flex items-start gap-3 rounded-xl border border-rose-500/25 bg-rose-500/8 p-4 text-rose-700 dark:text-rose-300'>
-					<AlertTriangle size={19} className='mt-0.5 shrink-0' />
-					<p>{controller.error}</p>
-				</div>
-			)}
 
 			<div className='flex flex-wrap items-center gap-3'>
 				{canStart && config && (

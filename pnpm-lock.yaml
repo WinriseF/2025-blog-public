@@ -52,6 +52,9 @@ importers:
       dayjs:
         specifier: ^1.11.18
         version: 1.11.21
+      diff:
+        specifier: 9.0.0
+        version: 9.0.0
       dompurify:
         specifier: 3.4.18
         version: 3.4.18

@@ -17,7 +17,6 @@ export function RepositoryLaunch({ supported, access }: { supported: boolean; ac
 	useEffect(() => setRecentRepos(recentGitHub()), [])
 	const connection = useVersionControlStore(state => state.connection)
 	const loading = useVersionControlStore(state => state.loading)
-	const error = useVersionControlStore(state => state.error)
 	const setLaunch = useVersionControlStore(state => state.setLaunch)
 	const openRemoteRepository = useVersionControlStore(state => state.openRemoteRepository)
 	const selectRepository = useVersionControlStore(state => state.selectRepository)
@@ -76,7 +75,7 @@ export function RepositoryLaunch({ supported, access }: { supported: boolean; ac
 									className='border-border bg-background/60 placeholder:text-secondary/60 focus:border-brand h-11 w-full rounded-lg border px-3 text-xs outline-none'
 								/>
 							</div>
-							{error && <ErrorButton error={error} clear={clearError} />}
+
 							<button
 								type='submit'
 								disabled={loading || !repositoryUrl.trim()}
@@ -100,7 +99,7 @@ export function RepositoryLaunch({ supported, access }: { supported: boolean; ac
 											? '等待 Agent 回调'
 											: '连接本机 Agent'}
 							</h2>
-							{error && <ErrorButton error={error} clear={clearError} />}
+
 							<button
 								onClick={connected ? selectRepository : launch}
 								disabled={!supported || loading || connection === 'connecting' || connection === 'launching'}
@@ -109,11 +108,10 @@ export function RepositoryLaunch({ supported, access }: { supported: boolean; ac
 								{connected ? '选择项目' : '连接 Agent'}
 							</button>
 							<div className='mt-3'>
-								<LocalFileActions access={access} layout='launch' inlineError={false} />
+								<LocalFileActions access={access} layout='launch' />
 							</div>
 						</div>
 					)}
-					{access.error && <p role='alert' className='mt-3 text-xs text-rose-500'>{access.error}</p>}
 				</motion.section>
 			</div>
 			<RepositoryCandidatePicker />
@@ -128,14 +126,6 @@ function ModeButton({ active, onClick, children }: { active: boolean; onClick: (
 			onClick={onClick}
 			className={`flex items-center justify-center gap-2 rounded-md px-3 py-2 text-xs transition ${active ? 'bg-article text-primary shadow-sm' : 'text-secondary hover:text-primary'}`}>
 			{children}
-		</button>
-	)
-}
-
-function ErrorButton({ error, clear }: { error: string; clear: () => void }) {
-	return (
-		<button type='button' onClick={clear} className='mt-4 w-full rounded-lg border border-red-400/35 bg-red-400/8 px-4 py-3 text-left text-xs text-red-300'>
-			{error}
 		</button>
 	)
 }

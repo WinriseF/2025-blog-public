@@ -1,5 +1,6 @@
 'use client'
 
+import { toast } from 'sonner'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ChevronLeft, Copy, MessageCircle, PanelLeftClose, QrCode, RotateCw, Sun, X, Zap } from 'lucide-react'
@@ -354,7 +355,7 @@ function ChatPane({
 					onSendText={controller.sendText}
 					onSendFiles={(files, mode) => void controller.sendFiles(files, mode === 'image' ? 'image' : undefined)}
 					onSelectNativeFiles={controller.localCapability?.nativeAgent ? () => void controller.selectNativeFiles() : undefined}
-					onRecordStart={() => void controller.recorder.start().catch(error => alert(error instanceof Error ? error.message : '无法录音'))}
+					onRecordStart={() => void controller.recorder.start().catch(error => toast.error(error instanceof Error ? error.message : '无法录音'))}
 					onRecordStop={() => void controller.stopRecordingAndSend()}
 				/>
 			</div>

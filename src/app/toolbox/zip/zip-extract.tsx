@@ -1,3 +1,4 @@
+import { toast } from 'sonner'
 import { ArrowLeft, ArchiveRestore, FileArchive, FolderOutput, KeyRound, RotateCcw } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { downloadBlob } from '@/lib/download-blob'
@@ -45,13 +46,15 @@ export function ZipExtract({ canPickDirectory, busy, setBusy, nested }: ExtractP
 		setFeedback({ state: 'working', title: status })
 		try {
 			const title = await action(controller.signal)
-			setFeedback(title ? { state: 'done', title } : null)
+			if (title) toast.success(title)
 		} catch (error) {
-			if (controller.signal.aborted) setFeedback({ state: 'canceled', title: '已取消' })
-			else if (error instanceof DOMException && error.name === 'AbortError') setFeedback(null)
-			else if (error instanceof Error && /password/i.test(error.message)) setFeedback({ state: 'error', title: '请输入正确的解压密码。' })
-			else setFeedback({ state: 'error', title: error instanceof Error ? error.message : '解压失败' })
+			if (controller.signal.aborted) toast.info('已取消')
+			else if (!(error instanceof DOMException && error.name === 'AbortError')) {
+				const message = error instanceof Error ? error.message : '解压失败'
+				toast.error(/password/i.test(message) ? '请输入正确的解压密码。' : message)
+			}
 		} finally {
+			setFeedback(null)
 			task.current = null
 			setBusy(false)
 		}

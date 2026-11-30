@@ -1,5 +1,6 @@
 'use client'
 
+import { toast } from 'sonner'
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type MutableRefObject } from 'react'
 import { createEmptyLanChatState, lanChatReducer, type LanChatAction, type LanChatState } from './use-lan-chat-state'
 import { downloadUrl } from '@/lib/lan-transfer/file-transfer'
@@ -271,29 +272,41 @@ export function useLanTransferEngine(options: UseLanTransferEngineOptions) {
 
 	const sendText = useCallback((text: string) => {
 		const runtime = getActiveRuntime()
-		if (!runtime) return optionsRef.current.setStatus('请先选择已连接设备')
+		if (!runtime) {
+			toast.info('请先选择已连接设备')
+			return
+		}
 		runtime.sendText(text)
 	}, [getActiveRuntime])
 
 	const sendFiles = useCallback(async (files: File[], forcedKind?: LanAttachmentKind, durationMs?: number) => {
 		const runtime = getActiveRuntime()
-		if (!runtime) return optionsRef.current.setStatus('请先选择已连接设备')
+		if (!runtime) {
+			toast.info('请先选择已连接设备')
+			return
+		}
 		await runtime.sendFiles(files, { kind: forcedKind, durationMs })
 	}, [getActiveRuntime])
 
 	const selectNativeFiles = useCallback(async () => {
 		const runtime = getActiveRuntime()
-		if (!runtime) return optionsRef.current.setStatus('请先选择已连接设备')
+		if (!runtime) {
+			toast.info('请先选择已连接设备')
+			return
+		}
 		try {
 			await runtime.selectNativeFiles()
 		} catch (error) {
-			optionsRef.current.setStatus(error instanceof Error ? error.message : '无法打开本机文件选择器')
+			toast.error(error instanceof Error ? error.message : '无法打开本机文件选择器')
 		}
 	}, [getActiveRuntime])
 
 	const startReceivingAttachment = useCallback((id: string) => {
 		const runtime = getActiveRuntime()
-		if (!runtime) return optionsRef.current.setStatus('请先选择设备')
+		if (!runtime) {
+			toast.info('请先选择设备')
+			return
+		}
 		return runtime.acceptAttachment(id)
 	}, [getActiveRuntime])
 

@@ -46,7 +46,6 @@ type Props = {
 	accept?: string
 	fileLabel?: string
 	layout?: 'panel' | 'launch' | 'menu'
-	inlineError?: boolean
 	refresh?: false | (() => void)
 	browse?: () => void
 }
@@ -74,7 +73,7 @@ function SourcePicker({ access, kind, label, accept, layout }: Props & { kind: E
 	)
 }
 
-export function LocalFileActions({ access, children, accept, fileLabel = '选择文件', layout = 'panel', inlineError = true, refresh, browse }: Props) {
+export function LocalFileActions({ access, children, accept, fileLabel = '选择文件', layout = 'panel', refresh, browse }: Props) {
 	const compact = layout === 'menu'
 	const folderLabel = access.input === 'directory' ? '选择文件夹' : '选择目录'
 	const remembered = access.saved
@@ -128,11 +127,6 @@ export function LocalFileActions({ access, children, accept, fileLabel = '选择
 						<Link2Off size={13} /> 解绑
 					</button>
 				</div>
-			)}
-			{access.error && inlineError && (
-				<p role='alert' className='text-xs text-rose-500'>
-					{access.error}
-				</p>
 			)}
 		</>
 	)

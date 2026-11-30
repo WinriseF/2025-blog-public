@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from 'react'
 import { Copy, Download, ScanLine } from 'lucide-react'
-import { toast } from 'sonner'
+import { copyToClipboard } from '@/lib/copy-to-clipboard'
 import type { OcrItem, OcrResult } from '@/lib/ocr/types'
 import type { OcrPhase } from './use-ocr-worker'
 
@@ -90,14 +90,7 @@ export function OcrResultPanel({
 		textarea.setSelectionRange(range.start, range.end)
 	}, [selectedItemIndex, selectionRequest])
 
-	const handleCopy = async () => {
-		try {
-			await navigator.clipboard.writeText(text)
-			toast.success('提取文字已复制')
-		} catch {
-			toast.error('复制失败，请手动选择文字')
-		}
-	}
+	const handleCopy = () => copyToClipboard(text, '提取文字已复制')
 
 	const handleDownload = () => {
 		const url = URL.createObjectURL(new Blob([exportedText], { type: 'text/plain;charset=utf-8' }))

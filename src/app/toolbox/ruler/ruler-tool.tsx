@@ -1,5 +1,6 @@
 'use client'
 
+import { toast } from 'sonner'
 import Link from 'next/link'
 import dynamic from 'next/dynamic'
 import { useEffect, useRef, useState, type PointerEvent, type KeyboardEvent } from 'react'
@@ -46,7 +47,6 @@ export function RulerTool() {
 	const [locked, setLocked] = useState(false)
 	const [calibrating, setCalibrating] = useState<'reference' | 'device' | null>(null)
 	const [fullscreen, setFullscreen] = useState(false)
-	const [notice, setNotice] = useState('')
 	const drag = useRef<{ index: 0 | 1; pointerId: number; offset: number } | null>(null)
 	const vertical = direction === 'vertical' || (direction === 'auto' && portrait)
 	const valid = Boolean(calibration && stamp && calibrationMatches(calibration, stamp) && Math.abs(pinchScale - 1) < 0.01)
@@ -146,9 +146,9 @@ export function RulerTool() {
 		try {
 			if (document.fullscreenElement) await document.exitFullscreen()
 			else if (root.current?.requestFullscreen) await root.current.requestFullscreen()
-			else setNotice('当前浏览器不提供全屏；尺子已按可用屏幕显示')
+			else toast.info('当前浏览器不提供全屏；尺子已按可用屏幕显示')
 		} catch {
-			setNotice('未能进入全屏，仍可正常使用尺子')
+			toast.error('未能进入全屏，仍可正常使用尺子')
 		}
 	}
 
@@ -288,7 +288,7 @@ export function RulerTool() {
 							<span>{locked ? '解锁' : '锁定'}</span>
 						</button>
 						<button
-							title={notice || (fullscreen ? '退出全屏' : '全屏显示')}
+							title={fullscreen ? '退出全屏' : '全屏显示'}
 							aria-label={fullscreen ? '退出全屏' : '全屏显示'}
 							onClick={() => void toggleFullscreen()}>
 							<Maximize size={17} />

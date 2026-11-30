@@ -1,5 +1,6 @@
 'use client'
 
+import { toast } from 'sonner'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowLeft, RotateCcw, Trash2 } from 'lucide-react'
 import { LocalButton, LocalFileActions } from '@/components/local-file-actions'
@@ -56,7 +57,7 @@ export function CodexSessionTool() {
 			setMode('detail')
 			detail.parse(file)
 		} catch (error) {
-			if (opening.current === id) access.setError(String(error))
+			if (opening.current === id) toast.error(String(error))
 		}
 	}
 	const leaveDetail = () => {
