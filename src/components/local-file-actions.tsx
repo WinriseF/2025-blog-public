@@ -1,7 +1,7 @@
 'use client'
 
-import { useRef, type ComponentProps, type ReactNode } from 'react'
-import { FilePlus2, FileText, FolderOpen, HardDrive, Link2Off, RefreshCw, X, type LucideIcon } from 'lucide-react'
+import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from 'react'
+import { ChevronDown, FilePlus2, FileText, FolderOpen, HardDrive, Link2Off, RefreshCw, X, type LucideIcon } from 'lucide-react'
 import type { LocalAccess } from '@/hooks/use-local-files'
 import { allowsKind, type EntryKind } from '@/lib/local-files/policy'
 import { supportsPicker } from '@/lib/local-files/source'
@@ -10,8 +10,8 @@ import { cn } from '@/lib/utils'
 const buttonClass =
 	'border-border hover:border-brand/50 inline-flex min-h-8 items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs transition disabled:opacity-40'
 
-export function LocalButton({ className, ...props }: ComponentProps<'button'>) {
-	return <button type='button' {...props} className={cn(buttonClass, className)} />
+export function LocalButton({ className, iconLabel, ...props }: ComponentProps<'button'> & { iconLabel?: string }) {
+	return <button type='button' aria-label={iconLabel} title={iconLabel} {...props} className={cn(buttonClass, iconLabel && 'size-8 shrink-0 p-0', className)} />
 }
 
 type RecentItem = { id: string; name: string; Icon: LucideIcon; open: () => void; remove: () => void }
@@ -47,10 +47,12 @@ type Props = {
 	fileLabel?: string
 	layout?: 'panel' | 'launch' | 'menu'
 	refresh?: false | (() => void)
-	browse?: () => void
+	refreshIconOnly?: boolean
+	combinedPicker?: boolean
+	browse?: { expanded: boolean; controls: string; setOpen: (open: boolean) => void; content: ReactNode }
 }
 
-function SourcePicker({ access, kind, label, accept, layout }: Props & { kind: EntryKind; label: string }) {
+function SourcePicker({ access, kind, label, accept, layout, closeMenu }: Props & { kind: EntryKind; label: string; closeMenu?: () => void }) {
 	const fallback = useRef<HTMLInputElement>(null)
 	const directory = kind === 'directory'
 	const Icon = directory ? FolderOpen : FilePlus2
@@ -65,41 +67,93 @@ function SourcePicker({ access, kind, label, accept, layout }: Props & { kind: E
 					currentTarget.value = ''
 				}} />
 			<LocalButton disabled={access.busy}
-				className={large ? 'bg-background/45 text-primary min-h-12 gap-2 px-5 text-sm font-semibold' : !directory && layout === 'panel' ? 'bg-brand border-brand text-white' : undefined}
-				onClick={() => supportsPicker(kind) ? void access.pick(kind) : fallback.current?.click()}>
+				className={closeMenu ? 'hover:bg-brand/10 w-full justify-start border-transparent px-2' : large ? 'bg-background/45 text-primary min-h-12 gap-2 px-5 text-sm font-semibold' : !directory && layout === 'panel' ? 'bg-brand border-brand text-white' : undefined}
+				onClick={() => {
+					closeMenu?.()
+					if (supportsPicker(kind)) void access.pick(kind)
+					else fallback.current?.click()
+				}}>
 				<Icon size={large ? 18 : 14} /> {reselect && allowsKind(reselect, kind) ? '重新' + label : label}
 			</LocalButton>
 		</>
 	)
 }
 
-export function LocalFileActions({ access, children, accept, fileLabel = '选择文件', layout = 'panel', refresh, browse }: Props) {
+export function LocalFileActions({ access, children, accept, fileLabel = '选择文件', layout = 'panel', refresh, refreshIconOnly, combinedPicker, browse }: Props) {
+	const browseRef = useRef<HTMLDivElement>(null)
+	const pickerRef = useRef<HTMLDivElement>(null)
+	const pickerId = useId()
+	const [selecting, setSelecting] = useState(false)
+	useEffect(() => {
+		if (!browse?.expanded && !selecting) return
+		const closeOutside = (event: PointerEvent) => {
+			if (browse?.expanded && !browseRef.current?.contains(event.target as Node)) browse.setOpen(false)
+			if (selecting && !pickerRef.current?.contains(event.target as Node)) setSelecting(false)
+		}
+		const closeOnEscape = (event: KeyboardEvent) => {
+			if (event.key === 'Escape') {
+				if (browse?.expanded) browse.setOpen(false)
+				if (selecting) setSelecting(false)
+			}
+		}
+		document.addEventListener('pointerdown', closeOutside)
+		document.addEventListener('keydown', closeOnEscape)
+		return () => {
+			document.removeEventListener('pointerdown', closeOutside)
+			document.removeEventListener('keydown', closeOnEscape)
+		}
+	}, [browse, selecting])
 	const compact = layout === 'menu'
 	const folderLabel = access.input === 'directory' ? '选择文件夹' : '选择目录'
+	const refreshLabel = access.input === 'file' ? '重新打开文件' : '刷新'
 	const remembered = access.saved
 	const bound = remembered && access.current?.savedId === remembered.id
+	const pickers = (['file', 'directory'] as const).filter(kind => allowsKind(access.input, kind)).map(kind => (
+		<SourcePicker key={kind} access={access} kind={kind} label={kind === 'file' ? fileLabel : folderLabel} accept={accept} layout={layout} closeMenu={combinedPicker ? () => setSelecting(false) : undefined} />
+	))
 	const actions = (
 		<>
-			<div className={layout === 'launch' ? 'grid gap-2' : 'flex flex-wrap items-center gap-2'}>
-				{(['file', 'directory'] as const).filter(kind => allowsKind(access.input, kind)).map(kind =>
-					<SourcePicker key={kind} access={access} kind={kind} label={kind === 'file' ? fileLabel : folderLabel} accept={accept} layout={layout} />
-				)}
+			<div className={cn(layout === 'launch' ? 'grid gap-2' : 'flex flex-wrap items-center gap-2', browse && 'relative')}>
+				{combinedPicker ? (
+					<div ref={pickerRef} className='relative shrink-0'>
+						<LocalButton disabled={access.busy} aria-expanded={selecting} aria-controls={pickerId} className='bg-brand border-brand text-white' onClick={() => setSelecting(open => !open)}>
+							<FilePlus2 size={14} /> 选择 <ChevronDown size={12} />
+						</LocalButton>
+						<div id={pickerId} hidden={!selecting} className='bg-article border-border absolute top-full left-0 z-30 mt-1.5 w-40 rounded-xl border p-1.5 shadow-lg'>
+							{pickers}
+							{remembered && (
+								<div className='border-border mt-1 border-t pt-1'>
+									<LocalButton className='hover:bg-brand/10 w-full justify-start border-transparent px-2' disabled={access.busy} onClick={() => { setSelecting(false); void access.restore() }}>
+										<RefreshCw size={14} /> 恢复访问
+									</LocalButton>
+									<LocalButton className='hover:bg-brand/10 w-full justify-start border-transparent px-2' disabled={access.busy} title='取消记住位置，不删除本地文件' onClick={() => { setSelecting(false); void access.forget() }}>
+										<Link2Off size={14} /> 解绑
+									</LocalButton>
+								</div>
+							)}
+						</div>
+					</div>
+				) : pickers}
 				{browse && (
-					<LocalButton disabled={access.busy} onClick={browse}>
-						<FolderOpen size={14} /> 浏览文件
-					</LocalButton>
+					<div ref={browseRef} className='shrink-0 sm:relative'>
+						<LocalButton disabled={access.busy} aria-expanded={browse.expanded} aria-controls={browse.controls} className='aria-expanded:border-brand/50 aria-expanded:bg-brand/10' onClick={() => browse.setOpen(!browse.expanded)}>
+							<FolderOpen size={14} /> 浏览文件
+						</LocalButton>
+						{browse.content}
+					</div>
 				)}
 				{refresh !== false && access.current && !access.current.source.reselect && (
 					<LocalButton
 						disabled={access.busy}
+						iconLabel={refreshIconOnly ? refreshLabel : undefined}
 						title='重新读取当前来源'
 						onClick={refresh ?? (() => void access.refresh())}>
-						<RefreshCw size={14} /> {access.input === 'file' ? '重新打开文件' : '刷新'}
+						<RefreshCw size={refreshIconOnly ? 16 : 14} aria-hidden='true' /> {!refreshIconOnly && refreshLabel}
 					</LocalButton>
 				)}
 				{children}
 			</div>
-			{access.memory !== 'recent' && access.current && !bound && (
+			{!combinedPicker && access.memory !== 'recent' && access.current && !bound && (
 				<p className='text-secondary max-w-64 truncate text-xs' title={access.current.source.name}>
 					本次打开：{access.current.source.name}
 				</p>
@@ -110,7 +164,7 @@ export function LocalFileActions({ access, children, accept, fileLabel = '选择
 					open: () => void access.openRecent(file), remove: () => void access.removeRecent(file.id)
 				}))} />
 			)}
-			{remembered && (
+			{!combinedPicker && remembered && (
 				<div className='text-secondary flex min-w-0 flex-wrap items-center gap-2 text-xs'>
 					<span className='max-w-56 truncate' title={remembered.handle.name}>
 						已记住：{remembered.handle.name}

@@ -1,0 +1,44 @@
+/* CodeMirror adjusts the page scroll anchor when virtualized blocks are measured. */
+html:has(.md-live) {
+	scroll-behavior: auto;
+}
+.md-live .md-object:has(> .mermaid-diagram-loading) {
+	min-height: var(--md-widget-height, 0px);
+}
+.md-live.prose .cm-scroller {
+	min-height: max(24rem, calc(100dvh - 17rem));
+}
+/* Keep the blank writing area clickable without stretching the measured document. */
+.md-live.prose .cm-content::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+}
+/* Keep the article's block spacing inside measurable editor rows. */
+.md-live.prose .cm-line:has(> br:only-child):has(+ .md-title) {
+	line-height: 2em;
+}
+.md-live.prose .md-title + .cm-line:has(> br:only-child):not(:last-child) {
+	line-height: 1.5em;
+}
+.md-live.prose .md-title-1 + .cm-line:has(> br:only-child):not(:last-child) {
+	font-size: 1.75rem;
+}
+.md-live.prose .md-title-2 + .cm-line:has(> br:only-child):not(:last-child) {
+	font-size: 1.25rem;
+}
+/* CodeMirror measures wrapper boxes at every depth. Source lines already provide the space between blocks. */
+.md-live.prose .md-block,
+.md-live.prose .md-table > table {
+	margin-block: 0;
+}
+.md-live.prose pre.shiki:has(.cm-line:not(.md-closed-fence)) {
+	padding-block: 0;
+}
+.md-live.prose .md-code-first {
+	padding-top: 1rem;
+}
+.md-live.prose .md-code-last {
+	padding-bottom: 1rem;
+}

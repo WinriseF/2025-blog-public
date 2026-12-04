@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef } from 'react'
 export const SCROLL_PROGRESS_MAX = 1000
 const PROGRESS_SCALE_VAR = '--reading-progress-scale'
 
-type ScrollContainerRef = {
+type ContentRef = {
 	current: HTMLElement | null
 }
 
@@ -23,12 +23,7 @@ function getProgressValue(progress: number) {
 	return Math.round(clampProgress(progress) * SCROLL_PROGRESS_MAX)
 }
 
-function getMaxScroll(scrollContainer?: HTMLElement | null) {
-	if (scrollContainer) return Math.max(0, scrollContainer.scrollHeight - scrollContainer.clientHeight)
-	return Math.max(0, document.documentElement.scrollHeight - window.innerHeight)
-}
-
-export function useScrollProgress(scrollContainerRef?: ScrollContainerRef, contentRef?: ScrollContainerRef) {
+export function useScrollProgress(contentRef?: ContentRef) {
 	const rootRef = useRef<HTMLDivElement | null>(null)
 	const inputRef = useRef<HTMLInputElement | null>(null)
 	const frameRef = useRef<number | null>(null)
@@ -58,17 +53,14 @@ export function useScrollProgress(scrollContainerRef?: ScrollContainerRef, conte
 	}, [])
 
 	const measureMaxScroll = useCallback(() => {
-		const scrollContainer = scrollContainerRef?.current
-		maxScrollRef.current = getMaxScroll(scrollContainer)
-	}, [scrollContainerRef])
+		maxScrollRef.current = Math.max(0, document.documentElement.scrollHeight - window.innerHeight)
+	}, [])
 
 	const updateProgress = useCallback(() => {
-		const scrollContainer = scrollContainerRef?.current
-		const scrollPosition = scrollContainer ? scrollContainer.scrollTop : window.scrollY
-		const nextProgress = maxScrollRef.current > 0 ? scrollPosition / maxScrollRef.current : 0
+		const nextProgress = maxScrollRef.current > 0 ? window.scrollY / maxScrollRef.current : 0
 
 		updateProgressValue(getProgressValue(nextProgress))
-	}, [scrollContainerRef, updateProgressValue])
+	}, [updateProgressValue])
 
 	useEffect(() => {
 		let measureRequested = false
@@ -87,27 +79,25 @@ export function useScrollProgress(scrollContainerRef?: ScrollContainerRef, conte
 			})
 		}
 
-		const scrollContainer = scrollContainerRef?.current
-		const scrollTarget = scrollContainer ?? window
 		let resizeObserver: ResizeObserver | null = null
 
 		if (typeof ResizeObserver !== 'undefined') {
 			resizeObserver = new ResizeObserver(() => scheduleProgressUpdate(true))
-			resizeObserver.observe(scrollContainer ?? document.documentElement)
-			if (!scrollContainer && document.body) resizeObserver.observe(document.body)
+			resizeObserver.observe(document.documentElement)
+			if (document.body) resizeObserver.observe(document.body)
 			if (contentRef?.current) resizeObserver.observe(contentRef.current)
 		}
 
 		const handleScroll = () => scheduleProgressUpdate()
 		const handleResize = () => scheduleProgressUpdate(true)
 
-		scrollTarget.addEventListener('scroll', handleScroll, { passive: true })
+		window.addEventListener('scroll', handleScroll, { passive: true })
 		window.addEventListener('resize', handleResize)
 		measureMaxScroll()
 		updateProgress()
 
 		return () => {
-			scrollTarget.removeEventListener('scroll', handleScroll)
+			window.removeEventListener('scroll', handleScroll)
 			window.removeEventListener('resize', handleResize)
 			resizeObserver?.disconnect()
 
@@ -116,20 +106,15 @@ export function useScrollProgress(scrollContainerRef?: ScrollContainerRef, conte
 				frameRef.current = null
 			}
 		}
-	}, [contentRef, measureMaxScroll, scrollContainerRef, updateProgress])
+	}, [contentRef, measureMaxScroll, updateProgress])
 
 	const scrollToProgress = useCallback((nextProgress: number) => {
 		const targetProgress = clampProgress(nextProgress)
-		const scrollContainer = scrollContainerRef?.current
 		measureMaxScroll()
 		const maxScroll = maxScrollRef.current
 		const targetScroll = maxScroll * targetProgress
 
 		updateProgressValue(maxScroll > 0 ? getProgressValue(targetProgress) : 0)
-		if (scrollContainer) {
-			scrollContainer.scrollTop = targetScroll
-			return
-		}
 
 		const root = document.documentElement
 		const previousScrollBehavior = root.style.scrollBehavior
@@ -139,7 +124,7 @@ export function useScrollProgress(scrollContainerRef?: ScrollContainerRef, conte
 			behavior: 'auto'
 		})
 		root.style.scrollBehavior = previousScrollBehavior
-	}, [measureMaxScroll, scrollContainerRef, updateProgressValue])
+	}, [measureMaxScroll, updateProgressValue])
 
 	return {
 		rootRef,

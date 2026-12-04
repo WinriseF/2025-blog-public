@@ -17,13 +17,14 @@ type OpenReason = 'select' | 'recent' | 'restore' | 'auto' | 'refresh'
 export function useLocalFiles<T extends LocalTool>(
 	tool: T,
 	onOpen: (workspace: LocalWorkspace<ToolSource<T>>, signal: AbortSignal, automatic: boolean) => void | boolean | Promise<void | boolean>,
-	guard: SourceGuard = directly
+	guard: SourceGuard = directly,
+	resume?: { current: LocalWorkspace | null }
 ) {
 	const { input, memory } = localTools[tool]
 	const sessionKey = 'toolbox-open:' + tool
 	const [recent, setRecent] = useState<SavedSource[]>([])
 	const [saved, setSaved] = useState<SavedSource | null>(null)
-	const [current, setCurrent] = useState<LocalWorkspace | null>(null)
+	const [current, setCurrent] = useState<LocalWorkspace | null>(resume?.current ?? null)
 	const [busy, setBusy] = useState(true)
 	const operation = useRef<AbortController | null>(null)
 	const callbacks = useRef({ onOpen, guard })
@@ -108,7 +109,7 @@ export function useLocalFiles<T extends LocalTool>(
 				if (!last || !allowsKind(input, last.handle.kind) || !bindsHandle(memory, last.handle.kind)) return
 				setSaved(last)
 			}
-			if (last) await open(restored(last), 'auto', signal)
+			if (last && !resume) await open(restored(last), 'auto', signal)
 		})
 		return () => {
 			operation.current?.abort()
@@ -142,8 +143,8 @@ export function useLocalFiles<T extends LocalTool>(
 	function restore() {
 		if (saved) return run(signal => open(restored(saved), 'restore', signal))
 	}
-	function refresh(path?: string) {
-		if (current) return run(signal => open({ ...current, path: path ?? (current.savedId === saved?.id ? saved?.path : current.path) }, 'refresh', signal))
+	function refresh(path?: string, workspace = current) {
+		if (workspace) return run(signal => open({ ...workspace, path: path ?? (workspace.savedId === saved?.id ? saved?.path : workspace.path) }, 'refresh', signal))
 	}
 	async function removeRecent(id: string) {
 		try {

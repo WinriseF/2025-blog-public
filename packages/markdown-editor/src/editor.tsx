@@ -1,0 +1,91 @@
+'use client'
+
+import { Suspense, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { defaultKeymap, history, historyKeymap, insertNewline } from '@codemirror/commands'
+import { deleteMarkupBackward, insertNewlineContinueMarkupCommand, markdown, markdownLanguage } from '@codemirror/lang-markdown'
+import { Compartment, EditorState, type Text } from '@codemirror/state'
+import { EditorView, keymap } from '@codemirror/view'
+import { basicMarkdown } from './markdown'
+import { presentation, type MarkdownFeature } from './projection'
+import { portalHost, ReactWidget, type Portal } from './widget'
+import { noteNavigation } from './outline'
+import { MarkdownView } from './view'
+
+const enter = insertNewlineContinueMarkupCommand({ nonTightLists: false })
+const locked = new Compartment()
+const readMode = (on: boolean) => [EditorState.readOnly.of(on), EditorView.editable.of(!on)]
+const defaults: readonly MarkdownFeature[] = []
+export type EditorProps = { value: Text; onChange: (value: Text) => void; readOnly?: boolean; className?: string; features?: readonly MarkdownFeature[]; onOpenFile?: (href: string, wiki: boolean) => void; initialAnchor?: string }
+
+export function MarkdownEditor({ value, onChange, readOnly = false, className = '', features = defaults, onOpenFile, initialAnchor }: EditorProps) {
+	const host = useRef<HTMLDivElement>(null),
+		editor = useRef<EditorView | null>(null)
+	const current = useRef({ value, onChange, readOnly, onOpenFile, initialAnchor })
+	useLayoutEffect(() => {
+		current.current = { value, onChange, readOnly, onOpenFile, initialAnchor }
+	}, [value, onChange, readOnly, onOpenFile, initialAnchor])
+	const [portals, setPortals] = useState(() => new Map<HTMLElement, Portal>())
+	useLayoutEffect(() => {
+		const all = [basicMarkdown, ...features]
+		const resize = new ResizeObserver(entries => {
+			entries.forEach(ReactWidget.measure)
+			view.requestMeasure()
+		})
+		const view = new MarkdownView({
+			parent: host.current!,
+			doc: current.current.value,
+			extensions: [
+				markdown({ base: markdownLanguage, addKeymap: false, completeHTMLTags: false, extensions: all.flatMap(f => (f.parser ? [f.parser] : [])) }),
+				EditorView.lineWrapping,
+				noteNavigation.of({ initialAnchor: current.current.initialAnchor, open: (href, wiki) => current.current.onOpenFile?.(href, wiki) }),
+				locked.of(readMode(current.current.readOnly)),
+				EditorView.contentAttributes.of({ 'aria-label': 'Markdown 正文', role: 'textbox', 'aria-multiline': 'true' }),
+				portalHost.of((dom, item) => {
+					if (item) resize.observe(dom)
+					else resize.unobserve(dom)
+					setPortals(previous => {
+						const next = new Map(previous)
+						if (item) next.set(dom, item)
+						else next.delete(dom)
+						return next
+					})
+				}),
+				presentation(all),
+				all.flatMap(f => (f.extensions ? [f.extensions] : [])),
+				history(),
+				keymap.of([
+					{ key: 'Enter', run: enter },
+					{ key: 'Enter', run: insertNewline },
+					{ key: 'Shift-Enter', run: insertNewline },
+					{ key: 'Backspace', run: deleteMarkupBackward },
+					...defaultKeymap,
+					...historyKeymap
+				]),
+				EditorView.updateListener.of(update => {
+					if (update.docChanged) current.current.onChange(update.state.doc)
+				})
+			]
+		})
+		resize.observe(view.contentDOM)
+		editor.current = view
+		return () => {
+			editor.current = null
+			resize.disconnect()
+			view.destroy()
+		}
+	}, [features])
+	useLayoutEffect(() => {
+		const view = editor.current
+		if (view && !value.eq(view.state.doc)) view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: value } })
+	}, [value])
+	useLayoutEffect(() => {
+		const view = editor.current
+		if (view && view.state.readOnly !== readOnly) view.dispatch({ effects: locked.reconfigure(readMode(readOnly)) })
+	}, [readOnly])
+	return (
+		<div ref={host} className={'md-live ' + className}>
+			{Array.from(portals, ([dom, { view, render, id }]) => createPortal(<Suspense fallback={null}>{render({ dom, view, readOnly })}</Suspense>, dom, id))}
+		</div>
+	)
+}

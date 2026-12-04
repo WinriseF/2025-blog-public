@@ -1,35 +1,29 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
-import { ChevronLeft, File, Folder, X } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { ChevronLeft, File, Folder } from 'lucide-react'
 import { listDirectory, LOCAL_PAGE_SIZE, type LocalEntry, type LocalFile } from '@/lib/local-files/source'
 import { LocalButton } from './local-file-actions'
 
 export function LocalFileBrowser({
+	id,
 	source,
 	open,
-	onClose,
 	onSelect,
 	recommended,
 	reading
 }: {
+	id: string
 	source: LocalEntry
 	open: boolean
-	onClose: () => void
 	onSelect: (path: string, file: LocalFile) => void
 	recommended: RegExp
 	reading?: boolean
 }) {
-	const dialog = useRef<HTMLDialogElement>(null)
 	const [path, setPath] = useState('')
 	const [listing, setListing] = useState<LocalEntry[] | string | null>(null)
 	const [search, setSearch] = useState('')
-	const [all, setAll] = useState(false)
 	const [page, setPage] = useState(0)
-	useEffect(() => {
-		if (open) dialog.current?.showModal()
-		else dialog.current?.close()
-	}, [open])
 	useEffect(() => {
 		setPath('')
 		setSearch('')
@@ -50,7 +44,7 @@ export function LocalFileBrowser({
 		return () => controller.abort()
 	}, [source, path, open])
 	const visible = Array.isArray(listing)
-		? listing.filter(entry => (entry.kind === 'directory' || all || recommended.test(entry.name)) && entry.name.toLowerCase().includes(search.toLowerCase()))
+		? listing.filter(entry => (entry.kind === 'directory' || recommended.test(entry.name)) && entry.name.toLowerCase().includes(search.toLowerCase()))
 		: []
 	const message = listing === null ? '正在读取目录…' : typeof listing === 'string' ? listing : visible.length ? '' : '当前目录没有匹配的文件'
 	const navigate = (next: string) => {
@@ -60,31 +54,19 @@ export function LocalFileBrowser({
 	}
 
 	return (
-		<dialog
-			ref={dialog}
-			onCancel={event => {
-				event.preventDefault()
-				onClose()
-			}}
-			className='bg-article text-primary border-border fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-lg rounded-2xl border p-4 shadow-2xl backdrop:bg-black/40'>
-			<header className='border-border flex items-center gap-2 border-b pb-3'>
+		<section id={id} aria-label='浏览本地文件' hidden={!open} className='bg-article text-primary border-border absolute top-full left-0 z-30 mt-1.5 w-60 max-w-[calc(100vw-2rem)] rounded-xl border p-2 shadow-lg'>
+			<header className='border-border flex items-center gap-1.5 border-b pb-2'>
 				{path && (
-					<LocalButton title='上一级' onClick={() => navigate(path.split('/').slice(0, -1).join('/'))}>
-						<ChevronLeft size={16} />
+					<LocalButton iconLabel='上一级' className='size-6 min-h-6' onClick={() => navigate(path.split('/').slice(0, -1).join('/'))}>
+						<ChevronLeft size={14} />
 					</LocalButton>
 				)}
-				<div className='min-w-0 flex-1'>
-					<p className='font-medium'>选择本地文件</p>
-					<p className='text-secondary truncate text-xs' title={source.name + '/' + path}>
-						{source.name}
-						{path && '/' + path}
-					</p>
-				</div>
-				<LocalButton aria-label='关闭文件列表' onClick={onClose}>
-					<X size={14} />
-				</LocalButton>
+				<p className='min-w-0 flex-1 truncate text-xs font-medium' title={source.name + '/' + path}>
+					{source.name}
+					{path && '/' + path}
+				</p>
 			</header>
-			<div className='my-3 flex items-center gap-2'>
+			<div className='my-2'>
 				<input
 					aria-label='搜索当前目录'
 					value={search}
@@ -93,21 +75,10 @@ export function LocalFileBrowser({
 						setPage(0)
 					}}
 					placeholder='搜索当前目录'
-					className='border-border bg-background/50 focus:border-brand min-w-0 flex-1 rounded-lg border px-3 py-2 text-xs outline-none'
+					className='border-border bg-background/50 focus:border-brand min-w-0 w-full rounded-lg border px-2 py-1.5 text-xs outline-none'
 				/>
-				<label className='text-secondary flex shrink-0 items-center gap-1 text-xs'>
-					<input
-						type='checkbox'
-						checked={all}
-						onChange={event => {
-							setAll(event.target.checked)
-							setPage(0)
-						}}
-					/>{' '}
-					所有文件
-				</label>
 			</div>
-			<div className='max-h-[50dvh] min-h-20 overflow-y-auto'>
+			<div className='max-h-48 min-h-8 overflow-y-auto'>
 				{message ? (
 					<p className={typeof listing === 'string' ? 'p-3 text-xs text-rose-500' : 'text-secondary p-3 text-xs'}>{message}</p>
 				) : (
@@ -117,7 +88,7 @@ export function LocalFileBrowser({
 							type='button'
 							disabled={reading}
 							title={entry.name}
-							className='hover:bg-brand/10 flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs disabled:opacity-40'
+							className='hover:bg-brand/10 flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs disabled:opacity-40'
 							onClick={() => {
 								const next = path ? path + '/' + entry.name : entry.name
 								if (entry.kind === 'directory') navigate(next)
@@ -142,6 +113,6 @@ export function LocalFileBrowser({
 					</LocalButton>
 				</footer>
 			)}
-		</dialog>
+		</section>
 	)
 }

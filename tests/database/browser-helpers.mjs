@@ -2,7 +2,7 @@ import { createRequire } from 'node:module'
 import path from 'node:path'
 
 // Playwright stays outside production dependencies.
-export const { chromium } = process.env.PLAYWRIGHT_MODULE ? await import(process.env.PLAYWRIGHT_MODULE) : createRequire(import.meta.url)('playwright')
+export const { chromium, webkit } = process.env.PLAYWRIGHT_MODULE ? await import(process.env.PLAYWRIGHT_MODULE) : createRequire(import.meta.url)('playwright')
 export const baseUrl = process.env.DATABASE_TEST_URL || 'http://localhost:2025'
 
 // Use the pinned, installed Monaco assets for deterministic UI checks. Failure
