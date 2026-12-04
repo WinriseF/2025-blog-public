@@ -1,0 +1,692 @@
+diff --git a/dist/index.cjs b/dist/index.cjs
+index a75cdaf6caef51a98adee80a57536a9ca12a1e85..ae3e4ee7aae66c3fe8e30b5e0020abaef77a1f98 100644
+--- a/dist/index.cjs
++++ b/dist/index.cjs
+@@ -3398,7 +3398,8 @@ class DocView {
+         return getComputedStyle(tile.dom).direction == "rtl" ? exports.Direction.RTL : exports.Direction.LTR;
+     }
+     measureTextSize() {
+-        let lineMeasure = this.tile.blockTiles(tile => {
++        // Markdown block styles vary. Use the plain measurement row to estimate unseen lines.
++        let lineMeasure = !this.view.state.facet(EditorView.viewportLineCount) && this.tile.blockTiles(tile => {
+             if (tile.isLine() && tile.children.length && tile.length <= 20) {
+                 let totalWidth = 0, textHeight;
+                 for (let child of tile.children) {
+@@ -6320,7 +6321,46 @@ class ViewState {
+         this.scrollParent = view.scrollDOM;
+         this.computeVisibleRanges();
+     }
+-    updateForViewport() {
++    readingAnchor(pixels) {
++        if (this.scaler == IdScaler || !this.state.facet(EditorView.viewportLineCount) ||
++            !this.viewportLines || !this.viewportLines.length || pixels.bottom <= pixels.top)
++            return null;
++        let y = (pixels.top + pixels.bottom) / 2;
++        // Decorations and asynchronous widgets may take several measurement passes.
++        // Keep the same source anchor until the visible center actually moves.
++        if (this.readingPosition && this.readingPosition.y == y) return this.readingPosition;
++        let docView = this.view.docView, rect = this.view.contentDOM.getBoundingClientRect();
++        let screenY = rect.top + this.paddingTop + y;
++        let target = this.view.root.elementFromPoint(rect.left + (pixels.left + pixels.right) / 2, screenY);
++        let tile = docView && docView.tile.nearest(target);
++        while (tile && tile.parent && !tile.parent.isBlock()) tile = tile.parent;
++        if (tile && (tile.isLine() || tile.isWidget()) && !(tile.widget instanceof BlockGapWidget)) {
++            let box = tile.dom.getBoundingClientRect();
++            if (box.height && box.top <= screenY && box.bottom >= screenY)
++                return this.readingPosition = {pos: tile.posAtStart, y, fraction: (screenY - box.top) / box.height};
++        }
++        let block = this.lineBlockAtHeight(y);
++        return this.readingPosition = {pos: block.from, y, fraction: block.height ? Math.max(0, Math.min(1, (y - block.top) / block.height)) : 0};
++    }
++    measuredWindowTop(anchor, docTop) {
++        if (!anchor || anchor.pos < this.viewport.from || anchor.pos > this.viewport.to) return null;
++        let vp = this.scaler.viewports.find(v => v.from == this.viewport.from && v.to == this.viewport.to);
++        if (!vp) return null;
++        let {tile} = this.view.docView.tile.resolveBlock(anchor.pos, 1);
++        if (tile.widget instanceof BlockGapWidget) return null;
++        let box = tile.dom.getBoundingClientRect();
++        if (!box.height) return null;
++        let delta = anchor.y - (box.top - docTop + box.height * anchor.fraction);
++        return vp.domTop + (Math.abs(delta) > 0.5 ? delta : 0);
++    }
++    windowAtAnchor(anchor) {
++        let block = this.heightMap.lineAt(anchor.pos, QueryType.ByPos, this.heightOracle, 0, 0);
++        let center = block.top + anchor.fraction * block.height;
++        return this.lineWindow(center + this.pixelViewport.top - anchor.y,
++                               center + this.pixelViewport.bottom - anchor.y,
++                               this.state.facet(EditorView.viewportLineCount));
++    }
++    updateForViewport(anchor) {
+         let viewports = [this.viewport], { main } = this.state.selection;
+         for (let i = 0; i <= 1; i++) {
+             let pos = i ? main.head : main.anchor;
+@@ -6330,12 +6370,12 @@ class ViewState {
+             }
+         }
+         this.viewports = viewports.sort((a, b) => a.from - b.from);
+-        return this.updateScaler();
++        return this.updateScaler(anchor);
+     }
+-    updateScaler() {
++    updateScaler(anchor, measuredTop = null) {
+         let scaler = this.scaler;
+         this.scaler = this.heightMap.height <= 7000000 /* VP.MaxDOMHeight */ ? IdScaler :
+-            BigScaler.get(this.heightOracle, this.heightMap, this.viewports);
++            BigScaler.get(this.heightOracle, this.heightMap, this.viewports, anchor, measuredTop);
+         return scaler.eq(this.scaler) ? 0 : 2 /* UpdateFlag.Height */;
+     }
+     updateViewportLines() {
+@@ -6345,6 +6385,9 @@ class ViewState {
+         });
+     }
+     update(update, scrollTarget = null) {
++        let anchor = scrollTarget ? null : this.readingAnchor(this.pixelViewport);
++        if (anchor) anchor.pos = update.changes.mapPos(anchor.pos);
++        else this.readingPosition = null;
+         this.state = update.state;
+         let prevDeco = this.stateDeco;
+         this.stateDeco = staticDeco(this.state);
+@@ -6367,10 +6410,10 @@ class ViewState {
+         let viewport = heightChanges.length ? this.mapViewport(this.viewport, update.changes) : this.viewport;
+         if (scrollTarget && (scrollTarget.range.head < viewport.from || scrollTarget.range.head > viewport.to) ||
+             !this.viewportIsAppropriate(viewport))
+-            viewport = this.getViewport(0, scrollTarget);
++            viewport = anchor ? this.windowAtAnchor(anchor) : this.getViewport(0, scrollTarget);
+         let viewportChange = viewport.from != this.viewport.from || viewport.to != this.viewport.to;
+         this.viewport = viewport;
+-        update.flags |= this.updateForViewport();
++        update.flags |= this.updateForViewport(anchor);
+         if (viewportChange || !update.changes.empty || (update.flags & 2 /* UpdateFlag.Height */))
+             this.updateViewportLines();
+         if (this.lineGaps.length || this.viewport.to - this.viewport.from > (2000 /* LG.Margin */ << 1))
+@@ -6432,6 +6475,8 @@ class ViewState {
+         this.scrolledToBottom = isScrolledToBottom(this.scrollParent || view.win);
+         // Pixel viewport
+         let pixelViewport = (this.printing ? fullPixelRange : visiblePixelRange)(dom, this.paddingTop);
++        let anchor = this.scrollTarget ? null : this.readingAnchor(pixelViewport);
++        let measuredTop = this.measuredWindowTop(anchor, domRect.top + this.paddingTop);
+         let dTop = pixelViewport.top - this.pixelViewport.top, dBottom = pixelViewport.bottom - this.pixelViewport.bottom;
+         this.pixelViewport = pixelViewport;
+         let inView = this.pixelViewport.bottom > this.pixelViewport.top && this.pixelViewport.right > this.pixelViewport.left;
+@@ -6476,10 +6521,12 @@ class ViewState {
+             this.scrollTarget && (this.scrollTarget.range.head < this.viewport.from ||
+                 this.scrollTarget.range.head > this.viewport.to);
+         if (viewportChange) {
+-            if (result & 2 /* UpdateFlag.Height */)
++            if (!anchor && (result & 2 /* UpdateFlag.Height */))
+                 result |= this.updateScaler();
+-            this.viewport = this.getViewport(bias, this.scrollTarget);
+-            result |= this.updateForViewport();
++            this.viewport = anchor ? this.windowAtAnchor(anchor) : this.getViewport(bias, this.scrollTarget);
++            result |= this.updateForViewport(anchor);
++        } else if (anchor && (measuredTop != null || (result & 2 /* UpdateFlag.Height */))) {
++            result |= this.updateScaler(anchor, measuredTop);
+         }
+         if ((result & 2 /* UpdateFlag.Height */) || viewportChange)
+             this.updateViewportLines();
+@@ -6498,6 +6545,18 @@ class ViewState {
+     }
+     get visibleTop() { return this.scaler.fromDOM(this.pixelViewport.top); }
+     get visibleBottom() { return this.scaler.fromDOM(this.pixelViewport.bottom); }
++    lineWindow(top, bottom, count) {
++        let map = this.heightMap, oracle = this.heightOracle, doc = this.state.doc;
++        let first = doc.lineAt(map.lineAt(top, QueryType.ByHeight, oracle, 0, 0).from).number;
++        let last = doc.lineAt(map.lineAt(bottom, QueryType.ByHeight, oracle, 0, 0).to).number;
++        let visible = last - first + 1, size = Math.max(count, visible);
++        let padding = Math.floor((size - visible) / 2);
++        let start = Math.max(1, Math.min(doc.lines - size + 1, first - padding));
++        let end = Math.min(doc.lines, start + size - 1);
++        // A block replacement (for example a table) may own more than one source line.
++        return new Viewport(map.lineAt(doc.line(start).from, QueryType.ByPos, oracle, 0, 0).from,
++                            map.lineAt(doc.line(end).to, QueryType.ByPos, oracle, 0, 0).to);
++    }
+     getViewport(bias, scrollTarget) {
+         // This will divide VP.Margin between the top and the
+         // bottom, depending on the bias (the change in viewport position
+@@ -6505,7 +6564,8 @@ class ViewState {
+         let marginTop = 0.5 - Math.max(-0.5, Math.min(0.5, bias / 1000 /* VP.Margin */ / 2));
+         let map = this.heightMap, oracle = this.heightOracle;
+         let { visibleTop, visibleBottom } = this;
+-        let viewport = new Viewport(map.lineAt(visibleTop - marginTop * 1000 /* VP.Margin */, QueryType.ByHeight, oracle, 0, 0).from, map.lineAt(visibleBottom + (1 - marginTop) * 1000 /* VP.Margin */, QueryType.ByHeight, oracle, 0, 0).to);
++        let count = this.state.facet(EditorView.viewportLineCount);
++        let viewport = count ? this.lineWindow(visibleTop, visibleBottom, count) : new Viewport(map.lineAt(visibleTop - marginTop * 1000 /* VP.Margin */, QueryType.ByHeight, oracle, 0, 0).from, map.lineAt(visibleBottom + (1 - marginTop) * 1000 /* VP.Margin */, QueryType.ByHeight, oracle, 0, 0).to);
+         // If scrollTarget is given, make sure the viewport includes that position
+         if (scrollTarget) {
+             let { head } = scrollTarget.range;
+@@ -6518,7 +6578,7 @@ class ViewState {
+                     topPos = block.top;
+                 else
+                     topPos = block.bottom - viewHeight;
+-                viewport = new Viewport(map.lineAt(topPos - 1000 /* VP.Margin */ / 2, QueryType.ByHeight, oracle, 0, 0).from, map.lineAt(topPos + viewHeight + 1000 /* VP.Margin */ / 2, QueryType.ByHeight, oracle, 0, 0).to);
++                viewport = count ? this.lineWindow(topPos, topPos + viewHeight, count) : new Viewport(map.lineAt(topPos - 1000 /* VP.Margin */ / 2, QueryType.ByHeight, oracle, 0, 0).from, map.lineAt(topPos + viewHeight + 1000 /* VP.Margin */ / 2, QueryType.ByHeight, oracle, 0, 0).to);
+             }
+         }
+         return viewport;
+@@ -6535,6 +6595,15 @@ class ViewState {
+         let { top } = this.heightMap.lineAt(from, QueryType.ByPos, this.heightOracle, 0, 0);
+         let { bottom } = this.heightMap.lineAt(to, QueryType.ByPos, this.heightOracle, 0, 0);
+         let { visibleTop, visibleBottom } = this;
++        let count = this.state.facet(EditorView.viewportLineCount);
++        if (count) {
++            let wanted = this.lineWindow(visibleTop, visibleBottom, count), doc = this.state.doc;
++            if (wanted.from == from && wanted.to == to) return true;
++            let tolerance = Math.floor(count / 10);
++            return (from == 0 || top <= visibleTop) && (to == doc.length || bottom >= visibleBottom) &&
++                Math.abs(doc.lineAt(from).number - doc.lineAt(wanted.from).number) <= tolerance &&
++                Math.abs(doc.lineAt(to).number - doc.lineAt(wanted.to).number) <= tolerance;
++        }
+         return (from == 0 || top <= visibleTop - Math.max(10 /* VP.MinCoverMargin */, Math.min(-bias, 250 /* VP.MaxCoverMargin */))) &&
+             (to == this.state.doc.length ||
+                 bottom >= visibleBottom + Math.max(10 /* VP.MinCoverMargin */, Math.min(bias, 250 /* VP.MaxCoverMargin */))) &&
+@@ -6801,7 +6870,7 @@ class BigScaler {
+         this.scale = scale;
+         this.viewports = viewports;
+     }
+-    static get(oracle, heightMap, viewports) {
++    static get(oracle, heightMap, viewports, anchor, measuredTop) {
+         let vpHeight = 0, base = 0, domBase = 0;
+         let vps = viewports.map(({ from, to }) => {
+             let top = heightMap.lineAt(from, QueryType.ByPos, oracle, 0, 0).top;
+@@ -6812,18 +6881,42 @@ class BigScaler {
+         if (heightMap.height - vpHeight < 10)
+             return IdScaler;
+         let scale = (7000000 /* VP.MaxDOMHeight */ - vpHeight) / (heightMap.height - vpHeight);
++        let before = scale, after = scale;
++        let pivot = anchor && vps.find(v => v.from <= anchor.pos && anchor.pos <= v.to);
++        if (pivot && scale > 0) {
++            // Windows keep their measured heights. Divide the remaining DOM height between
++            // the gaps on either side so that the reading position stays at the same pixel.
++            let fixed = 0;
++            for (let v of vps) {
++                if (v == pivot) break;
++                fixed += v.bottom - v.top;
++            }
++            let above = pivot.top - fixed, below = heightMap.height - vpHeight - above;
++            if (above > 0 && below > 0) {
++                let line = heightMap.lineAt(anchor.pos, QueryType.ByPos, oracle, 0, 0);
++                let offset = line.top + anchor.fraction * line.height - pivot.top;
++                let budget = (above + below) * scale;
++                let wanted = (measuredTop == null ? anchor.y - offset : measuredTop) - fixed;
++                let space = Math.max(above * scale / 2, Math.min(budget - below * scale / 2, wanted));
++                before = space / above;
++                after = (budget - space) / below;
++            }
++        }
+         for (let obj of vps) {
+-            obj.domTop = domBase + (obj.top - base) * scale;
++            obj.gapScale = pivot && obj.top > pivot.top ? after : before;
++            obj.domTop = domBase + (obj.top - base) * obj.gapScale;
+             domBase = obj.domBottom = obj.domTop + (obj.bottom - obj.top);
+             base = obj.bottom;
+         }
+-        return new BigScaler(scale, vps);
++        let scaler = new BigScaler(scale, vps);
++        scaler.tailScale = after;
++        return scaler;
+     }
+     toDOM(n) {
+         for (let i = 0, base = 0, domBase = 0;; i++) {
+             let vp = i < this.viewports.length ? this.viewports[i] : null;
+             if (!vp || n < vp.top)
+-                return domBase + (n - base) * this.scale;
++                return domBase + (n - base) * (vp ? vp.gapScale : this.tailScale);
+             if (n <= vp.bottom)
+                 return vp.domTop + (n - vp.top);
+             base = vp.bottom;
+@@ -6834,7 +6927,7 @@ class BigScaler {
+         for (let i = 0, base = 0, domBase = 0;; i++) {
+             let vp = i < this.viewports.length ? this.viewports[i] : null;
+             if (!vp || n < vp.domTop)
+-                return base + (n - domBase) / this.scale;
++                return base + (n - domBase) / (vp ? vp.gapScale : this.tailScale);
+             if (n <= vp.domBottom)
+                 return vp.top + (n - vp.domTop);
+             base = vp.bottom;
+@@ -6845,7 +6938,8 @@ class BigScaler {
+         if (!(other instanceof BigScaler))
+             return false;
+         return this.scale == other.scale && this.viewports.length == other.viewports.length &&
+-            this.viewports.every((vp, i) => vp.from == other.viewports[i].from && vp.to == other.viewports[i].to);
++            this.viewports.every((vp, i) => vp.from == other.viewports[i].from && vp.to == other.viewports[i].to &&
++                vp.domTop == other.viewports[i].domTop && vp.domBottom == other.viewports[i].domBottom);
+     }
+ }
+ function scaleBlock(block, scaler) {
+@@ -7213,8 +7307,14 @@ class DOMObserver {
+                 mutations.some(m => m.type == "childList" && m.removedNodes.length ||
+                     m.type == "characterData" && m.oldValue.length > m.target.nodeValue.length))
+                 this.flushSoon();
+-            else
++            else {
+                 this.flush();
++                // Widget DOM is owned by its renderer. A late commit can change a
++                // block's height without an editor transaction or a changed total height.
++                if (view.viewState.scaler != IdScaler && view.state.facet(EditorView.viewportLineCount) &&
++                    mutations.some(m => view.docView.tile.nearest(m.target)?.isWidget()))
++                    view.contentResized();
++            }
+         });
+         if (window.EditContext && browser.android && view.constructor.EDIT_CONTEXT !== false &&
+             // Chrome <126 doesn't support inverted selections in edit context (#1392)
+@@ -8100,8 +8200,11 @@ class EditorView {
+             this.viewState.mustMeasureContent = true;
+         if (redrawn || attrsChanged || scrollTarget || this.viewState.mustEnforceCursorAssoc || this.viewState.mustMeasureContent)
+             this.requestMeasure();
+-        if (redrawn)
++        if (redrawn) {
+             this.docViewUpdate();
++            if (this.viewState.scaler != IdScaler && this.state.facet(EditorView.viewportLineCount))
++                queueMicrotask(() => this.readMeasured());
++        }
+         if (!update.empty)
+             for (let listener of this.state.facet(updateListener)) {
+                 try {
+@@ -8289,6 +8392,8 @@ class EditorView {
+                     }
+                 if (redrawn)
+                     this.docView.updateSelection(true);
++                if (redrawn && this.viewState.mustMeasureContent && this.viewState.scaler != IdScaler &&
++                    this.state.facet(EditorView.viewportLineCount)) continue;
+                 if (!update.viewportChanged && this.measureRequests.length == 0) {
+                     if (this.viewState.editorHeight) {
+                         if (this.viewState.scrollTarget) {
+@@ -8301,7 +8406,9 @@ class EditorView {
+                             let newAnchorHeight = scrollAnchorPos < 0 ? this.viewState.heightMap.height :
+                                 this.viewState.lineBlockAt(scrollAnchorPos).top;
+                             let diff = (newAnchorHeight / this.viewState.scaleY) - (scrollAnchorHeight / scrollScale);
+-                            if ((diff > 1 || diff < -1) &&
++                            // The scaler already anchored the reading position in the virtual gaps.
++                            let anchoredWindow = this.state.facet(EditorView.viewportLineCount) && this.viewState.scaler != IdScaler;
++                            if (!anchoredWindow && (diff > 1 || diff < -1) &&
+                                 !(browser.ios && this.inputState.lastIOSMomentumScroll > Date.now() - 100) &&
+                                 (scroll == this.scrollDOM || this.hasFocus ||
+                                     Math.max(this.inputState.lastWheelEvent, this.inputState.lastTouchTime) > Date.now() - 100)) {
+@@ -8393,6 +8500,12 @@ class EditorView {
+         if (this.updateState == 0 /* UpdateState.Idle */ && this.measureScheduled > -1)
+             this.measure(false);
+     }
++    contentResized() {
++        this.viewState.mustMeasureContent = true;
++        this.requestMeasure();
++        if (this.viewState.scaler != IdScaler && this.state.facet(EditorView.viewportLineCount))
++            this.readMeasured();
++    }
+     /**
+     Schedule a layout measurement, optionally providing callbacks to
+     do custom DOM measuring followed by a DOM write phase. Using
+@@ -9061,6 +9174,7 @@ EditorView.editorAttributes = editorAttributes;
+ An extension that enables line wrapping in the editor (by
+ setting CSS `white-space` to `pre-wrap` in the content).
+ */
++EditorView.viewportLineCount = state.Facet.define({combine: values => values[0] || 0});
+ EditorView.lineWrapping = EditorView.contentAttributes.of({ "class": "cm-lineWrapping" });
+ /**
+ State effect used to include screen reader announcements in a
+diff --git a/dist/index.d.cts b/dist/index.d.cts
+index 98425bdd828537e5c9361b6526c8d149af331162..c04d7eec4dc386713e0c6220fb185a77c39c5014 100644
+--- a/dist/index.d.cts
++++ b/dist/index.d.cts
+@@ -872,6 +872,8 @@ declare class EditorView {
+     unnecessary DOM layout computations.
+     */
+     requestMeasure<T>(request?: MeasureRequest<T>): void;
++    /** Notify the view when an externally rendered widget or content element changes size. */
++    contentResized(): void;
+     /**
+     Get the value of a specific plugin, if present. Note that
+     plugins that crash can be dropped from a view, so even when you
+@@ -1442,6 +1444,8 @@ declare class EditorView {
+     setting CSS `white-space` to `pre-wrap` in the content).
+     */
+     static lineWrapping: Extension;
++    /** Target number of source lines in the viewport, including its overscan. */
++    static viewportLineCount: Facet<number, number>;
+     /**
+     State effect used to include screen reader announcements in a
+     transaction. These will be added to the DOM in a visually hidden
+diff --git a/dist/index.d.ts b/dist/index.d.ts
+index 98425bdd828537e5c9361b6526c8d149af331162..c04d7eec4dc386713e0c6220fb185a77c39c5014 100644
+--- a/dist/index.d.ts
++++ b/dist/index.d.ts
+@@ -872,6 +872,8 @@ declare class EditorView {
+     unnecessary DOM layout computations.
+     */
+     requestMeasure<T>(request?: MeasureRequest<T>): void;
++    /** Notify the view when an externally rendered widget or content element changes size. */
++    contentResized(): void;
+     /**
+     Get the value of a specific plugin, if present. Note that
+     plugins that crash can be dropped from a view, so even when you
+@@ -1442,6 +1444,8 @@ declare class EditorView {
+     setting CSS `white-space` to `pre-wrap` in the content).
+     */
+     static lineWrapping: Extension;
++    /** Target number of source lines in the viewport, including its overscan. */
++    static viewportLineCount: Facet<number, number>;
+     /**
+     State effect used to include screen reader announcements in a
+     transaction. These will be added to the DOM in a visually hidden
+diff --git a/dist/index.js b/dist/index.js
+index bda68ef32c8741c3c3f85bcf877953496ccf6e20..6c41b6021f6cd9b78f06d24192a9dc0b040d1d03 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -3394,7 +3394,8 @@ class DocView {
+         return getComputedStyle(tile.dom).direction == "rtl" ? Direction.RTL : Direction.LTR;
+     }
+     measureTextSize() {
+-        let lineMeasure = this.tile.blockTiles(tile => {
++        // Markdown block styles vary. Use the plain measurement row to estimate unseen lines.
++        let lineMeasure = !this.view.state.facet(EditorView.viewportLineCount) && this.tile.blockTiles(tile => {
+             if (tile.isLine() && tile.children.length && tile.length <= 20) {
+                 let totalWidth = 0, textHeight;
+                 for (let child of tile.children) {
+@@ -6315,7 +6316,46 @@ class ViewState {
+         this.scrollParent = view.scrollDOM;
+         this.computeVisibleRanges();
+     }
+-    updateForViewport() {
++    readingAnchor(pixels) {
++        if (this.scaler == IdScaler || !this.state.facet(EditorView.viewportLineCount) ||
++            !this.viewportLines || !this.viewportLines.length || pixels.bottom <= pixels.top)
++            return null;
++        let y = (pixels.top + pixels.bottom) / 2;
++        // Decorations and asynchronous widgets may take several measurement passes.
++        // Keep the same source anchor until the visible center actually moves.
++        if (this.readingPosition && this.readingPosition.y == y) return this.readingPosition;
++        let docView = this.view.docView, rect = this.view.contentDOM.getBoundingClientRect();
++        let screenY = rect.top + this.paddingTop + y;
++        let target = this.view.root.elementFromPoint(rect.left + (pixels.left + pixels.right) / 2, screenY);
++        let tile = docView && docView.tile.nearest(target);
++        while (tile && tile.parent && !tile.parent.isBlock()) tile = tile.parent;
++        if (tile && (tile.isLine() || tile.isWidget()) && !(tile.widget instanceof BlockGapWidget)) {
++            let box = tile.dom.getBoundingClientRect();
++            if (box.height && box.top <= screenY && box.bottom >= screenY)
++                return this.readingPosition = {pos: tile.posAtStart, y, fraction: (screenY - box.top) / box.height};
++        }
++        let block = this.lineBlockAtHeight(y);
++        return this.readingPosition = {pos: block.from, y, fraction: block.height ? Math.max(0, Math.min(1, (y - block.top) / block.height)) : 0};
++    }
++    measuredWindowTop(anchor, docTop) {
++        if (!anchor || anchor.pos < this.viewport.from || anchor.pos > this.viewport.to) return null;
++        let vp = this.scaler.viewports.find(v => v.from == this.viewport.from && v.to == this.viewport.to);
++        if (!vp) return null;
++        let {tile} = this.view.docView.tile.resolveBlock(anchor.pos, 1);
++        if (tile.widget instanceof BlockGapWidget) return null;
++        let box = tile.dom.getBoundingClientRect();
++        if (!box.height) return null;
++        let delta = anchor.y - (box.top - docTop + box.height * anchor.fraction);
++        return vp.domTop + (Math.abs(delta) > 0.5 ? delta : 0);
++    }
++    windowAtAnchor(anchor) {
++        let block = this.heightMap.lineAt(anchor.pos, QueryType.ByPos, this.heightOracle, 0, 0);
++        let center = block.top + anchor.fraction * block.height;
++        return this.lineWindow(center + this.pixelViewport.top - anchor.y,
++                               center + this.pixelViewport.bottom - anchor.y,
++                               this.state.facet(EditorView.viewportLineCount));
++    }
++    updateForViewport(anchor) {
+         let viewports = [this.viewport], { main } = this.state.selection;
+         for (let i = 0; i <= 1; i++) {
+             let pos = i ? main.head : main.anchor;
+@@ -6325,12 +6365,12 @@ class ViewState {
+             }
+         }
+         this.viewports = viewports.sort((a, b) => a.from - b.from);
+-        return this.updateScaler();
++        return this.updateScaler(anchor);
+     }
+-    updateScaler() {
++    updateScaler(anchor, measuredTop = null) {
+         let scaler = this.scaler;
+         this.scaler = this.heightMap.height <= 7000000 /* VP.MaxDOMHeight */ ? IdScaler :
+-            BigScaler.get(this.heightOracle, this.heightMap, this.viewports);
++            BigScaler.get(this.heightOracle, this.heightMap, this.viewports, anchor, measuredTop);
+         return scaler.eq(this.scaler) ? 0 : 2 /* UpdateFlag.Height */;
+     }
+     updateViewportLines() {
+@@ -6340,6 +6380,9 @@ class ViewState {
+         });
+     }
+     update(update, scrollTarget = null) {
++        let anchor = scrollTarget ? null : this.readingAnchor(this.pixelViewport);
++        if (anchor) anchor.pos = update.changes.mapPos(anchor.pos);
++        else this.readingPosition = null;
+         this.state = update.state;
+         let prevDeco = this.stateDeco;
+         this.stateDeco = staticDeco(this.state);
+@@ -6362,10 +6405,10 @@ class ViewState {
+         let viewport = heightChanges.length ? this.mapViewport(this.viewport, update.changes) : this.viewport;
+         if (scrollTarget && (scrollTarget.range.head < viewport.from || scrollTarget.range.head > viewport.to) ||
+             !this.viewportIsAppropriate(viewport))
+-            viewport = this.getViewport(0, scrollTarget);
++            viewport = anchor ? this.windowAtAnchor(anchor) : this.getViewport(0, scrollTarget);
+         let viewportChange = viewport.from != this.viewport.from || viewport.to != this.viewport.to;
+         this.viewport = viewport;
+-        update.flags |= this.updateForViewport();
++        update.flags |= this.updateForViewport(anchor);
+         if (viewportChange || !update.changes.empty || (update.flags & 2 /* UpdateFlag.Height */))
+             this.updateViewportLines();
+         if (this.lineGaps.length || this.viewport.to - this.viewport.from > (2000 /* LG.Margin */ << 1))
+@@ -6427,6 +6470,8 @@ class ViewState {
+         this.scrolledToBottom = isScrolledToBottom(this.scrollParent || view.win);
+         // Pixel viewport
+         let pixelViewport = (this.printing ? fullPixelRange : visiblePixelRange)(dom, this.paddingTop);
++        let anchor = this.scrollTarget ? null : this.readingAnchor(pixelViewport);
++        let measuredTop = this.measuredWindowTop(anchor, domRect.top + this.paddingTop);
+         let dTop = pixelViewport.top - this.pixelViewport.top, dBottom = pixelViewport.bottom - this.pixelViewport.bottom;
+         this.pixelViewport = pixelViewport;
+         let inView = this.pixelViewport.bottom > this.pixelViewport.top && this.pixelViewport.right > this.pixelViewport.left;
+@@ -6471,10 +6516,12 @@ class ViewState {
+             this.scrollTarget && (this.scrollTarget.range.head < this.viewport.from ||
+                 this.scrollTarget.range.head > this.viewport.to);
+         if (viewportChange) {
+-            if (result & 2 /* UpdateFlag.Height */)
++            if (!anchor && (result & 2 /* UpdateFlag.Height */))
+                 result |= this.updateScaler();
+-            this.viewport = this.getViewport(bias, this.scrollTarget);
+-            result |= this.updateForViewport();
++            this.viewport = anchor ? this.windowAtAnchor(anchor) : this.getViewport(bias, this.scrollTarget);
++            result |= this.updateForViewport(anchor);
++        } else if (anchor && (measuredTop != null || (result & 2 /* UpdateFlag.Height */))) {
++            result |= this.updateScaler(anchor, measuredTop);
+         }
+         if ((result & 2 /* UpdateFlag.Height */) || viewportChange)
+             this.updateViewportLines();
+@@ -6493,6 +6540,18 @@ class ViewState {
+     }
+     get visibleTop() { return this.scaler.fromDOM(this.pixelViewport.top); }
+     get visibleBottom() { return this.scaler.fromDOM(this.pixelViewport.bottom); }
++    lineWindow(top, bottom, count) {
++        let map = this.heightMap, oracle = this.heightOracle, doc = this.state.doc;
++        let first = doc.lineAt(map.lineAt(top, QueryType.ByHeight, oracle, 0, 0).from).number;
++        let last = doc.lineAt(map.lineAt(bottom, QueryType.ByHeight, oracle, 0, 0).to).number;
++        let visible = last - first + 1, size = Math.max(count, visible);
++        let padding = Math.floor((size - visible) / 2);
++        let start = Math.max(1, Math.min(doc.lines - size + 1, first - padding));
++        let end = Math.min(doc.lines, start + size - 1);
++        // A block replacement (for example a table) may own more than one source line.
++        return new Viewport(map.lineAt(doc.line(start).from, QueryType.ByPos, oracle, 0, 0).from,
++                            map.lineAt(doc.line(end).to, QueryType.ByPos, oracle, 0, 0).to);
++    }
+     getViewport(bias, scrollTarget) {
+         // This will divide VP.Margin between the top and the
+         // bottom, depending on the bias (the change in viewport position
+@@ -6500,7 +6559,8 @@ class ViewState {
+         let marginTop = 0.5 - Math.max(-0.5, Math.min(0.5, bias / 1000 /* VP.Margin */ / 2));
+         let map = this.heightMap, oracle = this.heightOracle;
+         let { visibleTop, visibleBottom } = this;
+-        let viewport = new Viewport(map.lineAt(visibleTop - marginTop * 1000 /* VP.Margin */, QueryType.ByHeight, oracle, 0, 0).from, map.lineAt(visibleBottom + (1 - marginTop) * 1000 /* VP.Margin */, QueryType.ByHeight, oracle, 0, 0).to);
++        let count = this.state.facet(EditorView.viewportLineCount);
++        let viewport = count ? this.lineWindow(visibleTop, visibleBottom, count) : new Viewport(map.lineAt(visibleTop - marginTop * 1000 /* VP.Margin */, QueryType.ByHeight, oracle, 0, 0).from, map.lineAt(visibleBottom + (1 - marginTop) * 1000 /* VP.Margin */, QueryType.ByHeight, oracle, 0, 0).to);
+         // If scrollTarget is given, make sure the viewport includes that position
+         if (scrollTarget) {
+             let { head } = scrollTarget.range;
+@@ -6513,7 +6573,7 @@ class ViewState {
+                     topPos = block.top;
+                 else
+                     topPos = block.bottom - viewHeight;
+-                viewport = new Viewport(map.lineAt(topPos - 1000 /* VP.Margin */ / 2, QueryType.ByHeight, oracle, 0, 0).from, map.lineAt(topPos + viewHeight + 1000 /* VP.Margin */ / 2, QueryType.ByHeight, oracle, 0, 0).to);
++                viewport = count ? this.lineWindow(topPos, topPos + viewHeight, count) : new Viewport(map.lineAt(topPos - 1000 /* VP.Margin */ / 2, QueryType.ByHeight, oracle, 0, 0).from, map.lineAt(topPos + viewHeight + 1000 /* VP.Margin */ / 2, QueryType.ByHeight, oracle, 0, 0).to);
+             }
+         }
+         return viewport;
+@@ -6530,6 +6590,15 @@ class ViewState {
+         let { top } = this.heightMap.lineAt(from, QueryType.ByPos, this.heightOracle, 0, 0);
+         let { bottom } = this.heightMap.lineAt(to, QueryType.ByPos, this.heightOracle, 0, 0);
+         let { visibleTop, visibleBottom } = this;
++        let count = this.state.facet(EditorView.viewportLineCount);
++        if (count) {
++            let wanted = this.lineWindow(visibleTop, visibleBottom, count), doc = this.state.doc;
++            if (wanted.from == from && wanted.to == to) return true;
++            let tolerance = Math.floor(count / 10);
++            return (from == 0 || top <= visibleTop) && (to == doc.length || bottom >= visibleBottom) &&
++                Math.abs(doc.lineAt(from).number - doc.lineAt(wanted.from).number) <= tolerance &&
++                Math.abs(doc.lineAt(to).number - doc.lineAt(wanted.to).number) <= tolerance;
++        }
+         return (from == 0 || top <= visibleTop - Math.max(10 /* VP.MinCoverMargin */, Math.min(-bias, 250 /* VP.MaxCoverMargin */))) &&
+             (to == this.state.doc.length ||
+                 bottom >= visibleBottom + Math.max(10 /* VP.MinCoverMargin */, Math.min(bias, 250 /* VP.MaxCoverMargin */))) &&
+@@ -6796,7 +6865,7 @@ class BigScaler {
+         this.scale = scale;
+         this.viewports = viewports;
+     }
+-    static get(oracle, heightMap, viewports) {
++    static get(oracle, heightMap, viewports, anchor, measuredTop) {
+         let vpHeight = 0, base = 0, domBase = 0;
+         let vps = viewports.map(({ from, to }) => {
+             let top = heightMap.lineAt(from, QueryType.ByPos, oracle, 0, 0).top;
+@@ -6807,18 +6876,42 @@ class BigScaler {
+         if (heightMap.height - vpHeight < 10)
+             return IdScaler;
+         let scale = (7000000 /* VP.MaxDOMHeight */ - vpHeight) / (heightMap.height - vpHeight);
++        let before = scale, after = scale;
++        let pivot = anchor && vps.find(v => v.from <= anchor.pos && anchor.pos <= v.to);
++        if (pivot && scale > 0) {
++            // Windows keep their measured heights. Divide the remaining DOM height between
++            // the gaps on either side so that the reading position stays at the same pixel.
++            let fixed = 0;
++            for (let v of vps) {
++                if (v == pivot) break;
++                fixed += v.bottom - v.top;
++            }
++            let above = pivot.top - fixed, below = heightMap.height - vpHeight - above;
++            if (above > 0 && below > 0) {
++                let line = heightMap.lineAt(anchor.pos, QueryType.ByPos, oracle, 0, 0);
++                let offset = line.top + anchor.fraction * line.height - pivot.top;
++                let budget = (above + below) * scale;
++                let wanted = (measuredTop == null ? anchor.y - offset : measuredTop) - fixed;
++                let space = Math.max(above * scale / 2, Math.min(budget - below * scale / 2, wanted));
++                before = space / above;
++                after = (budget - space) / below;
++            }
++        }
+         for (let obj of vps) {
+-            obj.domTop = domBase + (obj.top - base) * scale;
++            obj.gapScale = pivot && obj.top > pivot.top ? after : before;
++            obj.domTop = domBase + (obj.top - base) * obj.gapScale;
+             domBase = obj.domBottom = obj.domTop + (obj.bottom - obj.top);
+             base = obj.bottom;
+         }
+-        return new BigScaler(scale, vps);
++        let scaler = new BigScaler(scale, vps);
++        scaler.tailScale = after;
++        return scaler;
+     }
+     toDOM(n) {
+         for (let i = 0, base = 0, domBase = 0;; i++) {
+             let vp = i < this.viewports.length ? this.viewports[i] : null;
+             if (!vp || n < vp.top)
+-                return domBase + (n - base) * this.scale;
++                return domBase + (n - base) * (vp ? vp.gapScale : this.tailScale);
+             if (n <= vp.bottom)
+                 return vp.domTop + (n - vp.top);
+             base = vp.bottom;
+@@ -6829,7 +6922,7 @@ class BigScaler {
+         for (let i = 0, base = 0, domBase = 0;; i++) {
+             let vp = i < this.viewports.length ? this.viewports[i] : null;
+             if (!vp || n < vp.domTop)
+-                return base + (n - domBase) / this.scale;
++                return base + (n - domBase) / (vp ? vp.gapScale : this.tailScale);
+             if (n <= vp.domBottom)
+                 return vp.top + (n - vp.domTop);
+             base = vp.bottom;
+@@ -6840,7 +6933,8 @@ class BigScaler {
+         if (!(other instanceof BigScaler))
+             return false;
+         return this.scale == other.scale && this.viewports.length == other.viewports.length &&
+-            this.viewports.every((vp, i) => vp.from == other.viewports[i].from && vp.to == other.viewports[i].to);
++            this.viewports.every((vp, i) => vp.from == other.viewports[i].from && vp.to == other.viewports[i].to &&
++                vp.domTop == other.viewports[i].domTop && vp.domBottom == other.viewports[i].domBottom);
+     }
+ }
+ function scaleBlock(block, scaler) {
+@@ -7208,8 +7302,14 @@ class DOMObserver {
+                 mutations.some(m => m.type == "childList" && m.removedNodes.length ||
+                     m.type == "characterData" && m.oldValue.length > m.target.nodeValue.length))
+                 this.flushSoon();
+-            else
++            else {
+                 this.flush();
++                // Widget DOM is owned by its renderer. A late commit can change a
++                // block's height without an editor transaction or a changed total height.
++                if (view.viewState.scaler != IdScaler && view.state.facet(EditorView.viewportLineCount) &&
++                    mutations.some(m => view.docView.tile.nearest(m.target)?.isWidget()))
++                    view.contentResized();
++            }
+         });
+         if (window.EditContext && browser.android && view.constructor.EDIT_CONTEXT !== false &&
+             // Chrome <126 doesn't support inverted selections in edit context (#1392)
+@@ -8095,8 +8195,11 @@ class EditorView {
+             this.viewState.mustMeasureContent = true;
+         if (redrawn || attrsChanged || scrollTarget || this.viewState.mustEnforceCursorAssoc || this.viewState.mustMeasureContent)
+             this.requestMeasure();
+-        if (redrawn)
++        if (redrawn) {
+             this.docViewUpdate();
++            if (this.viewState.scaler != IdScaler && this.state.facet(EditorView.viewportLineCount))
++                queueMicrotask(() => this.readMeasured());
++        }
+         if (!update.empty)
+             for (let listener of this.state.facet(updateListener)) {
+                 try {
+@@ -8284,6 +8387,8 @@ class EditorView {
+                     }
+                 if (redrawn)
+                     this.docView.updateSelection(true);
++                if (redrawn && this.viewState.mustMeasureContent && this.viewState.scaler != IdScaler &&
++                    this.state.facet(EditorView.viewportLineCount)) continue;
+                 if (!update.viewportChanged && this.measureRequests.length == 0) {
+                     if (this.viewState.editorHeight) {
+                         if (this.viewState.scrollTarget) {
+@@ -8296,7 +8401,9 @@ class EditorView {
+                             let newAnchorHeight = scrollAnchorPos < 0 ? this.viewState.heightMap.height :
+                                 this.viewState.lineBlockAt(scrollAnchorPos).top;
+                             let diff = (newAnchorHeight / this.viewState.scaleY) - (scrollAnchorHeight / scrollScale);
+-                            if ((diff > 1 || diff < -1) &&
++                            // The scaler already anchored the reading position in the virtual gaps.
++                            let anchoredWindow = this.state.facet(EditorView.viewportLineCount) && this.viewState.scaler != IdScaler;
++                            if (!anchoredWindow && (diff > 1 || diff < -1) &&
+                                 !(browser.ios && this.inputState.lastIOSMomentumScroll > Date.now() - 100) &&
+                                 (scroll == this.scrollDOM || this.hasFocus ||
+                                     Math.max(this.inputState.lastWheelEvent, this.inputState.lastTouchTime) > Date.now() - 100)) {
+@@ -8388,6 +8495,12 @@ class EditorView {
+         if (this.updateState == 0 /* UpdateState.Idle */ && this.measureScheduled > -1)
+             this.measure(false);
+     }
++    contentResized() {
++        this.viewState.mustMeasureContent = true;
++        this.requestMeasure();
++        if (this.viewState.scaler != IdScaler && this.state.facet(EditorView.viewportLineCount))
++            this.readMeasured();
++    }
+     /**
+     Schedule a layout measurement, optionally providing callbacks to
+     do custom DOM measuring followed by a DOM write phase. Using
+@@ -9056,6 +9169,7 @@ EditorView.editorAttributes = editorAttributes;
+ An extension that enables line wrapping in the editor (by
+ setting CSS `white-space` to `pre-wrap` in the content).
+ */
++EditorView.viewportLineCount = Facet.define({combine: values => values[0] || 0});
+ EditorView.lineWrapping = /*@__PURE__*/EditorView.contentAttributes.of({ "class": "cm-lineWrapping" });
+ /**
+ State effect used to include screen reader announcements in a

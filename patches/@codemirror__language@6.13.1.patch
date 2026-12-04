@@ -1,0 +1,182 @@
+diff --git a/dist/index.cjs b/dist/index.cjs
+index db9d5491d5d5ffba46c85d822f0bc75d15ecebc4..dfecb40606ddc1af9b847e409bcc316f1442e641 100644
+--- a/dist/index.cjs
++++ b/dist/index.cjs
+@@ -337,8 +337,10 @@ class ParseContext {
+     static create(parser, state, viewport) {
+         return new ParseContext(parser, state, [], common.Tree.empty, 0, viewport, [], null);
+     }
+-    startParse() {
+-        return this.parser.startParse(new DocInput(this.state.doc), this.fragments);
++    startParse(upto) {
++        let parse = this.parser.startParse(new DocInput(this.state.doc), this.fragments);
++        if (upto != null && upto < this.state.doc.length) parse.stopAt(upto);
++        return parse;
+     }
+     /**
+     @internal
+@@ -357,7 +359,7 @@ class ParseContext {
+                 until = () => Date.now() > endTime;
+             }
+             if (!this.parse)
+-                this.parse = this.startParse();
++                this.parse = this.startParse(upto);
+             if (upto != null && (this.parse.stoppedAt == null || this.parse.stoppedAt > upto) &&
+                 upto < this.state.doc.length)
+                 this.parse.stopAt(upto);
+@@ -369,7 +371,7 @@ class ParseContext {
+                     this.tree = done;
+                     this.parse = null;
+                     if (this.treeLen < (upto !== null && upto !== void 0 ? upto : this.state.doc.length))
+-                        this.parse = this.startParse();
++                        this.parse = this.startParse(upto);
+                     else
+                         return true;
+                 }
+@@ -536,12 +538,20 @@ class LanguageState {
+         // state updates with parse work beyond the viewport.
+         let upto = this.context.treeLen == tr.startState.doc.length ? undefined
+             : Math.max(tr.changes.mapPos(this.context.treeLen), newCx.viewport.to);
++        let count = tr.state.facet(view.EditorView.viewportLineCount);
++        if (count) {
++            // Replacing the whole document can map the viewport end to the new EOF.
++            let first = tr.newDoc.lineAt(newCx.viewport.from).number;
++            let end = tr.newDoc.line(Math.min(tr.newDoc.lines, first + count - 1)).to;
++            upto = Math.min(newCx.viewport.to, end);
++        }
+         if (!newCx.work(20 /* Work.Apply */, upto))
+             newCx.takeTree();
+         return new LanguageState(newCx);
+     }
+     static init(state) {
+-        let vpTo = Math.min(3000 /* Work.InitViewport */, state.doc.length);
++        let count = state.facet(view.EditorView.viewportLineCount);
++        let vpTo = count ? state.doc.line(Math.min(state.doc.lines, count)).to : Math.min(3000 /* Work.InitViewport */, state.doc.length);
+         let parseState = ParseContext.create(state.facet(language).parser, state, { from: 0, to: vpTo });
+         if (!parseState.work(20 /* Work.Apply */, vpTo))
+             parseState.takeTree();
+@@ -596,14 +606,30 @@ const parseWorker = view.ViewPlugin.fromClass(class ParseWorker {
+         this.checkAsyncSchedule(cx);
+     }
+     scheduleWork() {
+-        if (this.working)
+-            return;
++        if (this.working) return;
+         let { state } = this.view, field = state.field(Language.state);
+-        if (field.tree != field.context.tree || !field.context.isDone(state.doc.length))
++        if (state.facet(view.EditorView.viewportLineCount)) {
++            if (this.view.inView && (field.tree != field.context.tree || !field.context.isDone(this.view.viewport.to))) {
++                let id = this.view.win.requestAnimationFrame(this.work);
++                this.working = () => this.view.win.cancelAnimationFrame(id);
++            }
++        } else if (field.tree != field.context.tree || !field.context.isDone(state.doc.length)) {
+             this.working = requestIdle(this.work);
++        }
+     }
+     work(deadline) {
+         this.working = null;
++        if (this.view.state.facet(view.EditorView.viewportLineCount)) {
++            if (!this.view.inView) return;
++            let field = this.view.state.field(Language.state), to = this.view.viewport.to;
++            // Yield between slices on a distant seek. The budget is per frame and the
++            // target is read again each time, so a reader never has to focus the editor.
++            if (!field.context.work(5, to)) this.scheduleWork();
++            else if (field.tree != field.context.tree)
++                this.view.dispatch({effects: Language.setState.of(new LanguageState(field.context))});
++            this.checkAsyncSchedule(field.context);
++            return;
++        }
+         let now = Date.now();
+         if (this.chunkEnd < now && (this.chunkEnd < 0 || this.view.hasFocus)) { // Start a new chunk
+             this.chunkEnd = now + 30000 /* Work.ChunkTime */;
+diff --git a/dist/index.js b/dist/index.js
+index 32c1054f848d845ab8b9a71ff406bb59cca2ceb3..127b4d5b03cb9f602c6da3d4e646b2764745cb23 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -336,8 +336,10 @@ class ParseContext {
+     static create(parser, state, viewport) {
+         return new ParseContext(parser, state, [], Tree.empty, 0, viewport, [], null);
+     }
+-    startParse() {
+-        return this.parser.startParse(new DocInput(this.state.doc), this.fragments);
++    startParse(upto) {
++        let parse = this.parser.startParse(new DocInput(this.state.doc), this.fragments);
++        if (upto != null && upto < this.state.doc.length) parse.stopAt(upto);
++        return parse;
+     }
+     /**
+     @internal
+@@ -356,7 +358,7 @@ class ParseContext {
+                 until = () => Date.now() > endTime;
+             }
+             if (!this.parse)
+-                this.parse = this.startParse();
++                this.parse = this.startParse(upto);
+             if (upto != null && (this.parse.stoppedAt == null || this.parse.stoppedAt > upto) &&
+                 upto < this.state.doc.length)
+                 this.parse.stopAt(upto);
+@@ -368,7 +370,7 @@ class ParseContext {
+                     this.tree = done;
+                     this.parse = null;
+                     if (this.treeLen < (upto !== null && upto !== void 0 ? upto : this.state.doc.length))
+-                        this.parse = this.startParse();
++                        this.parse = this.startParse(upto);
+                     else
+                         return true;
+                 }
+@@ -535,12 +537,20 @@ class LanguageState {
+         // state updates with parse work beyond the viewport.
+         let upto = this.context.treeLen == tr.startState.doc.length ? undefined
+             : Math.max(tr.changes.mapPos(this.context.treeLen), newCx.viewport.to);
++        let count = tr.state.facet(EditorView.viewportLineCount);
++        if (count) {
++            // Replacing the whole document can map the viewport end to the new EOF.
++            let first = tr.newDoc.lineAt(newCx.viewport.from).number;
++            let end = tr.newDoc.line(Math.min(tr.newDoc.lines, first + count - 1)).to;
++            upto = Math.min(newCx.viewport.to, end);
++        }
+         if (!newCx.work(20 /* Work.Apply */, upto))
+             newCx.takeTree();
+         return new LanguageState(newCx);
+     }
+     static init(state) {
+-        let vpTo = Math.min(3000 /* Work.InitViewport */, state.doc.length);
++        let count = state.facet(EditorView.viewportLineCount);
++        let vpTo = count ? state.doc.line(Math.min(state.doc.lines, count)).to : Math.min(3000 /* Work.InitViewport */, state.doc.length);
+         let parseState = ParseContext.create(state.facet(language).parser, state, { from: 0, to: vpTo });
+         if (!parseState.work(20 /* Work.Apply */, vpTo))
+             parseState.takeTree();
+@@ -595,14 +605,30 @@ const parseWorker = /*@__PURE__*/ViewPlugin.fromClass(class ParseWorker {
+         this.checkAsyncSchedule(cx);
+     }
+     scheduleWork() {
+-        if (this.working)
+-            return;
++        if (this.working) return;
+         let { state } = this.view, field = state.field(Language.state);
+-        if (field.tree != field.context.tree || !field.context.isDone(state.doc.length))
++        if (state.facet(EditorView.viewportLineCount)) {
++            if (this.view.inView && (field.tree != field.context.tree || !field.context.isDone(this.view.viewport.to))) {
++                let id = this.view.win.requestAnimationFrame(this.work);
++                this.working = () => this.view.win.cancelAnimationFrame(id);
++            }
++        } else if (field.tree != field.context.tree || !field.context.isDone(state.doc.length)) {
+             this.working = requestIdle(this.work);
++        }
+     }
+     work(deadline) {
+         this.working = null;
++        if (this.view.state.facet(EditorView.viewportLineCount)) {
++            if (!this.view.inView) return;
++            let field = this.view.state.field(Language.state), to = this.view.viewport.to;
++            // Yield between slices on a distant seek. The budget is per frame and the
++            // target is read again each time, so a reader never has to focus the editor.
++            if (!field.context.work(5, to)) this.scheduleWork();
++            else if (field.tree != field.context.tree)
++                this.view.dispatch({effects: Language.setState.of(new LanguageState(field.context))});
++            this.checkAsyncSchedule(field.context);
++            return;
++        }
+         let now = Date.now();
+         if (this.chunkEnd < now && (this.chunkEnd < 0 || this.view.hasFocus)) { // Start a new chunk
+             this.chunkEnd = now + 30000 /* Work.ChunkTime */;

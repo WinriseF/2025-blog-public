@@ -39,7 +39,7 @@ export function MarkdownEditor({ edits, value, onChange, readOnly = false, class
 		document.body.append(searchHost)
 		const resize = new ResizeObserver(entries => {
 			entries.forEach(ReactWidget.measure)
-			view.requestMeasure()
+			view.contentResized()
 		})
 		const view = new MarkdownView({
 			parent: host.current!,
@@ -47,6 +47,7 @@ export function MarkdownEditor({ edits, value, onChange, readOnly = false, class
 			extensions: [
 				markdown({ base: markdownLanguage, addKeymap: false, completeHTMLTags: false, extensions: [fenceEditing.parser, ...all.flatMap(f => (f.parser ? [f.parser] : []))] }),
 				EditorView.lineWrapping,
+				EditorView.viewportLineCount.of(150),
 				blockEdits.of(edits ?? new BlockEdits()),
 				documentSearch(searchContainer),
 				noteNavigation.of({ initialAnchor: current.current.initialAnchor, open: (href, wiki) => current.current.onOpenFile?.(href, wiki) }),
@@ -94,6 +95,10 @@ export function MarkdownEditor({ edits, value, onChange, readOnly = false, class
 			searchHost.remove()
 		}
 	}, [features, edits])
+	// Portal commits can change a block after CodeMirror has already measured this frame.
+	useLayoutEffect(() => {
+		editor.current?.contentResized()
+	}, [portals])
 	useLayoutEffect(() => {
 		const view = editor.current
 		if (view && !value.eq(view.state.doc)) view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: value } })

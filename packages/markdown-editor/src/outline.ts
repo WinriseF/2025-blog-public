@@ -1,4 +1,4 @@
-import { ensureSyntaxTree, syntaxTree, syntaxTreeAvailable } from '@codemirror/language'
+import { ensureSyntaxTree, syntaxTree } from '@codemirror/language'
 import { EditorView, ViewPlugin } from '@codemirror/view'
 import { Facet, type EditorState } from '@codemirror/state'
 import type { SyntaxNode } from '@lezer/common'
@@ -67,19 +67,30 @@ export function documentNavigation(headings: (state: EditorState) => readonly He
 			if (heading) goToHeading(view, heading.from)
 			return !!heading
 		}
-		function complete() {
-			const tree = ensureSyntaxTree(view.state, view.state.doc.length, 8)
-			if (!tree) {
-				frame = requestAnimationFrame(complete)
+		let target = 0
+		function seek() {
+			frame = 0
+			if (!pending || follow(pending)) {
+				pending = null
 				return
 			}
-			frame = 0
-			if (tree !== syntaxTree(view.state)) view.dispatch({})
-			if (pending !== null) follow(pending)
-			pending = null
+			const { state } = view
+			const tree = ensureSyntaxTree(state, target, 8)
+			if (tree) {
+				if (tree !== syntaxTree(state)) view.dispatch({})
+				if (follow(pending) || target === state.doc.length) {
+					pending = null
+					return
+				}
+				target = Math.min(state.doc.length, target * 2)
+			}
+			frame = requestAnimationFrame(seek)
 		}
-		function schedule() {
-			if (!frame && !syntaxTreeAvailable(view.state)) frame = requestAnimationFrame(complete)
+		function navigate(id: string) {
+			cancelAnimationFrame(frame)
+			pending = id
+			target = Math.min(view.state.doc.length, Math.max(view.viewport.to, syntaxTree(view.state).length + 1))
+			frame = requestAnimationFrame(seek)
 		}
 		function onLink(event: MouseEvent) {
 			if (event.button !== 0 || !(event.target instanceof Element)) return
@@ -96,7 +107,7 @@ export function documentNavigation(headings: (state: EditorState) => readonly He
 				let id: string
 				try { id = decodeURIComponent(href.slice(1)) } catch { return }
 				if (!id) goToHeading(view, 0)
-				else if (!follow(id) && frame) pending = id
+				else if (!follow(id)) navigate(id)
 			} else if (wiki || (!/^(?:[a-z][\w+.-]*:|\/\/)/i.test(href) && /\.(?:md|markdown|mdown|mdx|txt)(?:[?#]|$)/i.test(href))) {
 				view.state.facet(noteNavigation)[0]?.open?.(href, wiki)
 			} else {
@@ -107,12 +118,10 @@ export function documentNavigation(headings: (state: EditorState) => readonly He
 		// Capture before an editable image or table handles the same click.
 		view.dom.addEventListener('mousedown', onLink, true)
 		view.dom.addEventListener('click', onLink, true)
-		if (pending) frame = requestAnimationFrame(complete)
-		else schedule()
+		if (pending) navigate(pending)
 		return {
 			update({ docChanged, selectionSet }) {
 				if (docChanged || selectionSet) pending = null
-				schedule()
 			},
 			destroy() {
 				cancelAnimationFrame(frame)
