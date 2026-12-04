@@ -5,12 +5,13 @@ import { copyToClipboard } from '@/lib/copy-to-clipboard'
 import { useDeferredValue, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { create } from 'zustand'
-import { Copy, Download, Eraser, FileText, LoaderCircle, Save } from 'lucide-react'
+import { Copy, Download, Eraser, Ellipsis, FileText, RefreshCw, Save } from 'lucide-react'
 import { motion, useReducedMotion } from 'motion/react'
 import { toast } from 'sonner'
 import { INIT_DELAY } from '@/consts'
 import dynamic from 'next/dynamic'
-import { LocalButton, LocalFileActions } from '@/components/local-file-actions'
+import { SelectMenu } from '@/components/select-menu'
+import { LocalFileActions } from '@/components/local-file-actions'
 import { LocalFileBrowser } from '@/components/local-file-browser'
 import type { SourceGuard } from '@/hooks/use-local-files'
 import { useLocalDocument, type DocumentLocation } from '@/hooks/use-local-document'
@@ -38,15 +39,15 @@ function updateDocument(markdown: Text, baseline = useBuffer.getState().baseline
 	useBuffer.setState({ markdown, baseline, dirty })
 }
 
-function MarkdownStatus({ markdown, bom }: { markdown: Text; bom?: boolean }) {
+function MarkdownStatus({ markdown, bom, cursorLine }: { markdown: Text; bom?: boolean; cursorLine: number }) {
 	const [mounted, setMounted] = useState(false)
 	useLayoutEffect(() => { setMounted(true) }, [])
 	const deferred = useDeferredValue(markdown)
-	const { lines, words, characters } = useMemo(() => markdownStatistics(deferred), [deferred])
+	const { words, characters } = useMemo(() => markdownStatistics(deferred), [deferred])
 	if (!mounted) return null
 	return createPortal(
 		<footer aria-label='文档统计' className='border-border bg-article text-secondary fixed right-0 bottom-0 z-40 flex max-w-full flex-wrap items-center justify-end gap-x-3 gap-y-1 rounded-tl-lg border-t border-l px-3 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] text-xs tabular-nums backdrop-blur-md'>
-			<span title='Markdown 源文行数'>行数 {lines.toLocaleString('zh-CN')}</span>
+			<span title='当前光标行 / Markdown 总行数'>行数 {cursorLine.toLocaleString('zh-CN')}/{markdown.lines.toLocaleString('zh-CN')}</span>
 			<span title='中文按字、英文按单词统计'>字数 {words.toLocaleString('zh-CN')}</span>
 			<span title='包含标点、空格、换行及 Markdown 语法符号'>字符数 {characters.toLocaleString('zh-CN')}</span>
 			<span>{bom ? 'UTF-8 BOM' : 'UTF-8'}</span>
@@ -58,6 +59,8 @@ export function MarkdownTool() {
 	const shouldReduceMotion = useReducedMotion()
 	const { markdown, baseline, saving, dirty } = useBuffer()
 	const [document, setDocument] = useState<{ id: number; anchor?: string }>({ id: 0 })
+	const [cursorLine, setCursorLine] = useState(1)
+	const [editingName, setEditingName] = useState(false)
 	const [draftDirty, setDraftDirty] = useState(false)
 	const scheduleDraft = useRef<() => void>(() => {})
 	const [edits] = useState(() => new BlockEdits(changed => {
@@ -86,7 +89,13 @@ export function MarkdownTool() {
 	const fileName = selected?.entry.name ?? 'preview.md'
 	const handle = selected?.entry.handle
 	useLayoutEffect(() => {
+		const previous = locationOnReturn?.selected
 		locationOnReturn = { selected, current: access.current }
+		if (selected?.entry.handle && previous?.entry.handle === selected.entry.handle && previous.path !== selected.path) {
+			recoveryCopy = undefined
+			scheduleDraft.current()
+		}
+		setEditingName(false)
 	}, [selected, access.current])
 	useLayoutEffect(() => {
 		const id = draftSession().id
@@ -223,20 +232,44 @@ export function MarkdownTool() {
 			<header className='mb-4 flex flex-wrap items-start justify-between gap-3'>
 				<div className='flex min-h-8 min-w-0 max-w-full items-center gap-2'>
 					<FileText size={18} className='text-brand shrink-0' />
-					<h2 className='truncate font-semibold' title={fileName}>{fileName}</h2>
+					{editingName ? <input aria-label='文件名' className='min-w-0 rounded border border-brand bg-article px-1 font-semibold'
+						defaultValue={fileName} autoFocus onFocus={event => {
+							const dot = fileName.lastIndexOf('.')
+							event.currentTarget.setSelectionRange(0, dot > 0 ? dot : fileName.length)
+						}} onBlur={() => setEditingName(false)} onKeyDown={event => {
+							if (event.nativeEvent.isComposing) return
+							if (event.key === 'Escape') setEditingName(false)
+							if (event.key === 'Enter') {
+								setEditingName(false)
+								void local.rename(event.currentTarget.value)
+							}
+						}} /> : <h2 className='min-w-0 truncate font-semibold' title={local.canRename ? '双击重命名，按 Enter 确认' : fileName}
+						tabIndex={local.canRename ? 0 : undefined}
+						onDoubleClick={() => {
+							if (saving || access.busy) return
+							if (local.canRename) setEditingName(true)
+							else toast.info('当前打开方式无法重命名原文件')
+						}} onKeyDown={event => {
+							if (local.canRename && !saving && !access.busy && (event.key === 'F2' || event.key === 'Enter')) {
+								event.preventDefault()
+								setEditingName(true)
+							}
+						}}>{fileName}</h2>}
 					{(dirty || draftDirty) && <span className='text-secondary shrink-0 text-xs'>未保存</span>}
 				</div>
-				<LocalFileActions access={access} accept='.md,.markdown,text/markdown,text/plain' refresh={local.refresh} refreshIconOnly combinedPicker
+				<LocalFileActions access={access} accept='.md,.markdown,text/markdown,text/plain' refresh={false} combinedPicker
 					browse={access.current?.source.kind === 'directory' ? {
 						expanded: local.browsing, controls: 'markdown-file-browser', setOpen: local.setBrowsing,
 						content: <LocalFileBrowser id='markdown-file-browser' source={access.current.source} open={local.browsing} onSelect={local.choose} reading={access.busy} recommended={/\.md$/i} />
 					} : undefined}>
-					{handle && <LocalButton iconLabel={saving ? '保存中…' : '保存原文件'} className='text-brand' disabled={!(dirty || draftDirty) || saving || access.busy} onClick={() => void save()}>
-						{saving ? <LoaderCircle size={16} className='animate-spin' aria-hidden='true' /> : <Save size={16} aria-hidden='true' />}
-					</LocalButton>}
-					<LocalButton iconLabel='复制' onClick={() => void copyMarkdown()}><Copy size={16} aria-hidden='true' /></LocalButton>
-					<LocalButton iconLabel='下载' onClick={download}><Download size={16} aria-hidden='true' /></LocalButton>
-					<LocalButton iconLabel='清空' className='hover:text-rose-500' disabled={saving || access.busy} onClick={async () => { if (await edits.flush()) updateDocument(Text.empty) }}><Eraser size={16} aria-hidden='true' /></LocalButton>
+					<SelectMenu ariaLabel='更多操作' leading={<Ellipsis size={17} />} triggerClassName='size-8 min-h-8 justify-center p-0'
+						actions={[
+							...(handle ? [{ label: saving ? '保存中…' : '保存原文件', icon: Save, disabled: !(dirty || draftDirty) || saving || access.busy, onSelect: save }] : []),
+							...(access.current && !access.current.source.reselect ? [{ label: '刷新', icon: RefreshCw, disabled: access.busy, onSelect: local.refresh }] : []),
+							{ label: '复制', icon: Copy, onSelect: copyMarkdown },
+							{ label: '下载', icon: Download, onSelect: download },
+							{ label: '清空', icon: Eraser, disabled: saving || access.busy, onSelect: async () => { if (await edits.flush()) updateDocument(Text.empty) } }
+						]} />
 				</LocalFileActions>
 			</header>
 
@@ -245,8 +278,8 @@ export function MarkdownTool() {
 				<button type="button" className="text-brand" disabled={saving || access.busy} onClick={() => void restoreDraft(draft)}>恢复草稿</button>
 				<button type="button" className="text-secondary" disabled={saving || access.busy} onClick={() => void access.run(() => dismissDraft(draft))}>丢弃草稿</button>
 			</aside>)}
-			<MarkdownEditor edits={edits} key={document.id} onOpenFile={openNote} initialAnchor={document.anchor} local={selected ? { source: selected.workspace.source, path: selected.path } : undefined} value={markdown} onChange={updateDocument} readOnly={saving || access.busy} />
-			<MarkdownStatus markdown={markdown} bom={baseline?.bom} />
+			<MarkdownEditor edits={edits} key={document.id} onOpenFile={openNote} initialAnchor={document.anchor} local={selected ? { source: selected.workspace.source, path: selected.path } : undefined} value={markdown} onChange={updateDocument} onCursorLineChange={setCursorLine} readOnly={saving || access.busy} />
+			<MarkdownStatus cursorLine={cursorLine} markdown={markdown} bom={baseline?.bom} />
 		</motion.div>
 	)
 }

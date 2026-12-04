@@ -168,7 +168,7 @@ export function useLocalFiles<T extends LocalTool>(
 	async function rememberPath(workspace: LocalWorkspace, path: string) {
 		if (!workspace.savedId || workspace.savedId !== saved?.id) return
 		try {
-			const next = await saveSelectedPath(tool, workspace.savedId, path)
+			const next = await saveSelectedPath(tool, workspace.savedId, path, workspace.source.kind === 'file' ? workspace.source.handle : undefined)
 			if (next) setSaved(previous => (previous?.id === next.id ? next : previous))
 		} catch {
 			toast.warning('无法记住上次打开的文件。')

@@ -8,6 +8,11 @@ html:has(.md-live) {
 .md-live.prose .cm-scroller {
 	min-height: max(24rem, calc(100dvh - 17rem));
 }
+/* The tool card supplies the writing margin. */
+.md-live.prose .cm-content,
+.md-live.prose .md-edge-paragraph {
+	padding-inline: 0;
+}
 /* Keep the blank writing area clickable without stretching the measured document. */
 .md-live.prose .cm-content::after {
 	content: '';
@@ -32,6 +37,12 @@ html:has(.md-live) {
 .md-live.prose .md-block,
 .md-live.prose .md-table > table {
 	margin-block: 0;
+}
+.md-live.prose hr {
+	border-top-width: 2px;
+}
+html[data-time-theme='night'] .md-live.prose hr {
+	border-top-color: color-mix(in srgb, currentColor 40%, transparent);
 }
 .md-live.prose pre.shiki:has(.cm-line:not(.md-closed-fence)) {
 	padding-block: 0;

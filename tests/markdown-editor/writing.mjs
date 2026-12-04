@@ -1,5 +1,6 @@
 // Exercise the public editor through browser keyboard, clipboard, and file APIs.
 import assert from 'node:assert/strict'
+import { chooseMarkdownAction } from './toolbar.mjs'
 import { readFileSync } from 'node:fs'
 import { chromium, baseUrl } from '../database/browser-helpers.mjs'
 
@@ -18,7 +19,7 @@ async function load(source) {
 	await body.getByText(source.split('\n')[0], {exact:true}).first().waitFor()
 }
 async function download() {
-	const [file] = await Promise.all([page.waitForEvent('download'), button('下载').click()])
+	const [file] = await Promise.all([page.waitForEvent('download'), chooseMarkdownAction(page, '下载')])
 	return readFileSync(await file.path(), 'utf8')
 }
 try {
@@ -130,8 +131,7 @@ try {
 		await writer.close()
 		window.showOpenFilePicker = async () => [handle]
 	})
-	await button('选择').click()
-	await button('重新选择文件').click()
+	await chooseMarkdownAction(page, '重新选择文件', '选择')
 	await body.getByText('恢复测试', {exact:true}).waitFor()
 	await button('编辑公式').click()
 	await tex.fill('x+1')
@@ -193,7 +193,7 @@ try {
 		await writer.write('外部修改')
 		await writer.close()
 	})
-	await button('保存原文件').click()
+	await chooseMarkdownAction(page, '保存原文件')
 	await page.getByText(/文件已被其他程序修改/).waitFor()
 	assert.equal(await disk(), '外部修改')
 	await page.evaluate(async () => {
@@ -202,7 +202,7 @@ try {
 		await writer.write('恢复测试\n\n$$\nx\n$$')
 		await writer.close()
 	})
-	await button('保存原文件').click()
+	await chooseMarkdownAction(page, '保存原文件')
 	await page.getByText('已保存到原文件', {exact:true}).waitFor()
 	await page.reload()
 	await body.getByText('恢复测试', {exact:true}).waitFor()

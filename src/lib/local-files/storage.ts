@@ -102,13 +102,13 @@ export function saveSummaries(source: string, currentPaths: Set<string>, changed
 	})
 }
 
-export function saveSelectedPath(tool: LocalTool, id: string, path: string) {
+export function saveSelectedPath(tool: LocalTool, id: string, path: string, file?: FileSystemFileHandle) {
 	return transaction(['sources'], 'readwrite', async tx => {
 		const store = tx.objectStore('sources')
 		const source = await value<SavedSource | undefined>(store.get(tool))
 		if (source?.id !== id) return
-		if (source.path === path) return source
-		const next = { ...source, path }
+		if (source.path === path && !file) return source
+		const next = { ...source, path, handle: file ?? source.handle }
 		store.put(next, tool)
 		return next
 	})

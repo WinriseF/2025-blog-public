@@ -96,7 +96,7 @@ const features = [
 export default function ArticleEditor({ local, ...props }: Omit<EditorProps, 'features' | 'className'> & { local?: LocalDoc }) {
 	return (
 		<LocalDocument.Provider value={local}>
-			<MarkdownEditor {...props} features={features} className='prose border-border rounded-xl border' />
+			<MarkdownEditor {...props} features={features} className='prose' />
 		</LocalDocument.Provider>
 	)
 }

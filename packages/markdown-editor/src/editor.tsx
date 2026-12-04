@@ -21,15 +21,15 @@ const enter = insertNewlineContinueMarkupCommand({ nonTightLists: false })
 const locked = new Compartment()
 const readMode = (on: boolean) => [EditorState.readOnly.of(on), EditorView.editable.of(!on)]
 const defaults: readonly MarkdownFeature[] = []
-export type EditorProps = { edits?: BlockEdits; value: Text; onChange: (value: Text) => void; readOnly?: boolean; className?: string; features?: readonly MarkdownFeature[]; onOpenFile?: (href: string, wiki: boolean) => void; initialAnchor?: string }
+export type EditorProps = { edits?: BlockEdits; value: Text; onChange: (value: Text) => void; onCursorLineChange?: (line: number) => void; readOnly?: boolean; className?: string; features?: readonly MarkdownFeature[]; onOpenFile?: (href: string, wiki: boolean) => void; initialAnchor?: string }
 
-export function MarkdownEditor({ edits, value, onChange, readOnly = false, className = '', features = defaults, onOpenFile, initialAnchor }: EditorProps) {
+export function MarkdownEditor({ edits, value, onChange, onCursorLineChange, readOnly = false, className = '', features = defaults, onOpenFile, initialAnchor }: EditorProps) {
 	const host = useRef<HTMLDivElement>(null),
 		editor = useRef<EditorView | null>(null)
-	const current = useRef({ value, onChange, readOnly, onOpenFile, initialAnchor })
+	const current = useRef({ value, onChange, onCursorLineChange, readOnly, onOpenFile, initialAnchor })
 	useLayoutEffect(() => {
-		current.current = { value, onChange, readOnly, onOpenFile, initialAnchor }
-	}, [value, onChange, readOnly, onOpenFile, initialAnchor])
+		current.current = { value, onChange, onCursorLineChange, readOnly, onOpenFile, initialAnchor }
+	}, [value, onChange, onCursorLineChange, readOnly, onOpenFile, initialAnchor])
 	const [portals, setPortals] = useState(() => new Map<HTMLElement, Portal>())
 	useLayoutEffect(() => {
 		const all = [basicMarkdown, ...features]
@@ -86,9 +86,12 @@ export function MarkdownEditor({ edits, value, onChange, readOnly = false, class
 				EditorView.updateListener.of(update => {
 					update.state.facet(blockEdits).update(update)
 					if (update.docChanged) current.current.onChange(update.state.doc)
+					if (update.docChanged || update.selectionSet)
+						current.current.onCursorLineChange?.(update.state.doc.lineAt(update.state.selection.main.head).number)
 				})
 			]
 		})
+		current.current.onCursorLineChange?.(view.state.doc.lineAt(view.state.selection.main.head).number)
 		resize.observe(view.contentDOM)
 		editor.current = view
 		const find = (event: KeyboardEvent) => searchShortcut(view, event, searchContainer)

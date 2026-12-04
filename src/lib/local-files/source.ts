@@ -141,7 +141,7 @@ export async function readDrop(transfer: DataTransfer, input: InputMode = 'mixed
 
 type PickerWindow = Window & {
 	showOpenFilePicker?: (options: { id: string; multiple: boolean }) => Promise<FileSystemFileHandle[]>
-	showDirectoryPicker?: (options: { id: string; mode: PermissionMode }) => Promise<FileSystemDirectoryHandle>
+	showDirectoryPicker?: (options: { id: string; mode: PermissionMode; startIn?: FileSystemHandle }) => Promise<FileSystemDirectoryHandle>
 }
 
 export function supportsPicker(kind: LocalEntry['kind']) {
@@ -186,6 +186,37 @@ export async function fileAt(source: LocalEntry, path: string): Promise<LocalFil
 	const name = names.pop()
 	if (!name) throw new Error('文件路径为空')
 	return childOf(await directoryAt(source, names.join('/')), name, 'file') as Promise<LocalFile>
+}
+
+type MovableFile = FileSystemFileHandle & { move: (name: string) => Promise<void> }
+
+export function canRenameFile(handle?: FileSystemFileHandle): handle is MovableFile {
+	return !!handle && 'move' in handle && typeof handle.move === 'function'
+}
+
+export async function renameLocalFile(handle: MovableFile, source: LocalEntry, path: string, name: string) {
+	if (!name.trim() || name === '.' || name === '..' || /[\\/\0]/.test(name)) throw new Error('请输入有效的文件名')
+	const folderPath = path.slice(0, Math.max(0, path.lastIndexOf('/')))
+	const parent = source.kind === 'directory' ? (await directoryAt(source, folderPath)).handle :
+		await (window as PickerWindow).showDirectoryPicker?.({ id: 'markdown-rename', mode: 'readwrite', startIn: handle })
+	if (!parent || (await parent.resolve(handle))?.length !== 1) throw new Error('请选择原文件所在的目录')
+	if (await permission(handle, 'readwrite', true) !== 'granted') throw new Error('未获得重命名权限')
+	await navigator.locks.request('markdown-editor:save', async () => {
+		// Native move can replace an existing file. Check the destination before calling it.
+		try {
+			await parent.getFileHandle(name)
+			throw new Error('目录中已有同名文件')
+		} catch (error) {
+			if (!(error instanceof DOMException && error.name === 'NotFoundError')) throw error
+		}
+		try {
+			await handle.move(name)
+		} catch (error) {
+			if (error instanceof DOMException && error.name === 'NotSupportedError') throw new Error('当前浏览器不支持重命名此本地文件')
+			throw error
+		}
+	})
+	return nativeFile(handle, name)
 }
 
 export const yieldToPage = () => new Promise<void>(resolve => setTimeout(resolve, 0))

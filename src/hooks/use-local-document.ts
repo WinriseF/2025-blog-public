@@ -3,7 +3,7 @@
 import { toast } from 'sonner'
 import { useState } from 'react'
 import { useLocalFiles, type LocalWorkspace, type SourceGuard } from './use-local-files'
-import { fileAt, type LocalFile } from '@/lib/local-files/source'
+import { canRenameFile, fileAt, renameLocalFile, supportsPicker, type LocalFile } from '@/lib/local-files/source'
 
 type Selection = { workspace: LocalWorkspace; path: string; entry: LocalFile }
 
@@ -53,8 +53,26 @@ export function useLocalDocument(
 		void access.refresh(selected?.path, selected?.workspace)
 	}
 
+	const handle = selected?.entry.handle
+	const canRename = canRenameFile(handle) && (selected?.workspace.source.kind === 'directory' ? !!selected.workspace.source.handle : supportsPicker('directory'))
+	function rename(name: string) {
+		if (!selected || !canRenameFile(handle) || name === selected.entry.name) return
+		return access.run(async signal => {
+			const { workspace } = selected
+			const entry = await renameLocalFile(handle, workspace.source, selected.path, name)
+			const path = selected.path.slice(0, selected.path.lastIndexOf('/') + 1) + name
+			const next = { ...workspace, source: workspace.source.kind === 'file' ? entry : workspace.source, path }
+			if (!signal.aborted) {
+				setSelected({ entry, path, workspace: next })
+				access.setCurrent(current => current?.source === workspace.source ? next : current)
+				setBrowsing(false)
+			}
+			await access.rememberPath(next, path)
+		})
+	}
+
 	return {
-		access, selected, browsing, setBrowsing, refresh,
+		access, selected, browsing, setBrowsing, refresh, canRename, rename,
 		restoreLocation(location: DocumentLocation) {
 			access.setCurrent(location.current)
 			setSelected(location.selected)

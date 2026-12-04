@@ -1,5 +1,6 @@
 // Run against next dev or next start. All writable files live in an isolated browser context.
 import assert from 'node:assert/strict'
+import { chooseMarkdownAction } from './toolbar.mjs'
 import { readFileSync } from 'node:fs'
 import { chromium, webkit, baseUrl } from '../database/browser-helpers.mjs'
 
@@ -16,16 +17,13 @@ const errors = []
 context.on('weberror', event => errors.push(event.error().message))
 const editor = page.getByRole('textbox', { name: 'Markdown 正文', exact: true })
 const button = (name, p = page) => p.getByRole('button', { name, exact: true })
-async function choose(name, p = page) {
-	await button('选择', p).click()
-	await button(name, p).click()
-}
+const choose = (name, p = page) => chooseMarkdownAction(p, name, '选择')
 async function load(name, content, p = page) {
 	await p.getByLabel('选择文件', { exact: true }).setInputFiles({ name: name + '.md', mimeType: 'text/markdown', buffer: Buffer.from(content) })
 	await p.getByRole('textbox', { name: 'Markdown 正文', exact: true }).getByText(name, { exact: true }).first().waitFor()
 }
 async function download(p = page) {
-	const [file] = await Promise.all([p.waitForEvent('download'), button('下载', p).click()])
+	const [file] = await Promise.all([p.waitForEvent('download'), chooseMarkdownAction(p, '下载')])
 	return readFileSync(await file.path(), 'utf8')
 }
 try {
@@ -36,7 +34,9 @@ try {
 	page.on('dialog', d => d.accept())
 	const stats = page.getByLabel('文档统计', { exact: true })
 	await load('统计', '\uFEFF# 统计\n\nHello 世界 🌙')
-	await stats.getByText('行数 3', { exact: true }).waitFor()
+	await stats.getByText('行数 1/3', { exact: true }).waitFor()
+	await editor.getByText('Hello 世界 🌙', { exact: true }).click()
+	await stats.getByText('行数 3/3', { exact: true }).waitFor()
 	await stats.getByText('字数 5', { exact: true }).waitFor()
 	await stats.getByText('字符数 16', { exact: true }).waitFor()
 	await stats.getByText('UTF-8 BOM', { exact: true }).waitFor()
@@ -44,8 +44,8 @@ try {
 		const rect = el.getBoundingClientRect()
 		return getComputedStyle(el).position === 'fixed' && Math.abs(rect.bottom - innerHeight) < 1 && Math.abs(rect.right - innerWidth) < 1 && rect.width < innerWidth
 	}))
-	await button('清空').click()
-	await stats.getByText('行数 1', { exact: true }).waitFor()
+	await chooseMarkdownAction(page, '清空')
+	await stats.getByText('行数 1/1', { exact: true }).waitFor()
 	await stats.getByText('字数 0', { exact: true }).waitFor()
 	await stats.getByText('字符数 0', { exact: true }).waitFor()
 	await editor.focus()
@@ -419,7 +419,7 @@ try {
 		assert.ok(await fileBrowser.evaluate(el => {
 			const trigger = el.parentElement.querySelector('button[aria-controls]')
 			const panel = el.getBoundingClientRect(), anchor = trigger.getBoundingClientRect()
-			return Math.abs(panel.left - anchor.left) < 2 && panel.top >= anchor.bottom && panel.top - anchor.bottom < 16 && panel.width <= 260
+			return Math.abs(panel.right - anchor.right) < 2 && panel.left >= 0 && panel.right <= innerWidth && panel.top >= anchor.bottom && panel.top - anchor.bottom < 16 && panel.width <= 260
 		}))
 		await fileBrowser.getByRole('button', { name:'index.md', exact:true }).waitFor()
 		assert.equal(await fileBrowser.getByRole('checkbox').count(), 0)
@@ -438,6 +438,21 @@ try {
 			const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('A')
 			return (await (await (await dir.getFileHandle('index.md')).getFile()).text()).includes('快捷保存')
 		}))
+		const rename = async (from, to) => {
+			await page.getByRole('heading', { name: from, exact: true }).dblclick()
+			const input = page.getByRole('textbox', { name: '文件名', exact: true })
+			await input.fill(to)
+			await input.press('Enter')
+		}
+		await rename('index.md', 'chapter2.md')
+		await page.getByText('目录中已有同名文件', { exact: true }).waitFor()
+		await rename('index.md', '重命名.md')
+		await page.getByRole('heading', { name: '重命名.md', exact: true }).waitFor()
+		await page.reload()
+		await editor.getByText('入口快捷保存', { exact: true }).waitFor()
+		await rename('重命名.md', 'index.md')
+		await page.getByRole('heading', { name: 'index.md', exact: true }).waitFor()
+
 		await editor.locator('.code-block-wrapper .cm-line').nth(1).click()
 		await editor.getByRole('textbox', { name: '代码块语言' }).fill('java')
 		await page.keyboard.press('ControlOrMeta+s')
@@ -469,13 +484,13 @@ try {
 			const stream = await (await a.getFileHandle('chapter2.md')).createWritable()
 			await stream.write('# 磁盘新版本'); await stream.close()
 		})
-		await button('刷新').click()
+		await chooseMarkdownAction(page, '刷新')
 		await editor.getByText('磁盘新版本', { exact:true }).waitFor()
 
 		assert.equal(await page.getByText('已记住：B', { exact: true }).count(), 0)
 		await choose('解绑')
 		await button('选择').click()
-		assert.equal(await button('解绑').count(), 0)
+		assert.equal(await page.getByRole('menuitem', { name: '解绑' }).count(), 0)
 		await button('选择').click()
 		const other = await context.newPage()
 		await other.goto(baseUrl + '/toolbox/markdown')
@@ -485,7 +500,9 @@ try {
 			await p.keyboard.insertText(mark)
 			await p.getByText('未保存', { exact:true }).waitFor()
 		}
-		await Promise.all([page,other].map(p => button('保存原文件', p).evaluate(b => b.click())))
+		// Only observe notifications from the concurrent saves below.
+		await page.locator('[data-sonner-toast]').filter({ hasText: '已保存到原文件' }).first().waitFor({ state: 'hidden' })
+		await Promise.all([page,other].map(p => chooseMarkdownAction(p, '保存原文件')))
 		const outcomes = await Promise.all([page,other].map(async p => {
 			const result = p.locator('[data-sonner-toast]').filter({hasText:/已保存到原文件|已被其他程序修改/})
 			await result.first().waitFor()

@@ -1,5 +1,6 @@
 // Real structured-cloned handles, using OPFS fixtures instead of automating OS pickers.
 import assert from 'node:assert/strict'
+import { chooseMarkdownAction } from '../markdown-editor/toolbar.mjs'
 import { readFileSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -52,10 +53,7 @@ const go = async (tool, label = tool === 'markdown' ? '选择' : '选择目录')
 }
 const pickFolder = () => page.getByRole('button', { name: '选择目录', exact: true }).click()
 const pickerButton = page.getByRole('button', { name: '选择', exact: true })
-async function chooseMarkdown(name) {
-	await pickerButton.click()
-	await page.getByRole('button', { name, exact: true }).click()
-}
+const chooseMarkdown = name => chooseMarkdownAction(page, name, '选择')
 const waitPicker = () => page.waitForFunction(() => [...document.querySelectorAll('button')].some(button => button.textContent.trim() === '选择' && !button.disabled))
 const saved = tool =>
 	page.evaluate(
@@ -114,7 +112,7 @@ try {
 	await page.reload()
 	await markdownHeading('First').waitFor()
 	await replaceMarkdown('# Saved\n')
-	await page.getByRole('button', { name: '保存原文件' }).click()
+	await chooseMarkdownAction(page, '保存原文件')
 	await page.getByText('已保存到原文件', { exact: true }).waitFor()
 	const raw = await page.evaluate(async () => {
 		const root = await navigator.storage.getDirectory()
@@ -129,7 +127,7 @@ try {
 	await markdownHeading('Unsaved').waitFor()
 	assert.equal((await saved('markdown')).id, markdownSource.id)
 	page.once('dialog', dialog => dialog.accept())
-	await refresh()
+	await chooseMarkdownAction(page, '刷新')
 	await markdownHeading('Saved').waitFor()
 	await page.evaluate(() => sessionStorage.setItem('test-permission', 'prompt'))
 	await page.reload()
@@ -393,9 +391,11 @@ try {
 	await markdownHeading('Fallback').waitFor()
 	assert.equal(await saved('markdown'), null)
 	await pickerButton.click()
-	await page.getByRole('button', { name: '重新选择目录', exact: true }).waitFor()
+	await page.getByRole('menuitem', { name: '重新选择目录', exact: true }).waitFor()
 	await pickerButton.click()
-	assert.equal(await page.getByRole('button', { name: '刷新', exact: true }).count(), 0)
+	await page.getByRole('button', { name: '更多操作' }).click()
+	assert.equal(await page.getByRole('menuitem', { name: '刷新', exact: true }).count(), 0)
+	await page.keyboard.press('Escape')
 	console.log('Fallback: 2048 files, paginated browsing, no fake persistent handle')
 	await page.evaluate(() => {
 		const transfer = new DataTransfer()
@@ -410,7 +410,7 @@ try {
 	])
 	await chooser.setFiles({ name: 'dragged.md', mimeType: 'text/markdown', buffer: Buffer.from('# 新内容\n') })
 	await markdownHeading('新内容').waitFor()
-	const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: '下载', exact: true }).click()])
+	const [download] = await Promise.all([page.waitForEvent('download'), chooseMarkdownAction(page, '下载')])
 	assert.equal(download.suggestedFilename(), 'dragged.md')
 	assert.equal(readFileSync(await download.path(), 'utf8'), '# 新内容\n')
 	await page.reload()
@@ -438,7 +438,7 @@ try {
 	assert.ok(Math.abs(await nextLineTop() - headingBottom) < 1)
 	await page.keyboard.insertText('下一行')
 	assert.ok(Math.abs(await nextLineTop() - headingBottom) < 1)
-	const [headingFile] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: '下载', exact: true }).click()])
+	const [headingFile] = await Promise.all([page.waitForEvent('download'), chooseMarkdownAction(page, '下载')])
 	assert.equal(readFileSync(await headingFile.path(), 'utf8'), '# 还是\n下一行')
 
 	const inlineSource = '今天的 **更新内容**[文档](https://example.org)。\n\n## 核对清单\n\n- [ ] 核对结果'
@@ -472,7 +472,7 @@ try {
 	await markdownEditor.press('ControlOrMeta+z')
 	await markdownEditor.blur()
 	await markdownEditor.getByRole('checkbox').click()
-	const [edited] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: '下载', exact: true }).click()])
+	const [edited] = await Promise.all([page.waitForEvent('download'), chooseMarkdownAction(page, '下载')])
 	assert.equal(readFileSync(await edited.path(), 'utf8'), inlineSource.replace('[ ]', '[x]'))
 	console.log('Markdown: inline reveal, undo, task toggle and exact download')
 	// Keyboard travel through adjacent ranges exposes both delimiters at their shared boundary.
@@ -515,7 +515,7 @@ try {
 	await markdownEditor.press('End')
 	await markdownEditor.press('Enter')
 	await page.keyboard.insertText('新增任务')
-	const [tasks] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', {name:'下载',exact:true}).click()])
+	const [tasks] = await Promise.all([page.waitForEvent('download'), chooseMarkdownAction(page, '下载')])
 	assert.equal(readFileSync(await tasks.path(), 'utf8'), checklist.replace('目标行','新目标行！\n- [ ] 新增任务'))
 	await page.setViewportSize({width:1440,height:1000})
 
@@ -530,7 +530,7 @@ try {
 	await language.fill('ts')
 	await language.press('Enter')
 	assert.equal((await codeLine.boundingBox()).y, top.y)
-	const [codeFile] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: '下载', exact: true }).click()])
+	const [codeFile] = await Promise.all([page.waitForEvent('download'), chooseMarkdownAction(page, '下载')])
 	assert.equal(readFileSync(await codeFile.path(), 'utf8'), fenced.replace(' js ', ' ts '))
 
 	const table = '时间 | 目标\n--- | ---\n20  | 月面'
@@ -545,7 +545,7 @@ try {
 	await cells.nth(5).waitFor()
 	await cells.nth(3).click()
 	await markdownEditor.getByRole('button', { name: '居中对齐' }).click()
-	const [tableFile] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: '下载', exact: true }).click()])
+	const [tableFile] = await Promise.all([page.waitForEvent('download'), chooseMarkdownAction(page, '下载')])
 	assert.equal(readFileSync(await tableFile.path(), 'utf8'), '时间 | 目标\n--- | :---:\n20  | 北斗\n|   |   |')
 	const escapedTable = '|说明|邻列|\n|---|---|\n|原值|保留|\n|末行|删除这行|'
 	await replaceMarkdown(escapedTable)
@@ -556,7 +556,7 @@ try {
 	await markdownEditor.getByRole('button', { name: '调整表格' }).click()
 	await markdownEditor.getByRole('button', { name: '2 列 2 行', exact: true }).click()
 	assert.deepEqual(await markdownEditor.locator('tbody .md-cell').allTextContents(), ['A\\|B', '保留'])
-	const [escapedFile] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: '下载', exact: true }).click()])
+	const [escapedFile] = await Promise.all([page.waitForEvent('download'), chooseMarkdownAction(page, '下载')])
 	assert.equal(readFileSync(await escapedFile.path(), 'utf8'), '|说明|邻列|\n|---|---|\n|A' + '\\'.repeat(3) + '|B|保留|')
 	console.log('Markdown: adjacent and nested marks, table cell input, navigation, growth, alignment and exact download')
 	await replaceMarkdown('$$\nx^2\n\n+ y^2\n$$\n\n> $$\n> z\n> $$')
@@ -588,7 +588,7 @@ try {
 	await page.keyboard.insertText('二')
 	await markdownEditor.blur()
 	await page.waitForFunction(() => !document.querySelector('.md-live .cm-content').innerText.includes('base64,'))
-	const [imagesFile] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', {name:'下载',exact:true}).click()])
+	const [imagesFile] = await Promise.all([page.waitForEvent('download'), chooseMarkdownAction(page, '下载')])
 	assert.equal(readFileSync(await imagesFile.path(), 'utf8'), imageSource.replace('"图片标题"', '"图片标题二"'))
 
 	const titles = ['Note', 'Tip', 'Important', 'Warning', 'Caution']
@@ -606,7 +606,7 @@ try {
 	await page.keyboard.insertText('TIP')
 	await markdownEditor.blur()
 	await markdownEditor.locator('blockquote.md-alert-tip').first().getByText('Tip', { exact: true }).waitFor()
-	const [alertFile] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: '下载', exact: true }).click()])
+	const [alertFile] = await Promise.all([page.waitForEvent('download'), chooseMarkdownAction(page, '下载')])
 	assert.equal(readFileSync(await alertFile.path(), 'utf8'), quotes.replace('[!NOTE]', '[!TIP]'))
 
 	const chart = '~~~mermaid\nsequenceDiagram\n读者->>书屋: 借阅\n~~~'
@@ -635,7 +635,7 @@ try {
 	await disclosure.locator('summary').first().press('Enter')
 	assert.equal(await disclosure.locator('strong').isVisible(), false)
 	await markdownEditor.getByText('后文', { exact: true }).waitFor()
-	const [noteFile] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: '下载', exact: true }).click()])
+	const [noteFile] = await Promise.all([page.waitForEvent('download'), chooseMarkdownAction(page, '下载')])
 	assert.equal(readFileSync(await noteFile.path(), 'utf8'), note)
 
 	// A late image shifts the text while the short editor still fits inside its blank writing area.
@@ -664,7 +664,7 @@ try {
 	await page.keyboard.insertText('乙')
 	await page.mouse.click(box.x + box.width / 2, box.y + box.height - 4)
 	await page.keyboard.insertText('丙')
-	const [editedCode] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: '下载', exact: true }).click()])
+	const [editedCode] = await Promise.all([page.waitForEvent('download'), chooseMarkdownAction(page, '下载')])
 	assert.equal(readFileSync(await editedCode.path(), 'utf8'), content.replace('围栏\n', '围栏甲\n').replace('{\n', '{乙\n').replace('}\n', '}丙\n'))
 
 	const dialects = '# 书架\n\n[TOC]\n\n潮线\n: 第一种解释\n: **第二种解释**\n\nEPUB 与 EPUB2\n\n*[EPUB]: Electronic Publication\n\n==高亮==，H~2~O、x^2^、~~旧~~、:books:、:unknown_emoji:。\n\n[[手册]]、[[手册|别名]]、#书屋/值班\n\n### 窗边的灯 {#lamp .quiet}\n\n~~~text\n[TOC] :books: ==字面量== EPUB\n~~~'
@@ -690,7 +690,7 @@ try {
 	await markdownEditor.blur()
 	await markdownEditor.getByText('🚀', { exact: true }).waitFor()
 	assert.ok((await markdownEditor.locator('pre').innerText()).includes('[TOC] :books: ==字面量== EPUB'))
-	const [dialectFile] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: '下载', exact: true }).click()])
+	const [dialectFile] = await Promise.all([page.waitForEvent('download'), chooseMarkdownAction(page, '下载')])
 	assert.equal(readFileSync(await dialectFile.path(), 'utf8'), dialects.replace(':books:', ':rocket:').replace('### 窗边的灯', '### 新窗边的灯'))
 
 	await page.setViewportSize({ width: 375, height: 840 })

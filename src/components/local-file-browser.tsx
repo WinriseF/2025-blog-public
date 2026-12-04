@@ -54,7 +54,7 @@ export function LocalFileBrowser({
 	}
 
 	return (
-		<section id={id} aria-label='浏览本地文件' hidden={!open} className='bg-article text-primary border-border absolute top-full left-0 z-30 mt-1.5 w-60 max-w-[calc(100vw-2rem)] rounded-xl border p-2 shadow-lg'>
+		<section id={id} aria-label='浏览本地文件' hidden={!open} className='bg-article text-primary border-border absolute top-full right-0 z-30 mt-1.5 w-60 max-w-[calc(100vw-2rem)] rounded-xl border p-2 shadow-lg'>
 			<header className='border-border flex items-center gap-1.5 border-b pb-2'>
 				{path && (
 					<LocalButton iconLabel='上一级' className='size-6 min-h-6' onClick={() => navigate(path.split('/').slice(0, -1).join('/'))}>
