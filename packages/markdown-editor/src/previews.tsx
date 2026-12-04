@@ -24,14 +24,14 @@ export function preview(
 	const { block = true, selection = [0, 0] } = options
 	const open = d.active(node)
 	if (open && options.rawOnFocus) return
-	const raw = d.text(node)
+	const length = node.to - node.from
 	const widget = new ReactWidget(
 		(block ? 'md-object' : 'md-image') + ' ' + (options.className ?? '') + (open ? ' md-open' : ''),
-		options.key ?? raw,
+		options.key ?? d.text(node),
 		render,
 		block,
 		(view, dom) => {
-			const from = view.posAtDOM(dom) - (open ? raw.length : 0)
+			const from = view.posAtDOM(dom) - (open ? length : 0)
 			selectPreview(view, from + selection[0], from + selection[1])
 		}
 	)
@@ -62,6 +62,7 @@ export function renderedMarkdown(render: Renderers): MarkdownFeature {
 	}
 	return {
 		parser: mathParser,
+		groupCandidate: 'HTMLBlock',
 		groupBlocks: groupDetails,
 		rules: {
 			HTMLTag(node, d) {

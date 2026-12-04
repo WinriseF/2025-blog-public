@@ -156,9 +156,11 @@ function colors(highlight: Highlight, fences: Options['fences']) {
 			async paint(view: EditorView) {
 				const { state, viewport } = view,
 					generation = ++this.generation
+				const tree = syntaxTree(state)
+				if (tree.length < viewport.to) return
 				const live = new Map<string, Promise<readonly HighlightToken[]>>()
 				const pending: Promise<Range<Decoration>[]>[] = []
-				syntaxTree(state).iterate({
+				tree.iterate({
 					...viewport,
 					enter: n => {
 						if (n.name !== 'FencedCode') return

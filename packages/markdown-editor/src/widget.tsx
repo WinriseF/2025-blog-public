@@ -16,6 +16,7 @@ export class ReactWidget extends WidgetType {
 	get estimatedHeight() {
 		return this.height
 	}
+	rememberHeight(height: number) { this.height = height }
 	static measure(entry: ResizeObserverEntry) {
 		const widget = mounts.get(entry.target)?.widget
 		if (widget?.block && entry.target.hasChildNodes()) widget.height = entry.borderBoxSize[0].blockSize

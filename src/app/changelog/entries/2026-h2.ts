@@ -2,14 +2,17 @@ import type { ChangelogEntry } from '../types'
 
 // Commit references stay in source; public entries contain only dates and changes.
 export const entries2026H2: ChangelogEntry[] = [
-	// 1d26bc6
+	// 1d26bc6 5792acb be75adf 899b864
 	{
 		date: '2026-12-04',
-		title: 'Markdown 编辑器支持原位编辑、查找替换和草稿恢复',
+		title: 'Markdown 编辑器支持原位编辑、查找替换和大文档分段渲染',
 		changes: [
 			{ type: '新增', text: '打开本地 Markdown 文件即可直接编辑，也可以选择目录切换笔记。右下角实时显示行数、字数和字符数。' },
 			{ type: '新增', text: '按 Ctrl+F（Mac 上为 ⌘F）查找全文，展开替换栏可替换当前匹配或全部匹配。' },
 			{ type: '改进', text: '可以跨段加粗或倾斜选中文字，也可以把多行多列一次粘贴进表格。每次操作都可一步撤销。' },
+			{ type: '优化', text: '阅读大文档时按需解析和渲染。编辑时复用未修改部分的字数统计和草稿数据，减少连续输入时的停顿。' },
+			{ type: '修复', text: '修复在长文中退格时页面跳动，以及在折叠示例下方输入代码时预览闪烁的问题。' },
+			{ type: '修复', text: '表格工具栏与上方正文之间留出空间，避免遮挡上一段文字。' },
 			{ type: '修复', text: '在文章中间输入三个反引号和语言名后，按回车才创建代码块。删除空代码块会保留下方正文，从公式最后一个可见行按 ↓ 可直接回到下一段。' },
 			{ type: '新增', text: '刷新后可恢复本地草稿，其他标签页无法丢弃正在编辑的草稿。保存原文件前会检查外部修改，避免覆盖新内容。' }
 		]

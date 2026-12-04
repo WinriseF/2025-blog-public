@@ -8,7 +8,7 @@ export default defineConfig({
 		}
 	},
 	test: {
-		include: ['tests/**/*.test.{ts,tsx,js,mjs}'],
+		include: ['tests/**/*.test.{ts,tsx,js,mjs}', 'packages/markdown-editor/tests/**/*.test.ts'],
 		environment: 'node',
 		testTimeout: 20_000,
 		hookTimeout: 20_000,

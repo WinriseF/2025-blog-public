@@ -380,6 +380,29 @@ try {
 	assert.equal(await editor.locator('tbody tr').count(), 204)
 	assert.equal(await editor.locator('thead th').count(), 9)
 
+	// A collapsed disclosure can put the edited fence more than 150 source lines
+	// from the start of the rendered window, even though both fit on screen.
+	const folded = ['折叠区域输入', '', '<details><summary>折叠示例</summary>', '',
+		...Array(180).fill('示例正文'), '', '</details>', '', '```', 'probe', '```', ''].join('\n')
+	await load('折叠区域输入', folded)
+	await editor.evaluate(root => {
+		const view = root.cmTile.root.view
+		view.dispatch({ selection: { anchor: view.state.doc.line(view.state.doc.lines - 2).to }, scrollIntoView: true })
+		view.focus()
+	})
+	await editor.locator('summary').filter({ hasText: '折叠示例' }).waitFor()
+	const codeRow = editor.locator('.code-block-wrapper .cm-line').filter({ hasText: 'probe' })
+	await codeRow.waitFor()
+	const typingRow = await codeRow.elementHandle(), summary = await editor.locator('summary').elementHandle()
+	await page.keyboard.type('word')
+	await page.keyboard.insertText('中文')
+	await page.waitForFunction(() => {
+		const view = document.querySelector('.cm-content').cmTile.root.view
+		return view.state.values.some(f => f?.context?.parser && f.tree.length >= view.viewport.to)
+	})
+	assert.ok(await typingRow.evaluate(el => el.isConnected && el.textContent === 'probeword中文'))
+	assert.ok(await summary.evaluate(el => el.isConnected))
+
 	if (!mobile) {
 		await page.evaluate(async () => {
 			const root = await navigator.storage.getDirectory()

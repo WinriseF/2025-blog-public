@@ -1,11 +1,11 @@
 import { Decoration, type EditorView, WidgetType } from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
 import type { Display, MarkdownFeature, NodeRule } from './projection'
-import { prefix, referenceId, selectPreview, unquoteUrl } from './projection'
+import { prefix, selectPreview } from './projection'
 import { alertParser, blockquote } from './blockquote'
 import emojis from 'markdown-it-emoji/lib/data/full.mjs'
 import { dialectParser, dialectTags } from './dialects'
-import { headingParts } from './outline'
+import { headingParts, referenceId, unquoteUrl } from './outline'
 import { tableOfContents } from './contents'
 import { ReactWidget } from './widget'
 

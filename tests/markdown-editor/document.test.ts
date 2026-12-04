@@ -42,3 +42,24 @@ it('exports an unchanged document with its original mixed line endings', async (
 	const snapshot = await readMarkdown(source)
 	expect(await markdownBlob(snapshot.doc, snapshot).bytes()).toEqual(await source.bytes())
 })
+
+it('reuses unchanged text across edits while preserving counts, Unicode and draft bytes', async () => {
+	const lines = Array.from({ length: 20000 }, (_, i) => i % 4 === 0 ? '' : '中文 🐱 testing-it 𠀀')
+	for (const breaks of [['\n'], ['\r\n'], ['\r', '\r\n', '\n']]) {
+		const raw = '\uFEFF' + lines.map((line, i) => (i ? breaks[i % breaks.length] : '') + line).join('')
+		const file = new Blob([raw])
+		const snapshot = await readMarkdown(file)
+		expect(await snapshot.source.bytes()).toEqual(await file.bytes())
+		const original = markdownStatistics(snapshot.doc)
+		const row = snapshot.doc.line(10402)
+		const edited = snapshot.doc.replace(row.from, row.to, Text.of(['新🌙', '']))
+		expect(markdownStatistics(edited)).toEqual({
+			lines: original.lines + 1, words: original.words - 3,
+			characters: original.characters - [...row.text].length + 3
+		})
+		const result = [...lines]
+		result.splice(row.number - 1, 1, '新🌙', '')
+		expect(await markdownBlob(edited, snapshot).bytes()).toEqual(
+			new TextEncoder().encode('\uFEFF' + result.join(snapshot.newline)))
+	}
+})

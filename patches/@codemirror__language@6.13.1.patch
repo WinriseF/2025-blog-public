@@ -1,5 +1,5 @@
 diff --git a/dist/index.cjs b/dist/index.cjs
-index db9d5491d5d5ffba46c85d822f0bc75d15ecebc4..dfecb40606ddc1af9b847e409bcc316f1442e641 100644
+index db9d5491d5d5ffba46c85d822f0bc75d15ecebc4..7581a111a1ad7e7dd073d8de4591d20b1434637e 100644
 --- a/dist/index.cjs
 +++ b/dist/index.cjs
 @@ -337,8 +337,10 @@ class ParseContext {
@@ -33,7 +33,7 @@ index db9d5491d5d5ffba46c85d822f0bc75d15ecebc4..dfecb40606ddc1af9b847e409bcc316f
                      else
                          return true;
                  }
-@@ -536,12 +538,20 @@ class LanguageState {
+@@ -536,12 +538,23 @@ class LanguageState {
          // state updates with parse work beyond the viewport.
          let upto = this.context.treeLen == tr.startState.doc.length ? undefined
              : Math.max(tr.changes.mapPos(this.context.treeLen), newCx.viewport.to);
@@ -41,7 +41,10 @@ index db9d5491d5d5ffba46c85d822f0bc75d15ecebc4..dfecb40606ddc1af9b847e409bcc316f
 +        if (count) {
 +            // Replacing the whole document can map the viewport end to the new EOF.
 +            let first = tr.newDoc.lineAt(newCx.viewport.from).number;
-+            let end = tr.newDoc.line(Math.min(tr.newDoc.lines, first + count - 1)).to;
++            // Folded blocks can make the actual source viewport wider than the target.
++            let previous = this.context.viewport, doc = tr.startState.doc;
++            let lines = Math.max(count, doc.lineAt(previous.to).number - doc.lineAt(previous.from).number + 1);
++            let end = tr.newDoc.line(Math.min(tr.newDoc.lines, first + lines - 1)).to;
 +            upto = Math.min(newCx.viewport.to, end);
 +        }
          if (!newCx.work(20 /* Work.Apply */, upto))
@@ -55,7 +58,7 @@ index db9d5491d5d5ffba46c85d822f0bc75d15ecebc4..dfecb40606ddc1af9b847e409bcc316f
          let parseState = ParseContext.create(state.facet(language).parser, state, { from: 0, to: vpTo });
          if (!parseState.work(20 /* Work.Apply */, vpTo))
              parseState.takeTree();
-@@ -596,14 +606,30 @@ const parseWorker = view.ViewPlugin.fromClass(class ParseWorker {
+@@ -596,14 +609,30 @@ const parseWorker = view.ViewPlugin.fromClass(class ParseWorker {
          this.checkAsyncSchedule(cx);
      }
      scheduleWork() {
@@ -90,7 +93,7 @@ index db9d5491d5d5ffba46c85d822f0bc75d15ecebc4..dfecb40606ddc1af9b847e409bcc316f
          if (this.chunkEnd < now && (this.chunkEnd < 0 || this.view.hasFocus)) { // Start a new chunk
              this.chunkEnd = now + 30000 /* Work.ChunkTime */;
 diff --git a/dist/index.js b/dist/index.js
-index 32c1054f848d845ab8b9a71ff406bb59cca2ceb3..127b4d5b03cb9f602c6da3d4e646b2764745cb23 100644
+index 32c1054f848d845ab8b9a71ff406bb59cca2ceb3..91efdffd1b8d3e346a3957cca0dfedd98291fd78 100644
 --- a/dist/index.js
 +++ b/dist/index.js
 @@ -336,8 +336,10 @@ class ParseContext {
@@ -124,7 +127,7 @@ index 32c1054f848d845ab8b9a71ff406bb59cca2ceb3..127b4d5b03cb9f602c6da3d4e646b276
                      else
                          return true;
                  }
-@@ -535,12 +537,20 @@ class LanguageState {
+@@ -535,12 +537,23 @@ class LanguageState {
          // state updates with parse work beyond the viewport.
          let upto = this.context.treeLen == tr.startState.doc.length ? undefined
              : Math.max(tr.changes.mapPos(this.context.treeLen), newCx.viewport.to);
@@ -132,7 +135,10 @@ index 32c1054f848d845ab8b9a71ff406bb59cca2ceb3..127b4d5b03cb9f602c6da3d4e646b276
 +        if (count) {
 +            // Replacing the whole document can map the viewport end to the new EOF.
 +            let first = tr.newDoc.lineAt(newCx.viewport.from).number;
-+            let end = tr.newDoc.line(Math.min(tr.newDoc.lines, first + count - 1)).to;
++            // Folded blocks can make the actual source viewport wider than the target.
++            let previous = this.context.viewport, doc = tr.startState.doc;
++            let lines = Math.max(count, doc.lineAt(previous.to).number - doc.lineAt(previous.from).number + 1);
++            let end = tr.newDoc.line(Math.min(tr.newDoc.lines, first + lines - 1)).to;
 +            upto = Math.min(newCx.viewport.to, end);
 +        }
          if (!newCx.work(20 /* Work.Apply */, upto))
@@ -146,7 +152,7 @@ index 32c1054f848d845ab8b9a71ff406bb59cca2ceb3..127b4d5b03cb9f602c6da3d4e646b276
          let parseState = ParseContext.create(state.facet(language).parser, state, { from: 0, to: vpTo });
          if (!parseState.work(20 /* Work.Apply */, vpTo))
              parseState.takeTree();
-@@ -595,14 +605,30 @@ const parseWorker = /*@__PURE__*/ViewPlugin.fromClass(class ParseWorker {
+@@ -595,14 +608,30 @@ const parseWorker = /*@__PURE__*/ViewPlugin.fromClass(class ParseWorker {
          this.checkAsyncSchedule(cx);
      }
      scheduleWork() {

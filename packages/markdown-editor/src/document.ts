@@ -4,15 +4,31 @@ export { Text }
 export type MarkdownSnapshot = { doc: Text; source: Blob; bom: boolean; newline: '\n' | '\r\n' }
 const chunkBytes = 256 * 1024
 
-export function markdownStatistics(doc: Text) {
-	const word = /\p{Script=Han}|(?:(?!\p{Script=Han})[\p{L}\p{M}\p{N}])+(?:['’-](?:(?!\p{Script=Han})[\p{L}\p{M}\p{N}])+)*/gu
-	let words = 0, characters = doc.lines - 1
-	for (const line of doc.iterLines()) {
-		word.lastIndex = 0
-		while (word.exec(line)) words++
-		for (const _ of line) characters++
+type Statistics = { lines: number; words: number; characters: number }
+const counts = new WeakMap<Text, Statistics>()
+const word = /\p{Script=Han}|(?:(?!\p{Script=Han})[\p{L}\p{M}\p{N}])+(?:['’-](?:(?!\p{Script=Han})[\p{L}\p{M}\p{N}])+)*/gu
+
+export function markdownStatistics(doc: Text): Statistics {
+	const cached = counts.get(doc)
+	if (cached) return cached
+	let words = 0, characters = 0
+	if (doc.children) {
+		characters = doc.children.length - 1 // A newline joins adjacent children.
+		for (const child of doc.children) {
+			const result = markdownStatistics(child)
+			words += result.words
+			characters += result.characters
+		}
+	} else {
+		characters = doc.lines - 1
+		for (const line of doc.iterLines()) {
+			while (word.exec(line)) words++
+			for (const _ of line) characters++
+		}
 	}
-	return { lines: doc.lines, words, characters }
+	const result = { lines: doc.lines, words, characters }
+	counts.set(doc, result)
+	return result
 }
 
 export async function readMarkdown(source: Blob, signal?: AbortSignal): Promise<MarkdownSnapshot> {
@@ -21,7 +37,9 @@ export async function readMarkdown(source: Blob, signal?: AbortSignal): Promise<
 	let doc = Text.empty,
 		pendingCR = '',
 		bom = false,
-		crlf = false
+		crlf = false,
+		bareLF = false,
+		bareCR = false
 	for (let offset = 0; offset < source.size; offset += chunkBytes) {
 		signal?.throwIfAborted()
 		const end = Math.min(offset + chunkBytes, source.size)
@@ -37,22 +55,58 @@ export async function readMarkdown(source: Blob, signal?: AbortSignal): Promise<
 		pendingCR = end < source.size && text.endsWith('\r') ? '\r' : ''
 		if (pendingCR) text = text.slice(0, -1)
 		crlf ||= text.includes('\r\n')
-		doc = doc.append(Text.of(text.split(/\r\n|\r|\n/)))
+		bareLF ||= /(?<!\r)\n/.test(text)
+		bareCR ||= /\r(?!\n)/.test(text)
+		const piece = Text.of(text.split(/\r\n|\r|\n/))
+		if (source.size > chunkBytes) markdownStatistics(piece)
+		doc = doc.append(piece)
 	}
-	return { doc, source: new Blob(chunks, { type: 'text/markdown;charset=utf-8' }), bom, newline: crlf ? '\r\n' : '\n' }
+	const newline = crlf ? '\r\n' : '\n'
+	if (source.size > chunkBytes) {
+		// Prepare reusable UTF-8 chunks once. With uniform line endings they also
+		// form the byte-exact baseline used to detect external file changes.
+		const normalized = markdownBlob(doc, { bom, newline })
+		if (!bareCR && !(bareLF && crlf)) return { doc, source: normalized, bom, newline }
+	}
+	return { doc, source: new Blob(chunks, { type: 'text/markdown;charset=utf-8' }), bom, newline }
+}
+
+const encodedChunks = { '\n': new WeakMap<Text, Blob>(), '\r\n': new WeakMap<Text, Blob>() }
+
+function encodeChunk(chunk: Text, newline: string) {
+	const parts: string[] = []
+	for (let start = 0; start < chunk.length;) {
+		let end = Math.min(start + chunkBytes, chunk.length)
+		if (end < chunk.length && /[\uD800-\uDBFF]/.test(chunk.sliceString(end - 1, end))) end++
+		parts.push(chunk.sliceString(start, end, newline))
+		start = end
+	}
+	return new Blob(parts)
+}
+
+function encodedText(doc: Text, newline: MarkdownSnapshot['newline']): Blob {
+	const cache = encodedChunks[newline]
+	const cached = cache.get(doc)
+	if (cached) return cached
+	let bytes: Blob
+	if (doc.children && doc.length > chunkBytes) {
+		const parts: BlobPart[] = []
+		for (const child of doc.children) {
+			if (parts.length) parts.push(newline)
+			parts.push(encodedText(child, newline))
+		}
+		bytes = new Blob(parts)
+	} else {
+		bytes = encodeChunk(doc, newline)
+	}
+	cache.set(doc, bytes)
+	return bytes
 }
 
 export function markdownBlob(doc: Text, format?: Pick<MarkdownSnapshot, 'bom' | 'newline'> & Partial<Pick<MarkdownSnapshot, 'doc' | 'source'>> | null) {
 	if (format?.doc && format.source && doc.eq(format.doc)) return format.source
-	const parts: string[] = format?.bom ? ['\uFEFF'] : []
-	// Slice at document positions, keeping surrogate pairs together across Blob parts.
-	for (let start = 0; start < doc.length;) {
-		let end = Math.min(start + chunkBytes, doc.length)
-		if (end < doc.length && /[\uD800-\uDBFF]/.test(doc.sliceString(end - 1, end))) end++
-		parts.push(doc.sliceString(start, end, format?.newline ?? '\n'))
-		start = end
-	}
-	return new Blob(parts, { type: 'text/markdown;charset=utf-8' })
+	const body = encodedText(doc, format?.newline ?? '\n')
+	return new Blob(format?.bom ? ['\uFEFF', body] : [body], { type: 'text/markdown;charset=utf-8' })
 }
 
 async function sameFile(original: Blob, current: File) {

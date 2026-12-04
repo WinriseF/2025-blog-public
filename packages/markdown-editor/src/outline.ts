@@ -1,8 +1,9 @@
 import { ensureSyntaxTree, syntaxTree } from '@codemirror/language'
 import { EditorView, ViewPlugin } from '@codemirror/view'
 import { Facet, type EditorState } from '@codemirror/state'
-import type { SyntaxNode } from '@lezer/common'
-import { headingAttributes } from './dialects'
+import type { SyntaxNode, Tree } from '@lezer/common'
+import { visitOutline } from './segmented-parser'
+import { abbreviation, headingAttributes } from './dialects'
 
 export const noteNavigation = Facet.define<{
 	open?: (href: string, wiki: boolean) => void
@@ -11,7 +12,7 @@ export const noteNavigation = Facet.define<{
 
 export type Heading = { from: number; level: number; title: string; id: string; explicit: boolean }
 
-export function frontMatterEnd(state: EditorState) {
+function frontMatterEnd(state: EditorState) {
 	if (state.doc.lines < 3 || state.doc.line(1).text !== '---' || !/^[\w.-]+\s*:/.test(state.doc.line(2).text)) return 0
 	let end = state.doc.line(1).to
 	for (const line of state.doc.iterLines(2)) {
@@ -38,7 +39,7 @@ export function headingParts(node: SyntaxNode, state: EditorState) {
 }
 
 // Read the heading's visible label without copying link destinations or formatting delimiters into the outline.
-export function headingTitle(node: SyntaxNode, state: EditorState, from: number, to: number): string {
+function headingTitle(node: SyntaxNode, state: EditorState, from: number, to: number): string {
 	let pos = from, title = ''
 	node.cursor().iterate(part => {
 		const { from: start, to: end } = part
@@ -50,6 +51,70 @@ export function headingTitle(node: SyntaxNode, state: EditorState, from: number,
 		}
 	})
 	return (title + state.sliceDoc(pos, to)).trim()
+}
+
+type Reference = { href: string; title: string | null }
+export const referenceId = (label: string) => label.trim().replace(/\s+/g, ' ').toLowerCase()
+export const unquoteUrl = (url: string) => url.replace(/^<|>$/g, '').replace(/\\([!-/:-@\[-`{-~])/g, '$1')
+
+function collectHeadings(state: EditorState, tree: Tree, metadataEnd: number) {
+	const headings: Heading[] = []
+	const explicit = new Set<string>()
+	visitOutline(tree, 'headings', metadataEnd, node => {
+		if (/^(ATX|Setext)Heading\d$/.test(node.name)) {
+			const { start, titleEnd, attributes } = headingParts(node.node, state)
+			const title = headingTitle(node.node, state, start, titleEnd)
+			const id = attributes.id ?? title.toLowerCase().replace(/[^\p{L}\p{N}_\s-]/gu, '').trim().replace(/\s+/g, '-')
+			if (attributes.id) explicit.add(id)
+			headings.push({ from: start, level: Number(node.name.slice(-1)), title, id, explicit: !!attributes.id })
+		}
+	})
+	// Reserve the author's IDs before assigning generated ones in document order.
+	const used = explicit, suffixes = new Map<string, number>()
+	for (const heading of headings) {
+		if (heading.explicit) continue
+		const base = heading.id
+		let n = suffixes.get(base) ?? 0
+		while (used.has(heading.id)) heading.id = base + '-' + ++n
+		suffixes.set(base, n)
+		used.add(heading.id)
+	}
+	return headings
+}
+
+export function documentIndex(state: EditorState, tree: Tree) {
+	const links: Record<string, Reference> = Object.create(null)
+	const abbreviations: Record<string, string> = Object.create(null)
+	const contents: number[] = []
+	const metadataEnd = frontMatterEnd(state)
+	visitOutline(tree, 'definitions', metadataEnd, node => {
+		if (node.name === 'TableOfContents') {
+			contents.push(node.from)
+		} else if (node.name === 'AbbreviationDefinition') {
+			const match = abbreviation.exec(state.sliceDoc(node.from, node.to))!
+			abbreviations[match[1]] = match[2]
+		} else if (node.name === 'LinkReference') {
+			const label = node.node.getChild('LinkLabel'),
+				url = node.node.getChild('URL'),
+				title = node.node.getChild('LinkTitle')
+			if (label && url)
+				links[referenceId(state.sliceDoc(label.from + 1, label.to - 1))] ??= {
+					href: unquoteUrl(state.sliceDoc(url.from, url.to)),
+					title: title ? state.sliceDoc(title.from + 1, title.to - 1) : null
+				}
+		}
+	})
+	const names = Object.keys(abbreviations).sort((a, b) => b.length - a.length)
+	const alternatives = names.map(name => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')
+	const pattern = alternatives ? new RegExp('(?<![\\p{L}\\p{N}_])(?:' + alternatives + ')(?![\\p{L}\\p{N}_])', 'gu') : null
+	let headings: Heading[] | undefined, headingsKey: string | undefined
+	return {
+		links, abbreviations, pattern, contents,
+		get headings() { return headings ??= collectHeadings(state, tree, metadataEnd) },
+		linksKey: JSON.stringify(links),
+		abbreviationsKey: JSON.stringify(abbreviations),
+		get headingsKey() { return headingsKey ??= JSON.stringify(this.headings) }
+	}
 }
 
 export function goToHeading(view: EditorView, from: number) {

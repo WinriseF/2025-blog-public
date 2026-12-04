@@ -9,6 +9,7 @@ import { EditorView, keymap } from '@codemirror/view'
 import { basicMarkdown } from './markdown'
 import { presentation, type MarkdownFeature } from './projection'
 import { portalHost, ReactWidget, type Portal } from './widget'
+import { segmentedMarkdown } from './segmented-parser'
 import { noteNavigation } from './outline'
 import { MarkdownView } from './view'
 import { writingKeys } from './writing'
@@ -32,6 +33,12 @@ export function MarkdownEditor({ edits, value, onChange, readOnly = false, class
 	const [portals, setPortals] = useState(() => new Map<HTMLElement, Portal>())
 	useLayoutEffect(() => {
 		const all = [basicMarkdown, ...features]
+		const language = markdown({
+			base: markdownLanguage,
+			addKeymap: false,
+			completeHTMLTags: false,
+			extensions: [fenceEditing.parser, ...all.flatMap(feature => feature.parser ? [feature.parser] : [])]
+		})
 		const searchHost = document.createElement('div')
 		searchHost.className = 'md-search-host'
 		const searchContainer = document.createElement('div')
@@ -45,7 +52,7 @@ export function MarkdownEditor({ edits, value, onChange, readOnly = false, class
 			parent: host.current!,
 			doc: current.current.value,
 			extensions: [
-				markdown({ base: markdownLanguage, addKeymap: false, completeHTMLTags: false, extensions: [fenceEditing.parser, ...all.flatMap(f => (f.parser ? [f.parser] : []))] }),
+				segmentedMarkdown(language),
 				EditorView.lineWrapping,
 				EditorView.viewportLineCount.of(150),
 				blockEdits.of(edits ?? new BlockEdits()),

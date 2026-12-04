@@ -1,78 +1,22 @@
 import { syntaxTree } from '@codemirror/language'
 import { searchPanelOpen } from '@codemirror/search'
-import { EditorSelection, Facet, RangeSet, StateEffect, StateField, type EditorState, type Extension, type Range } from '@codemirror/state'
-import { BlockWrapper, Decoration, EditorView, keymap, type DecorationSet } from '@codemirror/view'
+import { EditorSelection, Facet, RangeSet, StateEffect, StateField, type ChangeSet, type EditorState, type Extension, type Range } from '@codemirror/state'
+import { BlockWrapper, Decoration, EditorView, ViewPlugin, keymap, type DecorationSet } from '@codemirror/view'
 import type { SyntaxNode, Tree } from '@lezer/common'
 import type { MarkdownExtension } from '@lezer/markdown'
-import { abbreviation } from './dialects'
-import { documentNavigation, frontMatterEnd, headingParts, headingTitle, type Heading } from './outline'
+import { blockAt, blocksInWindow, groupedSpans, offscreenHeights, restoreWidgetHeights, type Block, type Span } from './block-window'
+import { blockEdits } from './block-edit'
+import { documentNavigation, documentIndex } from './outline'
 
 // Rules use Lezer source positions. Returning false claims the node and its children.
 export type NodeRule = (node: SyntaxNode, display: Display, to: number) => void | false
 export type MarkdownFeature = {
 	rules?: Record<string, NodeRule>
 	parser?: MarkdownExtension
+	// If specified, only nodes of this type can open or close a multi-block group.
+	groupCandidate?: string
 	groupBlocks?: (blocks: Block[], state: EditorState) => Block[]
 	extensions?: Extension
-}
-
-type Reference = { href: string; title: string | null }
-export const referenceId = (label: string) => label.trim().replace(/\s+/g, ' ').toLowerCase()
-export const unquoteUrl = (url: string) => url.replace(/^<|>$/g, '').replace(/\\([!-/:-@\[-`{-~])/g, '$1')
-
-function documentIndex(state: EditorState, tree: Tree) {
-	const links: Record<string, Reference> = Object.create(null)
-	const abbreviations: Record<string, string> = Object.create(null)
-	const headings: Heading[] = []
-	const contents: number[] = []
-	const explicit = new Set<string>()
-	const metadataEnd = frontMatterEnd(state)
-	tree.iterate({
-		enter(node) {
-			if (node.to <= metadataEnd) return false
-			if (/^(ATX|Setext)Heading\d$/.test(node.name)) {
-				const { start, titleEnd, attributes } = headingParts(node.node, state)
-				const title = headingTitle(node.node, state, start, titleEnd)
-				const id = attributes.id ?? title.toLowerCase().replace(/[^\p{L}\p{N}_\s-]/gu, '').trim().replace(/\s+/g, '-')
-				if (attributes.id) explicit.add(id)
-				headings.push({ from: start, level: Number(node.name.slice(-1)), title, id, explicit: !!attributes.id })
-			} else if (node.name === 'TableOfContents') {
-				contents.push(node.from)
-			} else if (node.name === 'AbbreviationDefinition') {
-				const match = abbreviation.exec(state.sliceDoc(node.from, node.to))!
-				abbreviations[match[1]] = match[2]
-			} else if (node.name === 'LinkReference') {
-				const label = node.node.getChild('LinkLabel'),
-					url = node.node.getChild('URL'),
-					title = node.node.getChild('LinkTitle')
-				if (label && url)
-					links[referenceId(state.sliceDoc(label.from + 1, label.to - 1))] ??= {
-						href: unquoteUrl(state.sliceDoc(url.from, url.to)),
-						title: title ? state.sliceDoc(title.from + 1, title.to - 1) : null
-					}
-			}
-			return ['Document', 'Blockquote', 'BulletList', 'OrderedList', 'ListItem'].includes(node.name)
-		}
-	})
-	// Reserve the author's IDs before assigning generated ones in document order.
-	const used = explicit, suffixes = new Map<string, number>()
-	for (const heading of headings) {
-		if (heading.explicit) continue
-		const base = heading.id
-		let n = suffixes.get(base) ?? 0
-		while (used.has(heading.id)) heading.id = base + '-' + ++n
-		suffixes.set(base, n)
-		used.add(heading.id)
-	}
-	const names = Object.keys(abbreviations).sort((a, b) => b.length - a.length)
-	const alternatives = names.map(name => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')
-	const pattern = alternatives ? new RegExp('(?<![\\p{L}\\p{N}_])(?:' + alternatives + ')(?![\\p{L}\\p{N}_])', 'gu') : null
-	return {
-		links, abbreviations, pattern, headings, contents,
-		linksKey: JSON.stringify(links),
-		abbreviationsKey: JSON.stringify(abbreviations),
-		headingsKey: contents.length ? JSON.stringify(headings) : ''
-	}
 }
 
 const hidden = Decoration.replace({})
@@ -148,28 +92,14 @@ export function selectPreview(view: EditorView, anchor: number, head: number) {
 	view.focus()
 }
 const composition = StateEffect.define<boolean>()
-export type Block = { node: SyntaxNode; from: number; to: number }
-function blocksOf(state: EditorState, tree: Tree, features: readonly MarkdownFeature[]) {
-	const blocks: Block[] = []
-	for (let node = tree.topNode.firstChild; node; node = node.nextSibling) {
-		blocks.push({ node, from: state.doc.lineAt(node.from).from, to: node.to })
-	}
-	return features.reduce((current, feature) => feature.groupBlocks?.(current, state) ?? current, blocks)
-}
-
-function blockAt(blocks: Block[], pos: number | null) {
-	if (pos === null) return
-	let lo = 0,
-		hi = blocks.length
-	while (lo < hi) {
-		const mid = (lo + hi) >>> 1
-		if (blocks[mid].to < pos) lo = mid + 1
-		else hi = mid
-	}
-	if (blocks[lo]?.from <= pos) return blocks[lo]
-}
+export type { Block } from './block-window'
+const setWindow = StateEffect.define<Span>()
 
 type Presentation = {
+	pinned?: number
+	window: Span
+	spans: Span[]
+	heights: DecorationSet
 	tree: Tree
 	blocks: Block[]
 	index: ReturnType<typeof documentIndex>
@@ -178,7 +108,64 @@ type Presentation = {
 	head: number | null
 	focused: boolean
 	searching: boolean
-	composing: boolean
+	deferred: 'composition' | 'parse' | null
+}
+
+function includeBlocksAt(target: Set<Block>, blocks: Block[], positions: (number | null)[]) {
+	for (const pos of positions) {
+		const block = blockAt(blocks, pos)
+		if (block) target.add(block)
+	}
+}
+
+function blocksToRepaint(old: Presentation, blocks: Block[], index: Presentation['index'], head: number | null, changes: ChangeSet) {
+	const erase = new Set<Block>()
+	const draw = new Set<Block>()
+	if (blocks !== old.blocks) {
+		const reusable = new Map<number, Block>()
+		const sameDefinitions = index.linksKey === old.index.linksKey && index.abbreviationsKey === old.index.abbreviationsKey
+		for (const block of old.blocks) {
+			erase.add(block)
+			if (sameDefinitions && !changes.touchesRange(block.from, block.to)) reusable.set(changes.mapPos(block.from, 1), block)
+		}
+		for (const block of blocks) {
+			const match = reusable.get(block.from)
+			if (match && changes.mapPos(match.to) === block.to && block.node.tree && match.node.tree === block.node.tree) erase.delete(match)
+			else draw.add(block)
+		}
+		if (old.index !== index) {
+			includeBlocksAt(erase, old.blocks, old.index.contents)
+			includeBlocksAt(draw, blocks, index.contents)
+		}
+	}
+	// Moving the caret only invalidates the blocks it enters and leaves.
+	includeBlocksAt(erase, old.blocks, [old.head, head === null ? null : changes.invertedDesc.mapPos(head)])
+	includeBlocksAt(draw, blocks, [head, old.head === null ? null : changes.mapPos(old.head)])
+	return { erase, draw }
+}
+
+function replaceDecorations(previous: Presentation, erase: Set<Block>, next: Display, changes: ChangeSet) {
+	let { marks, groups } = previous
+	const removed = [...erase].sort((a, b) => a.from - b.from)
+	for (let i = 0; i < removed.length; i++) {
+		const { from } = removed[i]
+		let to = removed[i].to
+		while (i + 1 < removed.length && removed[i + 1].from <= to + 1) to = removed[++i].to
+		const filter = { filterFrom: from, filterTo: to, filter: (start: number) => start < from || start > to }
+		marks = marks.update(filter)
+		groups = groups.update(filter)
+	}
+	return {
+		marks: marks.map(changes).update({ add: next.marks, sort: true }),
+		groups: groups.map(changes).update({ add: next.groups, sort: true })
+	}
+}
+
+function editingState(state: EditorState, focused: boolean) {
+	const searching = searchPanelOpen(state) && !state.selection.main.empty
+	const head = focused || searching ? state.selection.main.head : null
+	const pinned = state.facet(blockEdits).position ?? head ?? undefined
+	return { searching, head, pinned }
 }
 
 export function presentation(features: readonly MarkdownFeature[]): Extension {
@@ -198,79 +185,88 @@ export function presentation(features: readonly MarkdownFeature[]): Extension {
 		return display
 	}
 
-	function initial(state: EditorState, focused = false): Presentation {
-		const tree = syntaxTree(state),
-			blocks = blocksOf(state, tree, features),
-			index = documentIndex(state, tree)
-		const searching = searchPanelOpen(state) && !state.selection.main.empty
-		const head = focused || searching ? state.selection.main.head : null
+	function initial(state: EditorState, focused = false, region?: Span): Presentation {
+		const lineCount = state.facet(EditorView.viewportLineCount) || state.doc.lines
+		const window = region ?? { from: 0, to: state.doc.line(Math.min(state.doc.lines, lineCount)).to }
+		const { searching, head, pinned } = editingState(state, focused)
+		const tree = syntaxTree(state), spans = groupedSpans(state, tree, features)
+		const blocks = blocksInWindow(state, tree, spans, window, pinned)
+		const index = documentIndex(state, tree)
 		const { marks, groups } = paint(state, blocks, head, index)
-		return { tree, blocks, index, head, focused, searching, composing: false, marks: Decoration.set(marks, true), groups: BlockWrapper.set(groups, true) }
+		return {
+			tree, spans, window, pinned, blocks, index, head, focused, searching,
+			deferred: null,
+			heights: Decoration.none,
+			marks: Decoration.set(marks, true),
+			groups: BlockWrapper.set(groups, true)
+		}
 	}
 	const field = StateField.define<Presentation>({
 		create: state => initial(state),
 		update(old, tr) {
 			const focused = tr.effects.find(e => e.is(focus))?.value ?? old.focused
-			const composing = tr.effects.find(e => e.is(composition))?.value ?? old.composing
-			// Preserve the composing DOM until the browser commits the candidate.
-			if (composing) return { ...old, composing, focused, marks: old.marks.map(tr.changes), groups: old.groups.map(tr.changes) }
-			if (old.composing) return initial(tr.state, focused)
-			const searching = searchPanelOpen(tr.state) && !tr.state.selection.main.empty
-			const head = focused || searching ? tr.state.selection.main.head : null
+			const composing = tr.effects.find(e => e.is(composition))?.value ?? (old.deferred === 'composition')
+			const mappedWindow = tr.docChanged ? { from: tr.changes.mapPos(old.window.from), to: tr.changes.mapPos(old.window.to) } : old.window
+			const window = tr.effects.find(e => e.is(setWindow))?.value ?? mappedWindow
 			const tree = syntaxTree(tr.state)
-			const changed = tr.docChanged || tree !== old.tree
-			if (!changed && head === old.head && searching === old.searching && !(searching && tr.selection)) return old
-			const blocks = changed ? blocksOf(tr.state, tree, features) : old.blocks
-			const index = changed ? documentIndex(tr.state, tree) : old.index
-			const erase = new Set<Block>(),
-				draw = new Set<Block>()
-			if (changed) {
-				const reusable = new Map<number, Block>()
-				const sameDefinitions = index.linksKey === old.index.linksKey && index.abbreviationsKey === old.index.abbreviationsKey
-				for (const block of old.blocks) {
-					erase.add(block)
-					if (sameDefinitions && !tr.changes.touchesRange(block.from, block.to)) reusable.set(tr.changes.mapPos(block.from, 1), block)
-				}
-				for (const block of blocks) {
-					const match = reusable.get(block.from)
-					if (match && tr.changes.mapPos(match.to) === block.to && block.node.tree && match.node.tree === block.node.tree) erase.delete(match)
-					else draw.add(block)
-				}
-				if (index.contents.length && old.index.headingsKey !== index.headingsKey) {
-					for (const pos of old.index.contents) erase.add(blockAt(old.blocks, pos)!)
-					for (const pos of index.contents) draw.add(blockAt(blocks, pos)!)
-				}
+			// A time-sliced parse can temporarily end before the edited block. Keep
+			// its mapped presentation until the parser covers the visible source.
+			const overlap = window.to >= mappedWindow.from && window.from <= mappedWindow.to
+			const waiting = tree.length < window.to && overlap &&
+				(old.deferred || tr.docChanged && old.tree.length >= old.window.to && tr.changes.touchesRange(old.window.from, old.window.to) !== 'cover')
+			if (composing || waiting) return {
+				...old, deferred: composing ? 'composition' : 'parse', focused, window,
+				heights: old.heights.map(tr.changes), marks: old.marks.map(tr.changes), groups: old.groups.map(tr.changes)
 			}
-			// Moving the caret only invalidates the blocks it enters and leaves.
-			for (const pos of [old.head, head === null ? null : tr.changes.invertedDesc.mapPos(head)]) {
-				const block = blockAt(old.blocks, pos)
-				if (block) erase.add(block)
-			}
-			for (const pos of [head, old.head === null ? null : tr.changes.mapPos(old.head)]) {
-				const block = blockAt(blocks, pos)
-				if (block) draw.add(block)
-			}
+			if (old.deferred) return initial(tr.state, focused, window)
+			const { searching, head, pinned } = editingState(tr.state, focused)
+			const parsed = tr.docChanged || tree !== old.tree
+			const outside = (pos?: number) => pos !== undefined && (pos < window.from || pos > window.to)
+			const rebuildBlocks = parsed || window.from !== old.window.from || window.to !== old.window.to ||
+				pinned !== old.pinned && (outside(pinned) || outside(old.pinned))
+			if (!rebuildBlocks && head === old.head && searching === old.searching && !(searching && tr.selection)) return old
+			const spans = parsed ? groupedSpans(tr.state, tree, features) : old.spans
+			const blocks = rebuildBlocks ? blocksInWindow(tr.state, tree, spans, window, pinned) : old.blocks
+			const index = parsed ? documentIndex(tr.state, tree) : old.index
+			const { erase, draw } = blocksToRepaint(old, blocks, index, head, tr.changes)
+			let heights = old.heights
+			if (tr.docChanged) heights = Decoration.none
+			else if (rebuildBlocks) heights = offscreenHeights(old.heights, old.marks, erase, blocks, window, pinned)
+
 			const next = paint(tr.state, draw, head, index)
-			let { marks, groups } = old
-			const removed = [...erase].sort((a, b) => a.from - b.from)
-			for (let i = 0; i < removed.length; i++) {
-				const { from } = removed[i]
-				let to = removed[i].to
-				while (i + 1 < removed.length && removed[i + 1].from <= to + 1) to = removed[++i].to
-				const filter = { filterFrom: from, filterTo: to, filter: (start: number) => start < from || start > to }
-				marks = marks.update(filter)
-				groups = groups.update(filter)
-			}
+			if (!tr.docChanged) restoreWidgetHeights(next.marks, old.heights)
 			return {
-				tree, blocks, index, head, focused, searching, composing,
-				marks: marks.map(tr.changes).update({ add: next.marks, sort: true }),
-				groups: groups.map(tr.changes).update({ add: next.groups, sort: true })
+				tree, spans, window, pinned, heights, blocks, index, head, focused, searching, deferred: null,
+				...replaceDecorations(old, erase, next, tr.changes)
 			}
 		},
-		provide: f => [prefixes.from(f, s => s.marks), EditorView.decorations.from(f, s => s.marks), EditorView.blockWrappers.from(f, s => s.groups)]
+		provide: field => [
+			prefixes.from(field, s => s.marks),
+			EditorView.decorations.from(field, s => s.marks),
+			EditorView.decorations.from(field, s => s.heights),
+			EditorView.blockWrappers.from(field, s => s.groups)
+		]
 	})
 	return [
 		field,
+		ViewPlugin.define(view => {
+			let queued = false, destroyed = false
+			function sync() {
+				if (queued) return
+				queued = true
+				queueMicrotask(() => {
+					queued = false
+					if (destroyed) return
+					const { from, to } = view.viewport, old = view.state.field(field).window
+					if (from !== old.from || to !== old.to) view.dispatch({ effects: setWindow.of({ from, to }) })
+				})
+			}
+			sync()
+			return {
+				update(update) { if (update.viewportChanged || update.docChanged) sync() },
+				destroy() { destroyed = true }
+			}
+		}),
 		documentNavigation(state => state.field(field).index.headings),
 		keymap.of([
 			{ key: 'Home', mac: 'Mod-ArrowLeft', run: v => lineStart(v, false), shift: v => lineStart(v, true) },

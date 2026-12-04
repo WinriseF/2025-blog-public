@@ -17,6 +17,8 @@ export class BlockEdits {
 	private active?: Draft
 	constructor(private readonly notify: (dirty: boolean) => void = () => {}) {}
 
+	get position() { return this.active?.start }
+
 	resume(start: number, source: string) {
 		const draft = this.active
 		if (draft && !draft.input.isConnected && draft.start === start && draft.source === source) {
