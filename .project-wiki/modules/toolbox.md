@@ -13,7 +13,7 @@ The SQLite viewer is the last card on the toolbox landing page, immediately afte
 | Compression | `src/app/toolbox/compress/`, `src/lib/image-compress/`, `src/lib/video-compress/` |
 | ZIP packaging and extraction | `src/app/toolbox/zip/`, `src/lib/zip-packer.ts`, `tests/zip-packer.test.ts` |
 | Office compression | `src/app/toolbox/compress/office-compress-panel.tsx`, `src/lib/office-compress/`, `src/lib/zip-runtime.ts`, `tests/toolbox/office-compress.test.ts` |
-| Markdown preview | `src/app/toolbox/markdown/` |
+| Markdown editor | `packages/markdown-editor/src/`, `src/app/toolbox/markdown-tool.tsx`, `src/app/toolbox/markdown/`, `src/lib/markdown-drafts.ts`, `tests/markdown-editor/` |
 | SQLite viewer | `src/app/toolbox/database/`, `src/lib/database/`, `tests/database/` |
 | Passwords | `password-generator-tool.tsx`, `src/lib/password-generator.ts` |
 | Face masking | `face-mask-*`, `src/lib/face-mask/` |
@@ -22,6 +22,10 @@ The SQLite viewer is the last card on the toolbox landing page, immediately afte
 | Agent center | `src/app/toolbox/agent/` |
 
 ## Main Flow
+
+The Markdown editor keeps the Markdown source as the working document. Enter completes a typed code fence at the cursor. Cross-paragraph formatting and rectangular table pastes each use one undo step. Search and replace operate on the source, including content displayed inside rendered blocks.
+
+The tool stores recovery copies in IndexedDB. Each editing tab holds a Web Lock on its draft so other tabs offer only inactive drafts for recovery or discard. Restoring a draft brings it into the editor. Saving to the original file is a separate action that checks the on-disk contents against the version originally opened.
 
 Compression and OCR use Workers; face masking uses local Canvas; password generation uses browser cryptography; Markdown preview is local. Image compression validates magic bytes and animated containers before decode, inspects EXIF/ICC data, normalizes orientation through the browser image decoder at full resolution, classifies a bounded thumbnail, and evaluates a bounded candidate preview before choosing an output. JPEG XL uses the pinned libjxl decoder because Chromium cannot be assumed to display it natively. UI classification requires both substantial flat area and dense edges so textured photos do not inherit screenshot settings. Quality comparison resizes both references through the same browser path; original fallback messages distinguish insufficient gain and quality rejection, while codec load or encode failures fail the task. A stable job ID owns each result. Workers process one image at a time, are reused to retain lazily loaded codecs, and are terminated for hard cancellation; stale compatibility-decode callbacks are ignored after a slot is replaced. Unknown/low-memory devices, AVIF/JXL work, unknown-size inputs, and images over 24 MP run one job, while capable desktops may run two smaller jobs. Candidates that fail the quality gate are never returned. Auto/keep mode preserves the original when an ICC profile cannot be classified safely. A main-thread decode fallback exists only for browsers without Worker `createImageBitmap` or `OffscreenCanvas`; encoding always stays in the Worker.
 

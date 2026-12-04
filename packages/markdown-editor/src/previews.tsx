@@ -1,6 +1,5 @@
 import { Decoration } from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
-import type { MarkdownConfig } from '@lezer/markdown'
 import DOMPurify from 'dompurify'
 import type { ReactNode } from 'react'
 import { selectPreview } from './projection'
@@ -8,6 +7,7 @@ import { groupDetails } from './details'
 import { linkInfo } from './markdown'
 import type { Display, MarkdownFeature, NodeRule } from './projection'
 import { ReactWidget } from './widget'
+import { mathParser, formulaRule } from './formula'
 
 export function preview(
 	node: Pick<SyntaxNode, 'from' | 'to'>,
@@ -44,35 +44,6 @@ export function preview(
 		)
 }
 
-// Keep math lines opaque to Markdown, including blank lines and TeX list-like syntax.
-const math: MarkdownConfig = {
-	defineNodes: [{ name: 'DisplayMath', block: true }, { name: 'MathDraft', block: true }, 'MathLine'],
-	parseBlock: [
-		{
-			name: 'DisplayMath',
-			parse(cx, line) {
-				if (line.text.slice(line.pos).trimEnd() !== '$$') return false
-				const from = cx.lineStart + line.pos,
-					nested = cx.depth > 1
-				let end = cx.lineStart + line.text.length
-				const body = []
-				while (cx.nextLine()) {
-					if (nested && !line.basePos && line.text.trim()) break
-					end = cx.lineStart + line.text.length
-					if (line.text.slice(line.pos).trimEnd() === '$$') {
-						cx.addElement(cx.elt('DisplayMath', from, end, body))
-						cx.nextLine()
-						return true
-					}
-					body.push(cx.elt('MathLine', cx.lineStart + line.basePos, end))
-				}
-				cx.addElement(cx.elt('MathDraft', from, end))
-				return true
-			}
-		}
-	]
-}
-
 type Renderers = {
 	image: (url: string, alt: string) => ReactNode
 	math: (tex: string) => ReactNode
@@ -90,7 +61,7 @@ export function renderedMarkdown(render: Renderers): MarkdownFeature {
 		return false
 	}
 	return {
-		parser: math,
+		parser: mathParser,
 		groupBlocks: groupDetails,
 		rules: {
 			HTMLTag(node, d) {
@@ -150,18 +121,7 @@ export function renderedMarkdown(render: Renderers): MarkdownFeature {
 				})
 				return false
 			},
-			DisplayMath(node, d) {
-				const first = d.state.doc.lineAt(node.from)
-				const tex = node
-					.getChildren('MathLine')
-					.map(line => d.text(line))
-					.join('\n')
-				if (d.active(node)) d.wrap(node, 'pre', 2)
-				const start = Math.min(first.to + 1, node.to) - node.from
-				const formula = render.math(tex)
-				preview(node, d, () => formula, { selection: [start, start] })
-				return false
-			}
+			DisplayMath: formulaRule(render.math)
 		}
 	}
 }

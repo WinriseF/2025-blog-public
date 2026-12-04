@@ -563,7 +563,7 @@ try {
 	const formula = markdownEditor.locator('.md-formula math')
 	await formula.nth(1).waitFor()
 	await formula.first().click()
-	await markdownEditor.getByText('x^2', {exact:true}).waitFor()
+	assert.equal(await markdownEditor.getByRole('textbox', {name:'公式正文'}).inputValue(), 'x^2\n\n+ y^2')
 
 	const imageUrl = 'data:image/svg+xml;base64,' + Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"/>').toString('base64')
 	const imageSource = `![内联](${imageUrl})\n\n[![引用][图]](#tables)\n\n[图]:\n  <${imageUrl}>\n  "图片标题"\n\n后文\n\n## 数据 {#tables}`

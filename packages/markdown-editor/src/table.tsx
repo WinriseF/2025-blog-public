@@ -4,6 +4,11 @@ import { dialectTags } from './dialects'
 import { marked, type Lexer } from 'marked'
 import { Decoration } from '@codemirror/view'
 import type { MarkdownFeature, Display } from './projection'
+import { EditorState } from '@codemirror/state'
+import { syntaxTree } from '@codemirror/language'
+import { leaveBlock } from './writing'
+import { clipboardGrid, encodeCell } from './table-paste'
+import { patchBlock, blockedReplacement } from './block-edit'
 import { ReactWidget } from './widget'
 import { flushSync } from 'react-dom'
 import DOMPurify from 'dompurify'
@@ -41,6 +46,16 @@ function cellMarkup(cell: SyntaxNode, text: string) {
 
 type CellValue = { from: number; text: string; markup: string }
 
+function cellEdit(line: string, cell: CellValue, value: string) {
+	const text = cell.text.trim()
+	const leading = cell.text.length - cell.text.trimStart().length
+	const from = cell.from + (text ? leading : Math.floor(leading / 2))
+	const to = from + text.length
+	// Keep the following column delimiter unescaped in compact rows.
+	const insert = value.endsWith('\\') && line[to] === '|' ? value + ' ' : value
+	return { from, to, insert }
+}
+
 // Keep row padding for edits. Lezer already identifies the real pipes and inline syntax.
 function tableRows(table: SyntaxNode, raw: string) {
 	const rows = [table.getChild('TableHeader')!, table.getChild('TableDelimiter')!, ...table.getChildren('TableRow')]
@@ -68,7 +83,7 @@ function tableRows(table: SyntaxNode, raw: string) {
 	})
 }
 
-function Cell({ cell, lexer, readOnly, write }: { cell?: CellValue; lexer: Lexer; readOnly: boolean; write: (text: string) => void }) {
+function Cell({ cell, lexer, readOnly, write, paste }: { cell?: CellValue; lexer: Lexer; readOnly: boolean; write: (text: string) => void; paste: (grid: string[][]) => void }) {
 	const ref = useRef<HTMLSpanElement>(null)
 
 	// A literal pipe following N backslashes has 2N + 1 backslashes in a table row.
@@ -93,17 +108,20 @@ function Cell({ cell, lexer, readOnly, write }: { cell?: CellValue; lexer: Lexer
 			onBlur={({ currentTarget: cell }) => {
 				cell.innerHTML = html
 			}}
-			onInput={event => write((event.currentTarget.textContent ?? '').replace(/\r?\n/g, ' ').replace(/(\\*)\|/g, (_, slashes: string) => slashes + slashes + '\\|'))}
+			onInput={event => write(encodeCell((event.currentTarget.textContent ?? '').replace(/\r?\n/g, ' ')))}
 			onPaste={event => {
 				event.preventDefault()
+				if (readOnly) return
+				const grid = clipboardGrid(event.clipboardData.getData('text/plain'))
+				if (grid) { paste(grid); return }
 				document.execCommand('insertText', false, event.clipboardData.getData('text/plain').replace(/\r?\n/g, ' '))
 			}}
 		/>
 	)
 }
 
-type Props = { view: EditorView; dom: HTMLElement; raw: string; links: Display['links']; table: SyntaxNode; readOnly: boolean }
-function EditableTable({ view, dom, raw, links, table, readOnly }: Props) {
+type Props = { hit?: [number, number]; view: EditorView; dom: HTMLElement; raw: string; links: Display['links']; table: SyntaxNode; readOnly: boolean }
+function EditableTable({ hit, view, dom, raw, links, table, readOnly }: Props) {
 	const sizeButton = useRef<HTMLButtonElement>(null)
 	const [column, setColumn] = useState(0)
 	const [size, setSize] = useState<[number, number] | null>(null)
@@ -120,28 +138,50 @@ function EditableTable({ view, dom, raw, links, table, readOnly }: Props) {
 		return lexer
 	}, [links])
 	const patch = (start: number, end: number, insert: string) => {
-		if (view.state.readOnly) return
-		const at = view.posAtDOM(dom)
-		view.dispatch({ changes: { from: at + start, to: at + end, insert }, userEvent: 'input' })
+		patchBlock(view, view.posAtDOM(dom), raw, { from: start, to: end, insert })
 	}
 	const writeCell = (r: number, c: number, value: string) => {
 		const { line, start, cells } = rows[r]
 		const cell = cells[c]
 		if (cell) {
-			const text = cell.text.trim()
-			if (text === value.trim()) return
-			const leading = cell.text.length - cell.text.trimStart().length
-			const from = cell.from + (text ? leading : Math.floor(leading / 2))
-			const end = from + text.length
-			// Leave the column delimiter unescaped when a compact cell ends in a backslash.
-			const space = value.trimEnd().endsWith('\\') && line[end] === '|' ? ' ' : ''
-			patch(start + from, start + end, value.trim() + space)
+			const trimmed = value.trim()
+			if (cell.text.trim() === trimmed) return
+			const { from, to, insert } = cellEdit(line, cell, trimmed)
+			patch(start + from, start + to, insert)
 		} else {
 			const row = cells.map(cell => cell.text)
 			while (row.length < c) row.push(' ')
 			row.push(' ' + value.trim() + ' ')
 			patch(start, start + line.length, tableRow(row))
 		}
+	}
+	const pasteGrid = (r: number, c: number, grid: string[][]) => {
+		const cols = grid.reduce((n, line) => Math.max(n, c + line.length), width)
+		const first = r === 0 ? 0 : r - 1
+		const count = Math.max(height, first + grid.length)
+		if (cols * count > width * height + Math.max(10000, width, height)) {
+			window.alert('粘贴区域超过本次表格扩展上限')
+			return
+		}
+		const prefix = raw.slice(rows[0].line.length + 1, rows[1].start)
+		const result: string[] = []
+		for (let i = 0; i <= count; i++) {
+			const row = rows[i]
+			const data = i === 1 ? undefined : grid[(i === 0 ? 0 : i - 1) - first]
+			let line = row?.line ?? '|'
+			const cells = row?.cells ?? []
+			if (data) for (let j = Math.min(cells.length, c + data.length) - 1; j >= c; j--) {
+				const { from, to, insert } = cellEdit(line, cells[j], encodeCell(data[j - c]))
+				line = line.slice(0, from) + insert + line.slice(to)
+			}
+			if (cols > width || data || !row) for (let j = cells.length; j < cols; j++) {
+				if (j === cells.length && !/(?:^|[^\\])(?:\\\\)*\|\s*$/.test(line)) line += line.endsWith('\\') ? ' |' : '|'
+				line += ' ' + (i === 1 ? '---' : encodeCell(data?.[j - c] ?? '')) + ' |'
+			}
+			const gap = i === 0 ? '' : row ? raw.slice(rows[i - 1].start + rows[i - 1].line.length, row.start) : '\n' + prefix
+			result.push(gap, line)
+		}
+		patch(0, raw.length, result.join(''))
 	}
 	const resize = (cols: number, count: number) => {
 		const prefix = raw.slice(rows[0].line.length + 1, rows[1].start)
@@ -168,21 +208,25 @@ function EditableTable({ view, dom, raw, links, table, readOnly }: Props) {
 	}
 	const leave = (after: boolean) => {
 		const pos = view.posAtDOM(dom) + (after ? raw.length : 0)
-		const boundary = after ? pos === view.state.doc.length : pos === 0
-		view.dispatch({
-			changes: boundary ? { from: pos, insert: after ? '\n\n' : '\n' } : undefined,
-			selection: { anchor: boundary ? pos + (after ? 2 : 0) : pos + (after ? 1 : -1) }
-		})
-		view.focus()
+		leaveBlock(view, pos, after ? 1 : -1)
 	}
+	const matchedCell = (r: number, c: number) => {
+		const cell = rows[r].cells[c]
+		if (!hit || !cell) return false
+		const from = rows[r].start + cell.from
+		return hit[0] < from + cell.text.length && hit[1] > from
+	}
+	useLayoutEffect(() => {
+		dom.querySelector('.md-cell-match')?.scrollIntoView({ block: 'center', inline: 'nearest' })
+	}, [dom, hit?.[0], hit?.[1]])
 	const renderRow = (r: number) => {
 		const Tag = r === 0 ? 'th' : 'td'
 
 		return (
 			<tr key={r}>
 				{align.map((alignment, c) => (
-					<Tag key={c} style={{ textAlign: alignment ?? undefined }} onFocus={() => setColumn(c)}>
-						<Cell cell={rows[r].cells[c]} lexer={lexer} readOnly={readOnly} write={value => writeCell(r, c, value)} />
+					<Tag key={c} className={matchedCell(r, c) ? 'md-cell-match' : undefined} style={{ textAlign: alignment ?? undefined }} onFocus={() => setColumn(c)}>
+						<Cell cell={rows[r].cells[c]} lexer={lexer} readOnly={readOnly} write={value => writeCell(r, c, value)} paste={grid => pasteGrid(r, c, grid)} />
 					</Tag>
 				))}
 			</tr>
@@ -287,9 +331,29 @@ function EditableTable({ view, dom, raw, links, table, readOnly }: Props) {
 						;(e.shiftKey ? redo : undo)(view)
 						return
 					}
-					if (e.key === 'Escape') {
+					if (e.key === 'Escape' || ((e.metaKey || e.ctrlKey) && e.key === 'Enter')) {
 						e.preventDefault()
 						leave(true)
+						return
+					}
+					if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) {
+						const selection = window.getSelection()
+						const cell = e.target as HTMLElement
+						if (!selection?.isCollapsed || !selection.rangeCount || !cell.contains(selection.anchorNode)) return
+						const after = e.key === 'ArrowDown'
+						const range = selection.getRangeAt(0).cloneRange()
+						if (after) range.setEnd(cell, cell.childNodes.length)
+						else range.setStart(cell, 0)
+						const rects = Array.from(range.getClientRects()).filter(rect => rect.width > 0)
+						if (rects.length && rects.at(-1)!.top - rects[0].top > 2) return
+						e.preventDefault()
+						const next = index + (after ? width : -width)
+						if (next < 0 || next >= width * height) leave(after)
+						else {
+							move(next)
+							if (after) selection.collapseToStart()
+							else selection.collapseToEnd()
+						}
 						return
 					}
 					if (e.key !== 'Tab' && e.key !== 'Enter') return
@@ -308,17 +372,39 @@ function EditableTable({ view, dom, raw, links, table, readOnly }: Props) {
 	)
 }
 
+// Source search may replace cell text. Row separators and column delimiters
+// belong to the table commands, which update the entire structure atomically.
+const protectTableSearch = EditorState.transactionFilter.of(tr => {
+	if (!tr.isUserEvent('input.replace') || !tr.docChanged) return tr
+	let safe = true
+	tr.changes.iterChanges((from, to, start, end, inserted) => {
+		syntaxTree(tr.startState).iterate({ from, to, enter(node) {
+			if (node.name !== 'Table') return
+			if (to <= node.from || from >= node.to) return false
+			let cell = node.node.resolve(from, 1)
+			while (cell.parent && cell.name !== 'TableCell') cell = cell.parent
+			if (cell.name !== 'TableCell' || to > cell.to || inserted.lines > 1) safe = false
+			const pipes = (line: string) => [...line.matchAll(/(\\*)\|/g)].filter(m => m[1].length % 2 === 0).length
+			if (pipes(tr.startState.doc.lineAt(from).text) !== pipes(tr.newDoc.lineAt(start).text)) safe = false
+			return false
+		} })
+	})
+	return safe ? tr : { effects: blockedReplacement.of() }
+})
+
 export const editableTables: MarkdownFeature = {
+	extensions: protectTableSearch,
 	rules: {
 		Table(node, d) {
 			const raw = d.text(node), table = node.toTree().topNode, links = d.links
+			const hit = d.searchHit(node)
 			const widget = new ReactWidget(
 				'md-object',
-				raw + '\n' + d.index.linksKey,
-				ctx => <EditableTable {...ctx} raw={raw} table={table} links={links} />,
+				JSON.stringify([raw, d.index.linksKey, hit]),
+				ctx => <EditableTable {...ctx} hit={hit} raw={raw} table={table} links={links} />,
 				true
 			)
-			d.add(node.from, node.to, Decoration.replace({ widget, block: true, inclusiveStart: node.from > 0, inclusiveEnd: node.to < d.state.doc.length }))
+			d.add(node.from, node.to, Decoration.replace({ widget, mdObject: true, block: true, inclusiveStart: node.from > 0, inclusiveEnd: node.to < d.state.doc.length }))
 			return false
 		}
 	}

@@ -11,14 +11,18 @@ import { presentation, type MarkdownFeature } from './projection'
 import { portalHost, ReactWidget, type Portal } from './widget'
 import { noteNavigation } from './outline'
 import { MarkdownView } from './view'
+import { writingKeys } from './writing'
+import { fenceEditing } from './code-fence'
+import { documentSearch, searchShortcut } from './search'
+import { BlockEdits, blockEdits } from './block-edit'
 
 const enter = insertNewlineContinueMarkupCommand({ nonTightLists: false })
 const locked = new Compartment()
 const readMode = (on: boolean) => [EditorState.readOnly.of(on), EditorView.editable.of(!on)]
 const defaults: readonly MarkdownFeature[] = []
-export type EditorProps = { value: Text; onChange: (value: Text) => void; readOnly?: boolean; className?: string; features?: readonly MarkdownFeature[]; onOpenFile?: (href: string, wiki: boolean) => void; initialAnchor?: string }
+export type EditorProps = { edits?: BlockEdits; value: Text; onChange: (value: Text) => void; readOnly?: boolean; className?: string; features?: readonly MarkdownFeature[]; onOpenFile?: (href: string, wiki: boolean) => void; initialAnchor?: string }
 
-export function MarkdownEditor({ value, onChange, readOnly = false, className = '', features = defaults, onOpenFile, initialAnchor }: EditorProps) {
+export function MarkdownEditor({ edits, value, onChange, readOnly = false, className = '', features = defaults, onOpenFile, initialAnchor }: EditorProps) {
 	const host = useRef<HTMLDivElement>(null),
 		editor = useRef<EditorView | null>(null)
 	const current = useRef({ value, onChange, readOnly, onOpenFile, initialAnchor })
@@ -28,6 +32,11 @@ export function MarkdownEditor({ value, onChange, readOnly = false, className = 
 	const [portals, setPortals] = useState(() => new Map<HTMLElement, Portal>())
 	useLayoutEffect(() => {
 		const all = [basicMarkdown, ...features]
+		const searchHost = document.createElement('div')
+		searchHost.className = 'md-search-host'
+		const searchContainer = document.createElement('div')
+		searchHost.append(searchContainer)
+		document.body.append(searchHost)
 		const resize = new ResizeObserver(entries => {
 			entries.forEach(ReactWidget.measure)
 			view.requestMeasure()
@@ -36,8 +45,10 @@ export function MarkdownEditor({ value, onChange, readOnly = false, className = 
 			parent: host.current!,
 			doc: current.current.value,
 			extensions: [
-				markdown({ base: markdownLanguage, addKeymap: false, completeHTMLTags: false, extensions: all.flatMap(f => (f.parser ? [f.parser] : [])) }),
+				markdown({ base: markdownLanguage, addKeymap: false, completeHTMLTags: false, extensions: [fenceEditing.parser, ...all.flatMap(f => (f.parser ? [f.parser] : []))] }),
 				EditorView.lineWrapping,
+				blockEdits.of(edits ?? new BlockEdits()),
+				documentSearch(searchContainer),
 				noteNavigation.of({ initialAnchor: current.current.initialAnchor, open: (href, wiki) => current.current.onOpenFile?.(href, wiki) }),
 				locked.of(readMode(current.current.readOnly)),
 				EditorView.contentAttributes.of({ 'aria-label': 'Markdown 正文', role: 'textbox', 'aria-multiline': 'true' }),
@@ -51,7 +62,9 @@ export function MarkdownEditor({ value, onChange, readOnly = false, className = 
 						return next
 					})
 				}),
+				writingKeys,
 				presentation(all),
+				fenceEditing.extensions,
 				all.flatMap(f => (f.extensions ? [f.extensions] : [])),
 				history(),
 				keymap.of([
@@ -63,18 +76,24 @@ export function MarkdownEditor({ value, onChange, readOnly = false, className = 
 					...historyKeymap
 				]),
 				EditorView.updateListener.of(update => {
+					update.state.facet(blockEdits).update(update)
 					if (update.docChanged) current.current.onChange(update.state.doc)
 				})
 			]
 		})
 		resize.observe(view.contentDOM)
 		editor.current = view
+		const find = (event: KeyboardEvent) => searchShortcut(view, event, searchContainer)
+		window.addEventListener('keydown', find)
 		return () => {
+			void view.state.facet(blockEdits).flush()
 			editor.current = null
 			resize.disconnect()
 			view.destroy()
+			window.removeEventListener('keydown', find)
+			searchHost.remove()
 		}
-	}, [features])
+	}, [features, edits])
 	useLayoutEffect(() => {
 		const view = editor.current
 		if (view && !value.eq(view.state.doc)) view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: value } })

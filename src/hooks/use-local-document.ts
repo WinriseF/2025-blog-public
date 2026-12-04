@@ -55,6 +55,11 @@ export function useLocalDocument(
 
 	return {
 		access, selected, browsing, setBrowsing, refresh,
+		restoreLocation(location: DocumentLocation) {
+			access.setCurrent(location.current)
+			setSelected(location.selected)
+			setBrowsing(false)
+		},
 		choose: (path: string, entry: LocalFile) => choose(access.current, path, entry),
 		follow: (path: string, anchor?: string) => choose(selected?.workspace, path, undefined, anchor)
 	}

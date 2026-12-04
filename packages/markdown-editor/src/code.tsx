@@ -7,6 +7,7 @@ import { Copy } from 'lucide-react'
 import type { MarkdownFeature, NodeRule } from './projection'
 import { preview } from './previews'
 import { ReactWidget, type WidgetContext } from './widget'
+import { blockEdits } from './block-edit'
 
 export type HighlightToken = { from: number; to: number; style: string }
 type Highlight = (code: string, language: string) => Promise<readonly HighlightToken[]>
@@ -28,14 +29,32 @@ function CodeTools({ language, languageOffset, code, copy, dom, view, readOnly }
 					defaultValue={language}
 					readOnly={readOnly}
 					spellCheck={false}
-					onFocus={e => e.currentTarget.select()}
-					onBlur={({ currentTarget: input }) => {
-						const name = input.value.trim().split(/\s/, 1)[0]
-						input.value = name
-						if (view.state.readOnly || name === language) return
-						const from = view.posAtDOM(dom) + languageOffset
-						view.dispatch({ changes: { from, to: from + language.length, insert: name }, userEvent: 'input' })
+					onFocus={e => {
+						const input = e.currentTarget
+						input.select()
+						const at = view.posAtDOM(dom) + languageOffset
+						const backticks = view.state.sliceDoc(view.state.doc.lineAt(at).from, at).includes('`')
+						const readName = () => {
+							const name = input.value.trim().split(/\s/, 1)[0]
+							return backticks && name.includes('`') ? null : name
+						}
+						view.state.facet(blockEdits).begin(input, at, language, from => {
+							const name = readName()
+							if (name === null) {
+								input.setCustomValidity('语言名称不能包含反引号')
+								input.reportValidity()
+								return false
+							}
+							if (name === language) return true
+							if (view.state.readOnly || view.state.sliceDoc(from, from + language.length) !== language) return false
+							view.dispatch({ changes: { from, to: from + language.length, insert: name }, userEvent: 'input.block' })
+							return true
+						}, readName)
 					}}
+					onInput={e => { e.currentTarget.setCustomValidity(''); view.state.facet(blockEdits).dirty(e.currentTarget.value !== language) }}
+					onCompositionStart={e => view.state.facet(blockEdits).composition(e.currentTarget, true)}
+					onCompositionEnd={e => view.state.facet(blockEdits).composition(e.currentTarget, false)}
+					onBlur={e => view.state.facet(blockEdits).blur(e.currentTarget)}
 					onKeyDown={e => {
 						if (e.nativeEvent.isComposing) return
 						if (e.key === 'Escape') e.currentTarget.value = language
@@ -56,9 +75,9 @@ export function codeBlocks(options: Options): MarkdownFeature {
 		const language = info ? d.text(info).split(/\s/, 1)[0] : fences.length ? '' : undefined
 		const renderer = language && options.fences?.[language.toLowerCase()]
 		const first = d.state.doc.lineAt(node.from)
-		if (renderer) {
+		if (fences.length && node.to <= first.to) return false
+		if (renderer && !d.active(node)) {
 			const start = Math.min(first.to + 1, node.to) - node.from
-			if (d.active(node)) d.wrap(node, 'pre', 2)
 			preview(node, d, () => renderer(code), { selection: [start, start] })
 		} else {
 			d.wrap(node, 'div', 4, 'code-block-wrapper')
@@ -79,6 +98,10 @@ export function codeBlocks(options: Options): MarkdownFeature {
 			const languageOffset = info ? info.from - first.to : 0
 			const widget = new ReactWidget('md-code-tools', d.text(node), ctx => <CodeTools {...ctx} language={language} languageOffset={languageOffset} code={code} copy={options.copy} />)
 			d.marks.push(Decoration.widget({ widget, side: 1 }).range(first.to))
+			if (renderer) {
+				const diagram = new ReactWidget('md-object', code, () => renderer(code), true)
+				d.marks.push(Decoration.widget({ widget: diagram, block: true, side: 1 }).range(node.to))
+			}
 			// Indented code uses Markdown indentation as its delimiter.
 			if (!fences.length)
 				for (const part of parts) {

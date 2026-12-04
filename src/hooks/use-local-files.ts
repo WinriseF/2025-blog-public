@@ -175,6 +175,6 @@ export function useLocalFiles<T extends LocalTool>(
 		}
 	}
 
-	return { run, input, memory, recent, openRecent, removeRecent, closeFile, saved, current, busy, pick, importFiles, dropHandlers, restore, refresh, forget, rememberPath }
+	return { run, input, memory, recent, openRecent, removeRecent, closeFile, saved, current, setCurrent, busy, pick, importFiles, dropHandlers, restore, refresh, forget, rememberPath }
 }
 export type LocalAccess = ReturnType<typeof useLocalFiles>

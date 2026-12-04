@@ -1,4 +1,5 @@
 import { syntaxTree } from '@codemirror/language'
+import { searchPanelOpen } from '@codemirror/search'
 import { EditorSelection, Facet, RangeSet, StateEffect, StateField, type EditorState, type Extension, type Range } from '@codemirror/state'
 import { BlockWrapper, Decoration, EditorView, keymap, type DecorationSet } from '@codemirror/view'
 import type { SyntaxNode, Tree } from '@lezer/common'
@@ -120,7 +121,16 @@ export class Display {
 	active(node: Pick<SyntaxNode, 'from' | 'to'>) {
 		return this.head !== null && node.from <= this.head && this.head <= node.to
 	}
+	searchHit(node: Pick<SyntaxNode, 'from' | 'to'>): [number, number] | undefined {
+		const { from, to, empty } = this.state.selection.main
+		if (searchPanelOpen(this.state) && !empty && from < node.to && to > node.from)
+			return [Math.max(0, from - node.from), Math.min(to, node.to) - node.from]
+	}
 	add(from: number, to: number, decoration = hidden) {
+		// A search hit inside a rendered object needs its source to be visible.
+		const match = this.state.selection.main
+		if (!decoration.spec.mdObject && searchPanelOpen(this.state) && !match.empty && match.from < to && match.to > from &&
+			(decoration === hidden || decoration === prefix || decoration.spec.widget)) return
 		if (from < to) this.marks.push(decoration.range(from, to))
 	}
 	line(pos: number, className: string, attributes?: Record<string, string>) {
@@ -167,6 +177,7 @@ type Presentation = {
 	groups: RangeSet<BlockWrapper>
 	head: number | null
 	focused: boolean
+	searching: boolean
 	composing: boolean
 }
 
@@ -191,9 +202,10 @@ export function presentation(features: readonly MarkdownFeature[]): Extension {
 		const tree = syntaxTree(state),
 			blocks = blocksOf(state, tree, features),
 			index = documentIndex(state, tree)
-		const head = focused ? state.selection.main.head : null
+		const searching = searchPanelOpen(state) && !state.selection.main.empty
+		const head = focused || searching ? state.selection.main.head : null
 		const { marks, groups } = paint(state, blocks, head, index)
-		return { tree, blocks, index, head, focused, composing: false, marks: Decoration.set(marks, true), groups: BlockWrapper.set(groups, true) }
+		return { tree, blocks, index, head, focused, searching, composing: false, marks: Decoration.set(marks, true), groups: BlockWrapper.set(groups, true) }
 	}
 	const field = StateField.define<Presentation>({
 		create: state => initial(state),
@@ -203,10 +215,11 @@ export function presentation(features: readonly MarkdownFeature[]): Extension {
 			// Preserve the composing DOM until the browser commits the candidate.
 			if (composing) return { ...old, composing, focused, marks: old.marks.map(tr.changes), groups: old.groups.map(tr.changes) }
 			if (old.composing) return initial(tr.state, focused)
-			const head = focused ? tr.state.selection.main.head : null
+			const searching = searchPanelOpen(tr.state) && !tr.state.selection.main.empty
+			const head = focused || searching ? tr.state.selection.main.head : null
 			const tree = syntaxTree(tr.state)
 			const changed = tr.docChanged || tree !== old.tree
-			if (!changed && head === old.head) return old
+			if (!changed && head === old.head && searching === old.searching && !(searching && tr.selection)) return old
 			const blocks = changed ? blocksOf(tr.state, tree, features) : old.blocks
 			const index = changed ? documentIndex(tr.state, tree) : old.index
 			const erase = new Set<Block>(),
@@ -249,7 +262,7 @@ export function presentation(features: readonly MarkdownFeature[]): Extension {
 				groups = groups.update(filter)
 			}
 			return {
-				tree, blocks, index, head, focused, composing,
+				tree, blocks, index, head, focused, searching, composing,
 				marks: marks.map(tr.changes).update({ add: next.marks, sort: true }),
 				groups: groups.map(tr.changes).update({ add: next.groups, sort: true })
 			}
