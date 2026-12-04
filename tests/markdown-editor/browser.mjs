@@ -320,9 +320,17 @@ try {
 	assert.equal(await download(), edited)
 	await page.getByText('未保存', { exact: true }).waitFor()
 
-	const table = '# 表格\n\n| 甲 | 乙 |\n|---|---|\n| ==高峰== | 初值 |'
+	const table = '# 表格\n\n表格前的正文\n| 甲 | 乙 |\n|---|---|\n| ==高峰== | 初值 |'
 	await load('表格', table)
 	assert.equal(await editor.locator('td mark').innerText(), '高峰')
+	const grid = editor.locator('.md-table')
+	if (mobile) await grid.locator('.md-cell').first().focus()
+	else await grid.hover()
+	const tools = await grid.getByRole('toolbar').boundingBox()
+	const paragraph = await editor.getByText('表格前的正文', { exact: true }).boundingBox()
+	const header = await grid.locator('thead').boundingBox()
+	assert.ok(tools && paragraph && header && tools.y >= paragraph.y + paragraph.height - 1 &&
+		tools.y + tools.height <= header.y + 1, 'Table controls must fit between the preceding paragraph and the header')
 	await page.keyboard.press('ControlOrMeta+f')
 	await searchInput.fill('初值')
 	await editor.locator('td.md-cell-match').getByText('初值', {exact:true}).waitFor()

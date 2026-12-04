@@ -262,12 +262,8 @@
 	white-space: pre-wrap;
 	outline: none;
 }
-.md-table {
-	position: relative;
-}
 .md-table-tools {
-	position: absolute;
-	inset: auto 0 100%;
+	position: relative;
 	z-index: 2;
 	display: flex;
 	align-items: center;
