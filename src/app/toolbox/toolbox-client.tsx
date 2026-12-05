@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { PageViewCount } from '@/components/page-view-count'
-import { ArrowUpRight, Database, DraftingCompass, FileArchive, FileJson2, FileText, GitCompareArrows, ImageIcon, KeyRound, Ruler, ScanFace, ScanText, Send } from 'lucide-react'
+import { ArrowUpRight, Banknote, Database, DraftingCompass, FileArchive, FileJson2, FileText, GitCompareArrows, ImageIcon, KeyRound, Ruler, ScanFace, ScanText, Send } from 'lucide-react'
 import { motion, useReducedMotion } from 'motion/react'
 import { INIT_DELAY } from '@/consts'
 
@@ -76,6 +76,13 @@ const tools = [
 		desc: '浏览表结构 / 查询数据',
 		tone: 'from-sky-400/20 via-teal-300/10 to-transparent',
 		icon: Database
+	},
+	{
+		href: '/toolbox/currency',
+		label: '汇率换算',
+		desc: '常用货币换算',
+		tone: 'from-emerald-400/20 via-teal-300/10 to-transparent',
+		icon: Banknote
 	},
 	{
 		href: '/toolbox/ruler',
