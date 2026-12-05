@@ -31,6 +31,19 @@ try {
 	}
 	await page.goto(baseUrl + '/toolbox/markdown')
 	await body.waitFor()
+	const metadata = '---\nagent:\n  method: GET\ntitle: Example\n---\n\n# Body'
+	await selectMarkdownFile(page, 'metadata.md', metadata)
+	await body.getByRole('heading', { name: 'Body' }).waitFor()
+	assert.equal(await body.getByText('agent:', { exact: true }).count(), 0)
+	await toggle(true)
+	assert.ok(await body.getByText('agent:', { exact: true }).isVisible())
+	assert.equal((await state()).doc, metadata)
+	await select(metadata.indexOf('GET'))
+	await toggle(false)
+	await at(metadata.indexOf('GET'))
+	assert.ok(await body.getByText('method: GET', { exact: true }).isVisible())
+	await select(metadata.length)
+	assert.equal(await body.getByText('agent:', { exact: true }).count(), 0)
 	const doc = '# Test\n\n**Bold text**\n\n| A | B |\n|---|---|\n| D | A\\|B |\n\n$$\nx+y\na+b\n$$\n\n```js\nlet a=1\n```\n\nEnd'
 	await selectMarkdownFile(page, 'modes.md', doc)
 	await body.getByText('End', { exact: true }).click()

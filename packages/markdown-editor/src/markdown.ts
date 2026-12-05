@@ -143,6 +143,10 @@ function listItem(node: SyntaxNode, d: Display, number?: number) {
 }
 
 const rules: Record<string, NodeRule> = {
+	FrontMatter(node, d) {
+		if (!d.active(node) && !d.searchHit(node)) d.add(node.from, node.to, Decoration.replace({ block: true }))
+		return false
+	},
 	StrongEmphasis: paired('strong'),
 	Emphasis: paired('em'),
 	Strikethrough: paired('del'),
