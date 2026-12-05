@@ -70,8 +70,8 @@ export function DatabaseTool() {
 	const tables = db.info?.objects.filter(object => object.type === 'table') || []
 	const views = db.info?.objects.filter(object => object.type === 'view') || []
 	const selectedObject = db.info?.objects.find(object => object.name === db.table)
-	const readingLabel = db.counting ? '正在统计行数' : selectedObject?.type === 'view' && db.tab !== 'sql' ? '正在计算视图' : '正在读取'
-	const fileActions = (compact = false) => <LocalFileActions access={access} fileLabel='选择 SQLite 文件' layout={compact ? 'menu' : 'panel'} />
+	const readingLabel = db.percent !== null ? `正在导入 SQL ${db.percent}%` : db.counting ? '正在统计行数' : selectedObject?.type === 'view' && db.tab !== 'sql' ? '正在计算视图' : '正在读取'
+	const fileActions = (compact = false) => <LocalFileActions access={access} fileLabel='选择数据库文件' layout={compact ? 'menu' : 'panel'} />
 	const switchTab = (tab: 'data' | 'structure' | 'sql') => {
 		if (tab === 'sql') db.showSql()
 		else db.setTab(tab)
@@ -134,21 +134,21 @@ export function DatabaseTool() {
 							className={styles.button}
 							aria-label='上一页'
 							disabled={db.busy || !result || db.query.offset === 0}
-							onClick={() => db.browse({ ...db.query, offset: Math.max(0, db.query.offset - PAGE_ROWS) })}>
+							onClick={() => db.changePage(false)}>
 							<ArrowLeft size={13} />
 						</button>
 						<span className={styles.pageNumber}>
-							第 <strong>{Math.floor(db.query.offset / PAGE_ROWS) + 1}</strong> 页
+							第 <strong>{db.pageNumber}</strong> 页
 						</span>
 						<button
 							className={styles.button}
 							aria-label='下一页'
 							disabled={db.busy || !result?.hasMore}
-							onClick={() => db.browse({ ...db.query, offset: db.query.offset + PAGE_ROWS })}>
+							onClick={() => db.changePage(true)}>
 							<ArrowRight size={13} />
 						</button>
 						<span className={styles.divider} />
-						<span className={styles.optional}>{PAGE_ROWS} 行/页</span>
+						<span className={styles.optional}>每页最多 {PAGE_ROWS} 行</span>
 						<span className={styles.divider} />
 						<button
 							className={styles.button}
@@ -257,7 +257,7 @@ export function DatabaseTool() {
 														aria-label={`打开${type === 'table' ? '表' : '视图'} ${object.name}`}
 														data-active={db.table === object.name}
 														disabled={db.busy && !db.documents.some(document => document.kind === 'table' && document.title === object.name)}
-														onClick={() => db.selectTable(object.name)}
+														onClick={() => db.selectTable(object)}
 														title={object.name}>
 														{type === 'table' ? <Table2 size={13} /> : <Eye size={13} />}
 														<span>{object.name}</span>
@@ -320,10 +320,10 @@ export function DatabaseTool() {
 								<h2>打开本地数据库</h2>
 								<p>
 									浏览表结构、筛选数据，或使用 SQL 查询。
-									<br />支持拖入 SQLite 文件。
+									<br />支持拖入 SQLite 数据库、MySQL 或 PostgreSQL 的 .sql 导出文件。
 								</p>
 								{fileActions()}
-								<p className={styles.hint}>最大 20 GB · 仅本地读取 · 支持完整、未加密的数据库文件</p>
+								<p className={styles.hint}>仅本地读取 · SQLite 支持最大 20 GB 的完整、未加密文件</p>
 							</div>
 						</div>
 					) : !db.activeId ? (
@@ -342,11 +342,11 @@ export function DatabaseTool() {
 											停止
 										</button>
 										<span className={styles.spacer} />
-										<span className={styles.toolbarHint}>Ctrl / ⌘ + Enter 执行选中语句</span>
+										<span className={styles.toolbarHint}>{db.info.dialect && 'SQLite 查询 · '}Ctrl / ⌘ + Enter 执行选中语句</span>
 									</>
 								) : (
 									<>
-										<button className={styles.mode} data-active={db.tab === 'data'} onClick={() => switchTab('data')}>
+										<button className={styles.mode} data-active={db.tab === 'data'} disabled={selectedObject?.definitionOnly} title={selectedObject?.definitionOnly ? '导出视图仅提供定义' : undefined} onClick={() => switchTab('data')}>
 											<Rows3 size={13} />
 											数据
 										</button>
@@ -357,7 +357,7 @@ export function DatabaseTool() {
 										<span className={styles.spacer} />
 										<button
 											className={styles.button}
-											disabled={db.busy}
+											disabled={db.busy || selectedObject?.definitionOnly}
 											onClick={() => {
 												db.setTab('data')
 												db.browse(db.query)

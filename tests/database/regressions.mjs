@@ -11,7 +11,7 @@ try {
 	page.on('pageerror', error => errors.push(error.message))
 	await page.route('https://cdn.jsdelivr.net/npm/monaco-editor@0.52.2/min/**', route => route.abort())
 	await page.goto(`${baseUrl}/toolbox/database`)
-	await page.getByLabel('选择 SQLite 文件', { exact: true }).setInputFiles('.tmp/database/functional.sqlite')
+	await page.getByLabel('选择数据库文件', { exact: true }).setInputFiles('.tmp/database/functional.sqlite')
 	await page.getByRole('button', { name: 'SQL 查询' }).click()
 	await page.getByText('高级编辑器加载失败，已切换为基础编辑器，仍可输入和执行 SQL。', { exact: true }).waitFor()
 	const sql = `SELECT id AS first_column, ${Array.from({ length: 40 }, (_, i) => `'value-${i}' AS column_${i}`).join(', ')}, 'right-edge' AS last_column FROM records LIMIT 200;`
@@ -66,7 +66,7 @@ try {
 	modulePage.on('pageerror', error => moduleErrors.push(error.message))
 	await serveLocalMonaco(modulePage, 'vs/editor/editor.main.js')
 	await modulePage.goto(`${baseUrl}/toolbox/database`)
-	await modulePage.getByLabel('选择 SQLite 文件', { exact: true }).setInputFiles('.tmp/database/functional.sqlite')
+	await modulePage.getByLabel('选择数据库文件', { exact: true }).setInputFiles('.tmp/database/functional.sqlite')
 	await modulePage.getByRole('button', { name: 'SQL 查询' }).click()
 	await modulePage.getByText('高级编辑器加载失败，已切换为基础编辑器，仍可输入和执行 SQL。', { exact: true }).waitFor()
 	await modulePage.getByRole('textbox', { name: 'SQL 查询', exact: true }).fill('SELECT 43 AS answer')

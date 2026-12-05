@@ -35,7 +35,7 @@ try {
 		if (!worker.url().startsWith('blob:')) workerUrl = worker.url()
 	})
 	await page.goto(`${baseUrl}/toolbox/database`)
-	await page.getByLabel('选择 SQLite 文件', { exact: true }).setInputFiles(file)
+	await page.getByLabel('选择数据库文件', { exact: true }).setInputFiles(file)
 	const button = page.getByRole('button', { name: `打开视图 ${view}`, exact: true })
 	await button.click()
 	await page.getByRole('button', { name: '停止读取', exact: true }).waitFor()

@@ -73,7 +73,7 @@ const tools = [
 	{
 		href: '/toolbox/database',
 		label: '数据库查看器',
-		desc: '本地 SQLite / 只读 SQL 查询',
+		desc: '浏览表结构 / 查询数据',
 		tone: 'from-sky-400/20 via-teal-300/10 to-transparent',
 		icon: Database
 	},

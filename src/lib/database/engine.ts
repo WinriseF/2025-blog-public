@@ -6,7 +6,9 @@ import {
 	MAX_RESULT_ROWS,
 	PAGE_ROWS,
 	type CellValue,
-	type QueryResult
+	type QueryResult,
+	tableSql,
+	type TableQuery
 } from './types'
 
 export function installReadOnlyPolicy(sqlite: Sqlite3Static, db: Database) {
@@ -113,6 +115,28 @@ export class QueryCursor {
 			w.scopedAllocPop(scope)
 			c.sqlite3_progress_handler(this.db.pointer!, 0, 0, 0)
 		}
+	}
+
+	tablePage(query: TableQuery): QueryResult {
+		const { sql, bindings } = tableSql(query)
+		const start = performance.now()
+		try {
+			const page = this.start(sql, bindings)
+			// A rejected row is still present in the table. Re-read it by offset
+			// on the next page, without lifting the per-result memory budget.
+			if (page.truncated && !page.rows.length) throw new Error('单行超过显示上限，请在 SQL 查询中选择较少的列。')
+			let hasMore = page.truncated
+			if (page.hasMore) {
+				const c = this.sqlite.capi
+				c.sqlite3_progress_handler(this.db.pointer!, 10_000, () => Number(performance.now() >= this.deadline), 0)
+				const rc = c.sqlite3_step(this.statement)
+				hasMore = rc === c.SQLITE_ROW
+				if (rc === c.SQLITE_INTERRUPT && performance.now() >= this.deadline) throw new Error(DATABASE_TIMEOUT_MESSAGE)
+				if (!hasMore && rc !== c.SQLITE_DONE) this.db.checkRc(rc)
+			}
+			return { ...page, truncated: false, hasMore, nextOffset: hasMore ? query.offset + page.rows.length : undefined,
+				elapsedMs: performance.now() - start, stats: this.stats() }
+		} finally { this.close() }
 	}
 
 	next(resetDeadline = true): QueryResult {

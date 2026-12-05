@@ -21,7 +21,7 @@ try {
 		if (!worker.url().startsWith('blob:')) workerUrl = worker.url()
 	})
 	await page.goto(`${baseUrl}/toolbox/database`)
-	await page.getByLabel('选择 SQLite 文件').setInputFiles(fixture)
+	await page.getByLabel('选择数据库文件').setInputFiles(fixture)
 	await page.getByRole('button', { name: '打开表 records', exact: true }).click()
 	await page.getByRole('gridcell', { name: '记录 1', exact: true }).waitFor()
 	assert.equal(await page.getByLabel('行数统计结果', { exact: true }).count(), 0, 'counting must be opt-in')
@@ -102,6 +102,51 @@ try {
 	)
 	assert.deepEqual(errors, [])
 	assert.ok(originalFile.equals(readFileSync(fixture)), 'read-only operations must preserve the source file bytes')
+
+	const sqlFile = (name, sql) => page.getByLabel('选择数据库文件', { exact: true }).setInputFiles({
+		name, mimeType: 'text/plain', buffer: Buffer.from(sql)
+	})
+	await sqlFile('test.sql', 'CREATE TABLE sample(id bigint unsigned); INSERT INTO sample VALUES (18446744073709551615);')
+	await page.getByRole('gridcell', { name: '18446744073709551615', exact: true }).waitFor()
+	await sqlFile('broken.sql', "CREATE TABLE broken(id int); INSERT INTO broken VALUES (missing_function());")
+	await page.getByText(/SQL 导入失败/).first().waitFor()
+	await page.getByRole('gridcell', { name: '18446744073709551615', exact: true }).waitFor()
+	assert.equal(await page.getByRole('button', { name: '打开表 broken', exact: true }).count(), 0)
+	await page.getByRole('button', { name: '关闭数据库', exact: true }).click()
+	report.functional.push('SQL dump import and preservation of the open database after a failed import')
+
+	// A table page can fill the transfer budget before it reaches 200 rows.
+	const payload = 'a'.repeat(64 * 1024)
+	await sqlFile('wide.sql', 'CREATE TABLE wide(id INT PRIMARY KEY, data TEXT); INSERT INTO wide VALUES ' +
+		Array.from({ length: 250 }, (_, i) => "(" + i + ",'" + payload + "')").join(',') + ';')
+	await page.getByRole('gridcell', { name: '0', exact: true }).waitFor()
+	const grid = page.getByRole('grid', { name: '查询结果' })
+	const firstRows = Number(await grid.getAttribute('aria-rowcount')) - 1
+	assert.ok(firstRows > 0 && firstRows < 200)
+	await page.getByRole('button', { name: '下一页', exact: true }).click()
+	await page.getByRole('gridcell', { name: String(firstRows), exact: true }).waitFor()
+	assert.equal(firstRows + Number(await grid.getAttribute('aria-rowcount')) - 1, 250)
+	assert.ok(await page.getByRole('button', { name: '下一页', exact: true }).isDisabled())
+	await page.getByRole('button', { name: '上一页', exact: true }).click()
+	await page.getByRole('gridcell', { name: '0', exact: true }).waitFor()
+
+	// Count Worker opens and resumes to distinguish recovery from a second import.
+	await page.evaluate(() => {
+		const send = Worker.prototype.postMessage
+		window.dumpRecovery = []
+		Worker.prototype.postMessage = function(message, ...rest) {
+			if (message?.type === 'open' || message?.type === 'resume') window.dumpRecovery.push(message.type)
+			return send.call(this, message, ...rest)
+		}
+	})
+	await page.getByRole('button', { name: 'SQL 查询', exact: true }).click()
+	await run('SELECT sum(a.id*b.id*c.id*d.id) FROM wide a,wide b,wide c,wide d')
+	await page.getByRole('button', { name: '取消', exact: true }).click()
+	await run('SELECT count(*) AS total FROM wide')
+	await page.getByRole('gridcell', { name: '250', exact: true }).waitFor()
+	assert.deepEqual(await page.evaluate(() => window.dumpRecovery), ['resume'])
+	await page.getByRole('button', { name: '关闭数据库', exact: true }).click()
+	report.functional.push('byte-limited forward/backward paging and query recovery without importing again')
 
 	if (process.env.DATABASE_LARGE === '1') {
 		const file = path.join(output, 'large.sqlite')

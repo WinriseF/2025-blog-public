@@ -10,12 +10,13 @@ export type QueryResult = {
 	columns: string[]
 	rows: CellValue[][]
 	hasMore: boolean
+	nextOffset?: number
 	truncated: boolean
 	elapsedMs: number
 	stats: { bytesRead: number; readCalls: number; maxOffset: number; tempFiles: number; wasmBytes: number }
 }
-export type DatabaseObject = { name: string; type: 'table' | 'view' }
-export type DatabaseInfo = { name: string; size: number; version: string; objects: DatabaseObject[] }
+export type DatabaseObject = { name: string; type: 'table' | 'view'; definitionOnly?: boolean }
+export type DatabaseInfo = { name: string; size: number; version: string; dialect?: 'MySQL' | 'PostgreSQL'; objects: DatabaseObject[] }
 export type ColumnInfo = { cid: number; name: string; type: string; notnull: number; dflt_value: string | null; pk: number; hidden: number }
 export type TableStructure = { columns: ColumnInfo[]; indexes: Record<string, unknown>[]; foreignKeys: Record<string, unknown>[]; sql: string | null }
 export type TableQuery = {
@@ -24,7 +25,11 @@ export type TableQuery = {
 	sort?: { column: string; desc: boolean }
 	filter?: { column: string; operator: 'contains' | 'eq' | 'gt' | 'lt' | 'null'; value: string }
 }
+export type OpenedDatabase = DatabaseInfo & { structures?: Map<string, TableStructure> }
+export type ResumeDump = { type: 'resume'; session: string; size: number; structures: Map<string, TableStructure> }
+
 export type DatabaseCommand =
+	| ResumeDump
 	| { type: 'open'; file: File; session: string }
 	| { type: 'structure'; table: string }
 	| { type: 'table'; query: TableQuery }
@@ -33,7 +38,8 @@ export type DatabaseCommand =
 	| { type: 'next' }
 	| { type: 'close' }
 export type DatabaseRequest = DatabaseCommand & { id: number }
-export type DatabaseResponse = { id: number; ok: true; data: DatabaseInfo | TableStructure | QueryResult | null } | { id: number; ok: false; error: string }
+export type DatabaseProgress = { id: number; bytesRead: number; total: number }
+export type DatabaseResponse = { id: number; ok: true; data: OpenedDatabase | TableStructure | QueryResult | null } | { id: number; ok: false; error: string }
 
 export function quoteIdentifier(value: string) {
 	return '"' + value.replaceAll('"', '""') + '"'

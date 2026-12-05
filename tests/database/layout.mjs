@@ -15,7 +15,7 @@ try {
 	await page.addInitScript(() => sessionStorage.setItem('blog-time-theme', 'noon'))
 	await page.goto(`${baseUrl}/toolbox/database`)
 	const workspace = page.getByRole('region', { name: '数据库工作台' })
-	await page.getByLabel('选择 SQLite 文件', { exact: true }).setInputFiles(path.join(output, 'functional.sqlite'))
+	await page.getByLabel('选择数据库文件', { exact: true }).setInputFiles(path.join(output, 'functional.sqlite'))
 	await page.getByRole('button', { name: '打开表 records', exact: true }).click()
 	await page.getByRole('gridcell', { name: '记录 1', exact: true }).waitFor()
 	const grid = page.getByRole('grid', { name: '查询结果' })
@@ -117,7 +117,7 @@ try {
 	// Reload the existing explicit night-theme preference and verify the complete editor palette.
 	await page.addInitScript(() => sessionStorage.setItem('blog-time-theme', 'night'))
 	await page.reload()
-	await page.getByLabel('选择 SQLite 文件', { exact: true }).setInputFiles(path.join(output, 'functional.sqlite'))
+	await page.getByLabel('选择数据库文件', { exact: true }).setInputFiles(path.join(output, 'functional.sqlite'))
 	await page.getByRole('button', { name: '打开表 records', exact: true }).click()
 	await page.getByRole('gridcell', { name: '记录 1', exact: true }).waitFor()
 	assert.equal(await page.locator('html').getAttribute('data-time-theme'), 'night')

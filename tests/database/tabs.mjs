@@ -18,7 +18,7 @@ try {
 		}
 	})
 	await page.goto(`${baseUrl}/toolbox/database`)
-	await page.getByLabel('选择 SQLite 文件', { exact: true }).setInputFiles('.tmp/database/functional.sqlite')
+	await page.getByLabel('选择数据库文件', { exact: true }).setInputFiles('.tmp/database/functional.sqlite')
 	const nav = page.getByRole('navigation', { name: '数据库视图' })
 	const tab = name => nav.getByRole('button', { name: `标签 ${name}`, exact: true })
 	const open = name => page.getByRole('button', { name: `打开表 ${name}`, exact: true }).click()
@@ -118,7 +118,7 @@ try {
 	await idle()
 	assert.equal(await grid.evaluate(el => el.scrollTop), 0)
 	assert.ok((await page.locator('body').innerText()).includes('1–200 行'))
-	await page.getByLabel('选择 SQLite 文件', { exact: true }).setInputFiles('.tmp/database/cells.sqlite')
+	await page.getByLabel('选择数据库文件', { exact: true }).setInputFiles('.tmp/database/cells.sqlite')
 	await idle()
 	assert.equal(await tab('records').count(), 0)
 	await tab('cells').waitFor()

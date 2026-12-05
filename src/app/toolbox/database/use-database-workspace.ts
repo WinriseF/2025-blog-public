@@ -3,7 +3,7 @@
 import { toast } from 'sonner'
 import { useEffect, useRef, useState } from 'react'
 import { DatabaseClient, cleanDatabaseScratch } from '@/lib/database/client'
-import { quoteIdentifier, type DatabaseInfo, type QueryResult, type TableQuery, type TableStructure } from '@/lib/database/types'
+import { quoteIdentifier, type DatabaseInfo, type DatabaseObject, type QueryResult, type TableQuery, type TableStructure } from '@/lib/database/types'
 import type { GridViewport } from './result-table'
 
 type FilterDraft = { open: boolean; column: string; operator: NonNullable<TableQuery['filter']>['operator']; value: string }
@@ -13,6 +13,7 @@ type Document = {
 	title: string
 	mode: 'data' | 'structure' | 'sql'
 	query: TableQuery
+	previousOffsets: number[]
 	structure: TableStructure | null
 	result: QueryResult | null
 	sql: string
@@ -29,6 +30,7 @@ function createDocument(id: string, kind: Document['kind'], title: string, sql =
 		title,
 		mode: kind === 'sql' ? 'sql' : 'data',
 		query: { table: kind === 'table' ? title : '', offset: 0 },
+		previousOffsets: [],
 		structure: null,
 		result: null,
 		sql,
@@ -46,6 +48,7 @@ export function useDatabaseWorkspace() {
 	const sqlSerial = useRef(0)
 	const [info, setInfo] = useState<DatabaseInfo | null>(null)
 	const [documents, setDocuments] = useState<Document[]>([])
+	const [percent, setPercent] = useState<number | null>(null)
 	const [activeId, setActiveId] = useState('')
 	const active = documents.find(document => document.id === activeId)
 	const [operation, setOperation] = useState<{ owner: string; kind: 'read' | 'count' } | null>(null)
@@ -89,13 +92,20 @@ export function useDatabaseWorkspace() {
 			)
 		)
 	}
-	async function loadTable(document: Document, id: number) {
+	function openTable({ name, definitionOnly }: DatabaseObject) {
+		const document = createDocument(`table:${name}`, 'table', name)
+		if (definitionOnly) document.mode = 'structure'
+		setDocuments(previous => [...previous, document])
+		setActiveId(document.id)
 		invalidateCursor()
-		const structure = await client.current!.call<TableStructure>({ type: 'structure', table: document.title })
-		if (id !== task.current) return
-		patch(document.id, { structure })
-		const result = await client.current!.call<QueryResult>({ type: 'table', query: document.query })
-		if (id === task.current) patch(document.id, { result })
+		void perform(document.id, async id => {
+			const structure = await client.current!.call<TableStructure>({ type: 'structure', table: name })
+			if (id !== task.current) return
+			patch(document.id, { structure })
+			if (definitionOnly) return
+			const result = await client.current!.call<QueryResult>({ type: 'table', query: document.query })
+			if (id === task.current) patch(document.id, { result })
+		})
 	}
 	function resetDatabase() {
 		setInfo(null)
@@ -110,7 +120,8 @@ export function useDatabaseWorkspace() {
 		let accepted = false
 		await perform('', async id => {
 			try {
-				const opened = await candidate.open(file)
+				setPercent(null)
+				const opened = await candidate.open(file, setPercent)
 				if (id !== task.current) return
 				client.current?.dispose()
 				client.current = candidate
@@ -118,39 +129,33 @@ export function useDatabaseWorkspace() {
 				resetDatabase()
 				setInfo(opened)
 				const first = opened.objects.find(object => object.type === 'table') || opened.objects[0]
-				if (first) {
-					const document = createDocument(`table:${first.name}`, 'table', first.name)
-					setDocuments([document])
-					setActiveId(document.id)
-					void perform(document.id, readId => loadTable(document, readId))
-				}
+				if (first) openTable(first)
 			} finally {
 				if (!accepted) candidate.dispose()
-				if (opening.current === candidate) opening.current = null
+				if (opening.current === candidate) { opening.current = null; setPercent(null) }
 			}
 		})
 		return accepted
 	}
-	function browse(next: TableQuery) {
+	function browse(next: TableQuery, previousOffsets = next === active?.query ? active.previousOffsets : []) {
 		if (busy || !active || active.kind !== 'table') return
 		const owner = active.id
 		invalidateCursor()
 		void perform(owner, async id => {
 			const result = await client.current!.call<QueryResult>({ type: 'table', query: next })
-			if (id === task.current) patch(owner, { query: next, result })
+			if (id === task.current) patch(owner, { query: next, result, previousOffsets })
 		})
 	}
-	function selectTable(name: string) {
-		const existing = documents.find(document => document.kind === 'table' && document.title === name)
-		if (existing) {
-			setActiveId(existing.id)
-			return
-		}
-		if (busy) return
-		const document = createDocument(`table:${name}`, 'table', name)
-		setDocuments(previous => [...previous, document])
-		setActiveId(document.id)
-		void perform(document.id, id => loadTable(document, id))
+	function changePage(forward: boolean) {
+		if (!active) return
+		const history = active.previousOffsets
+		const offset = forward ? active.result?.nextOffset : history.at(-1)
+		if (offset !== undefined) browse({ ...query, offset }, forward ? [...history, query.offset] : history.slice(0, -1))
+	}
+	function selectTable(object: DatabaseObject) {
+		const existing = documents.find(document => document.kind === 'table' && document.title === object.name)
+		if (existing) setActiveId(existing.id)
+		else if (!busy) openTable(object)
 	}
 	function countRows() {
 		if (busy || !active || !query.table) return
@@ -222,6 +227,7 @@ export function useDatabaseWorkspace() {
 	}
 	return {
 		info,
+		percent,
 		documents,
 		activeId,
 		activate: setActiveId,
@@ -247,6 +253,8 @@ export function useDatabaseWorkspace() {
 		countRows,
 		open,
 		browse,
+		changePage,
+		pageNumber: (active?.previousOffsets.length ?? 0) + 1,
 		selectTable,
 		showSql,
 		run,

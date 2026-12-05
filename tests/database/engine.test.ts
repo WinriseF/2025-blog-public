@@ -96,6 +96,22 @@ describe('SQLite read-only query engine', () => {
 		expect(() => cursor.start("SELECT printf('%.*c',1048577,'x')")).toThrow('单个文本超过')
 		expect(cursor.start('SELECT 1').rows).toEqual([[1]])
 	})
+	it('returns every row when a table page fills the byte budget before the row limit', () => {
+		const query = { table: 'wide', offset: 0 }
+		// A CTE view exercises the normal read-only cursor without a large fixture on disk.
+		const writable = new sqlite.oo1.DB(':memory:')
+		try {
+			writable.exec("CREATE VIEW wide AS WITH RECURSIVE s(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM s WHERE n<250) SELECT n, printf('%.*c',65536,'a') AS v FROM s")
+			installReadOnlyPolicy(sqlite, writable)
+			const reader = new QueryCursor(sqlite, writable, () => ({ bytesRead: 0, readCalls: 0, maxOffset: 0, tempFiles: 0, wasmBytes: 0 }))
+			const first = reader.tablePage(query)
+			expect(first.nextOffset).toBe(first.rows.length)
+			expect(first.rows.length).toBeLessThan(200)
+			const last = reader.tablePage({ ...query, offset: first.nextOffset! })
+			expect(last.hasMore).toBe(false)
+			expect([...first.rows, ...last.rows].map(r => r[0])).toEqual(Array.from({ length: 250 }, (_, i) => i + 1))
+		} finally { writable.close() }
+	})
 	it('limits rows and recovers from invalid SQL', () => {
 		expect(() => cursor.start('invalid sql')).toThrow()
 		let result = cursor.start('WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM seq WHERE n<10001) SELECT n FROM seq')
