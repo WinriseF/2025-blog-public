@@ -1,7 +1,7 @@
 // Exercise the public editor through browser keyboard, clipboard, and file APIs.
+import { waitForDraft } from './draft-helpers.mjs'
 import assert from 'node:assert/strict'
-import { chooseMarkdownAction } from './toolbar.mjs'
-import { readFileSync } from 'node:fs'
+import { chooseMarkdownAction, selectMarkdownFile, downloadMarkdown } from './toolbar.mjs'
 import { chromium, baseUrl } from '../database/browser-helpers.mjs'
 
 const browser = await chromium.launch({channel: 'chrome'})
@@ -15,13 +15,10 @@ const body = page.getByRole('textbox', {name:'Markdown 正文', exact:true})
 const button = name => page.getByRole('button', {name, exact:true})
 const press = key => page.keyboard.press(key)
 async function load(source) {
-	await page.getByLabel('选择文件', {exact:true}).setInputFiles({name:'writing.md', mimeType:'text/markdown', buffer:Buffer.from(source)})
+	await selectMarkdownFile(page, 'writing.md', source)
 	await body.getByText(source.split('\n')[0], {exact:true}).first().waitFor()
 }
-async function download() {
-	const [file] = await Promise.all([page.waitForEvent('download'), chooseMarkdownAction(page, '下载')])
-	return readFileSync(await file.path(), 'utf8')
-}
+const download = () => downloadMarkdown(page)
 try {
 	await page.goto(baseUrl + '/toolbox/markdown')
 	await body.waitFor()
@@ -136,55 +133,26 @@ try {
 	await button('编辑公式').click()
 	await tex.fill('x+1')
 	const disk = () => page.evaluate(async () => (await (await (await navigator.storage.getDirectory()).getFileHandle('draft.md')).getFile()).text())
-	const savedDraftTime = () => new Promise((resolve, reject) => {
-		const request = indexedDB.open('markdown-recovery')
-		request.onerror = () => reject(request.error)
-		request.onsuccess = () => {
-			const db = request.result
-			const get = db.transaction('drafts').objectStore('drafts').getAll()
-			db.close()
-			get.onsuccess = async () => {
-				const draft = get.result.find(row => row.name === 'draft.md')
-				resolve(draft && (await draft.content.text()).includes('x+1') ? draft.time : null)
-			}
-			get.onerror = () => reject(get.error)
-		}
-	})
 	const checkpoint = () => page.evaluate(() => window.dispatchEvent(new Event('pagehide')))
+	const validFormula = row => row.name === 'draft.md' && row.text.includes('x+1') && !row.pending
 	await checkpoint()
-	const savedAt = await page.evaluate(savedDraftTime)
-	assert.ok(Number.isFinite(savedAt), 'Valid formula must have a saved checkpoint')
-	// A real abandoned record lets us wait until the second tab has finished listing drafts.
-	await page.evaluate(() => new Promise((resolve, reject) => {
-		const request = indexedDB.open('markdown-recovery')
-		request.onsuccess = () => {
-			const db = request.result, tx = db.transaction('drafts', 'readwrite')
-			tx.objectStore('drafts').put({id:'closed-tab', name:'已关闭.md', time:1, content:new Blob(['以前的草稿'])})
-			tx.oncomplete = () => { db.close(); resolve() }
-			tx.onabort = () => reject(tx.error)
-		}
-	}))
-	const other = await page.context().newPage()
-	await other.goto(baseUrl + '/toolbox/markdown')
-	const offers = other.getByLabel('可恢复草稿')
-	await offers.filter({hasText:'已关闭.md'}).waitFor()
-	assert.equal(await offers.count(), 1)
-	await offers.getByRole('button', {name:'丢弃草稿'}).click()
-	await offers.waitFor({state:'hidden'})
-	await other.close()
-	assert.equal(await page.evaluate(savedDraftTime), savedAt)
+	const saved = await waitForDraft(page, validFormula)
 	await tex.fill('x+1\n$$')
 	await tex.press('ControlOrMeta+f')
 	assert.equal(await page.getByRole('searchbox', {name:'搜索文档'}).count(), 0)
 	await checkpoint()
-	assert.equal(await page.evaluate(savedDraftTime), savedAt, 'Invalid formula must preserve the last valid draft')
+	const invalid = await waitForDraft(page, row => row.pending === 'x+1\n$$')
+	assert.equal(invalid.text, '恢复测试\n\n$$\nx\n$$')
 	await tex.fill('x+1')
 	await checkpoint()
-	assert.equal(await page.evaluate(savedDraftTime), savedAt, 'An unchanged draft must keep its original timestamp')
+	await waitForDraft(page, row => validFormula(row) && row.time > saved.time)
 	await tex.fill('x+1\n$$')
 	assert.equal(await disk(), '恢复测试\n\n$$\nx\n$$')
 	await page.reload()
 	await button('恢复草稿').click()
+	await tex.waitFor()
+	assert.equal(await tex.inputValue(), 'x+1\n$$')
+	await tex.fill('x+1')
 	assert.equal(await download(), '恢复测试\n\n$$\nx+1\n$$')
 	assert.equal(await disk(), '恢复测试\n\n$$\nx\n$$')
 	await page.evaluate(async () => {

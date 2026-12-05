@@ -16,7 +16,7 @@ import { LocalFileBrowser } from '@/components/local-file-browser'
 import type { SourceGuard } from '@/hooks/use-local-files'
 import { useLocalDocument, type DocumentLocation } from '@/hooks/use-local-document'
 import { downloadBlob } from '@/lib/download-blob'
-import { listDrafts, putDraft, removeDraft, consumeDraft, draftSession, draftLocation, type MarkdownDraft } from '@/lib/markdown-drafts'
+import { watchRemovedDrafts, backupOnExit, clearExitBackup, listDrafts, putDraft, removeDraft, consumeDraft, draftSession, draftLocation, type MarkdownDraft } from '@/lib/markdown-drafts'
 import { permission } from '@/lib/local-files/source'
 import { markdownBlob, markdownStatistics, readMarkdown, saveMarkdown, Text, type MarkdownSnapshot } from '@winrisef/markdown-editor/document'
 
@@ -27,8 +27,56 @@ const defaultMarkdown = Text.of(['# Markdown 查看器', '', '把 Markdown 文�
 // The tab owns the working copy and its file handle across App Router transitions.
 const useBuffer = create(() => ({ markdown: defaultMarkdown, baseline: null as MarkdownSnapshot | null, saving: false, dirty: false }))
 let locationOnReturn: DocumentLocation | undefined
-// 'retry' keeps a failed write or removal eligible for the next checkpoint.
-let recoveryCopy: { doc: Text; baseline: MarkdownSnapshot | null } | 'retry' | undefined
+type RecoveryPoint = {
+	doc: Text
+	baseline: MarkdownSnapshot | null
+	record: MarkdownDraft
+	clean: boolean
+}
+
+let latest: RecoveryPoint | undefined
+let committed: RecoveryPoint | undefined
+let writing: Promise<void> | undefined
+let inFlight: RecoveryPoint | undefined
+function nextDraftTime() {
+	return Math.max(Date.now(), (latest?.record.time ?? 0) + 1)
+}
+
+function captureRecovery(edits: BlockEdits) {
+	const { markdown, baseline } = useBuffer.getState()
+	const snapshot = edits.snapshot(markdown)
+	const doc = snapshot ?? markdown
+	const pending = snapshot === null ? edits.pendingInput() : undefined
+	const clean = !pending && doc.eq(baseline?.doc ?? defaultMarkdown)
+	const selected = locationOnReturn?.selected
+	if (!latest && clean) return
+	const previous = latest?.record
+	if (latest && latest.baseline === baseline && latest.clean === clean && latest.doc.eq(doc) && previous?.path === selected?.path &&
+		previous?.pending?.start === pending?.start && previous?.pending?.source === pending?.source &&
+		previous?.pending?.value === pending?.value) return latest
+
+	const source = selected?.workspace.source
+	const record: MarkdownDraft = {
+		id: draftSession().id, time: nextDraftTime(), name: selected?.entry.name ?? 'preview.md', path: selected?.path,
+		sourceId: latest?.baseline === baseline && previous?.sourceId ? previous.sourceId : crypto.randomUUID(),
+		file: selected?.entry.handle, directory: source?.kind === 'directory' ? source.handle : undefined,
+		content: markdownBlob(doc, baseline), original: baseline?.source, pending
+	}
+	return latest = { doc, baseline, record, clean }
+}
+
+function persistRecovery() {
+	return writing ??= (async () => {
+		while (latest && latest !== committed) {
+			const point = inFlight = latest
+			if (point.clean) await removeDraft(point.record.id)
+			else await putDraft(point.record)
+			committed = point
+		}
+		clearExitBackup()
+	})().finally(() => { writing = undefined; inFlight = undefined })
+}
+
 const beforeUnload = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = '' }
 function updateDocument(markdown: Text, baseline = useBuffer.getState().baseline) {
 	const dirty = !markdown.eq(baseline?.doc ?? defaultMarkdown)
@@ -37,6 +85,18 @@ function updateDocument(markdown: Text, baseline = useBuffer.getState().baseline
 		else window.removeEventListener('beforeunload', beforeUnload)
 	}
 	useBuffer.setState({ markdown, baseline, dirty })
+}
+
+function DraftPreview({ draft }: { draft: MarkdownDraft }) {
+	const [preview, setPreview] = useState<string>()
+	return <details onToggle={event => {
+		if (event.currentTarget.open && preview === undefined)
+			void draft.content.slice(0, 4096).text().then(setPreview).catch(() => setPreview('无法读取预览'))
+	}}>
+		<summary className="cursor-pointer">预览草稿</summary>
+		<pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all">{preview}{draft.content.size > 4096 ? '…' : ''}</pre>
+		{draft.pending && <p className="whitespace-pre-wrap">未提交输入：{draft.pending.value}</p>}
+	</details>
 }
 
 function MarkdownStatus({ markdown, bom, cursorLine }: { markdown: Text; bom?: boolean; cursorLine: number }) {
@@ -61,6 +121,7 @@ export function MarkdownTool() {
 	const [document, setDocument] = useState<{ id: number; anchor?: string }>({ id: 0 })
 	const [cursorLine, setCursorLine] = useState(1)
 	const [editingName, setEditingName] = useState(false)
+	const [draftFailed, setDraftFailed] = useState(false)
 	const [draftDirty, setDraftDirty] = useState(false)
 	const scheduleDraft = useRef<() => void>(() => {})
 	const [edits] = useState(() => new BlockEdits(changed => {
@@ -92,44 +153,34 @@ export function MarkdownTool() {
 		const previous = locationOnReturn?.selected
 		locationOnReturn = { selected, current: access.current }
 		if (selected?.entry.handle && previous?.entry.handle === selected.entry.handle && previous.path !== selected.path) {
-			recoveryCopy = undefined
 			scheduleDraft.current()
 		}
 		setEditingName(false)
 	}, [selected, access.current])
 	useLayoutEffect(() => {
-		const id = draftSession().id
 		let mounted = true, timer: ReturnType<typeof setTimeout> | undefined, warned = false
 		const failed = () => {
+			if (mounted) setDraftFailed(true)
 			if (!warned) toast.warning('浏览器无法保存恢复草稿，请及时保存或下载文档')
 			warned = true
 		}
-		void listDrafts().then(drafts => { if (mounted) setAvailable(drafts) }).catch(failed)
-		const checkpoint = () => {
+		const unwatch = watchRemovedDrafts(ids => setAvailable(drafts => drafts.filter(draft => !ids.includes(draft.id))))
+		void listDrafts(failed).then(drafts => { if (mounted) setAvailable(drafts) }).catch(failed)
+		const checkpoint = (exiting = false) => {
 			clearTimeout(timer)
 			timer = undefined
-			const { markdown, baseline } = useBuffer.getState()
-			const candidate = edits.snapshot(markdown)
-			if (candidate === null && recoveryCopy !== undefined) return
-			const doc = candidate ?? markdown
-			if (doc.eq(baseline?.doc ?? defaultMarkdown)) {
-				if (recoveryCopy !== undefined) {
-					recoveryCopy = undefined
-					void removeDraft(id).catch(() => { recoveryCopy ??= 'retry'; failed() })
-				}
-				return
+			const point = captureRecovery(edits)
+			if (!point || point === committed) return
+			if (exiting) {
+				const { id, time, sourceId, name, path, pending } = point.record
+				// A delta must apply both before and after any outstanding transaction.
+				const base = !point.clean && committed && !committed.clean && (!inFlight || inFlight === point) ? committed : undefined
+				try {
+					backupOnExit({ id, time, sourceId, name, path, pending, deleted: point.clean, bom: point.baseline?.bom ?? false,
+						newline: point.baseline?.newline ?? '\n' }, point.clean ? '' : point.doc.toString(), base && { time: base.record.time, text: base.doc.toString() })
+				} catch { failed() }
 			}
-			if (recoveryCopy && recoveryCopy !== 'retry' && recoveryCopy.baseline === baseline && recoveryCopy.doc.eq(doc)) return
-			const copy = { doc, baseline }
-			recoveryCopy = copy
-			const selected = locationOnReturn?.selected
-			const source = selected?.workspace.source
-			void putDraft({ id, time: Date.now(), name: selected?.entry.name ?? 'preview.md',
-				file: selected?.entry.handle, directory: source?.kind === 'directory' ? source.handle : undefined,
-				path: selected?.path, content: markdownBlob(doc, baseline), original: baseline?.source }).catch(() => {
-					if (recoveryCopy === copy) recoveryCopy = 'retry'
-					failed()
-				})
+			void persistRecovery().then(() => { if (mounted) setDraftFailed(false) }).catch(failed)
 		}
 		scheduleDraft.current = () => { timer ??= setTimeout(checkpoint, 350) }
 		const unsubscribe = useBuffer.subscribe((next, prev) => {
@@ -138,30 +189,33 @@ export function MarkdownTool() {
 				else scheduleDraft.current()
 			}
 		})
-		const hidden = () => { if (window.document.visibilityState === 'hidden') checkpoint() }
+		const onExit = () => checkpoint(true)
+		const hidden = () => { if (window.document.visibilityState === 'hidden') onExit() }
 		window.document.addEventListener('visibilitychange', hidden)
-		window.addEventListener('pagehide', checkpoint)
+		window.addEventListener('pagehide', onExit)
 		return () => {
 			mounted = false
+			unwatch()
 			if (timer !== undefined) checkpoint()
 			scheduleDraft.current = () => {}
 			unsubscribe()
-			window.removeEventListener('pagehide', checkpoint)
+			window.removeEventListener('pagehide', onExit)
 			window.document.removeEventListener('visibilitychange', hidden)
 		}
 	}, [edits])
-	const dismissDraft = async (draft: MarkdownDraft) => {
-		await consumeDraft(draft)
-		setAvailable(items => items.filter(item => item.id !== draft.id))
-	}
 	const restoreDraft = (draft: MarkdownDraft) => local.access.run(signal => guard(async () => {
 		const [content, original] = await Promise.all([readMarkdown(draft.content, signal),
 			draft.original ? readMarkdown(draft.original, signal) : null])
 		signal.throwIfAborted()
 		// Claim a private working copy before retiring the saved recovery point.
-		await consumeDraft(draft, { ...draft, id: draftSession().id, time: Date.now() })
-		// Once the move commits, the tab's persistent buffer must own the same copy.
-		recoveryCopy = { doc: content.doc, baseline: original }
+		if (writing) await writing
+		const record = { ...draft, id: draftSession().id, time: nextDraftTime() }
+		await consumeDraft(draft, record)
+		// Successful recovery owns the buffer even if storage cleanup fails.
+		try { clearExitBackup() } catch { setDraftFailed(true) }
+		latest = committed = { doc: content.doc, baseline: original, record, clean: false }
+		edits.restore(record.pending)
+		setDraftDirty(!!record.pending)
 		locationOnReturn = draftLocation(draft)
 		local.restoreLocation(locationOnReturn)
 		updateDocument(content.doc, original)
@@ -255,6 +309,7 @@ export function MarkdownTool() {
 								setEditingName(true)
 							}
 						}}>{fileName}</h2>}
+					{draftFailed && <span role="alert" className="text-xs">最新修改尚未备份，请保存或下载</span>}
 					{(dirty || draftDirty) && <span className='text-secondary shrink-0 text-xs'>未保存</span>}
 				</div>
 				<LocalFileActions access={access} accept='.md,.markdown,text/markdown,text/plain' refresh={false} combinedPicker
@@ -275,8 +330,10 @@ export function MarkdownTool() {
 
 			{available.map(draft => <aside key={draft.id} aria-label="可恢复草稿" className="mb-3 flex flex-wrap items-center gap-3 rounded-lg border border-border px-3 py-2 text-sm">
 				<span className="min-w-0 break-all">{draft.path ?? draft.name} · {new Date(draft.time).toLocaleString('zh-CN')} 的未保存草稿</span>
+				<span className="text-secondary">{Math.ceil(draft.content.size / 1024)} KB</span>
+				<DraftPreview draft={draft} />
+				<button type="button" className="text-brand" onClick={() => downloadBlob(draft.content, draft.name)}>下载草稿</button>
 				<button type="button" className="text-brand" disabled={saving || access.busy} onClick={() => void restoreDraft(draft)}>恢复草稿</button>
-				<button type="button" className="text-secondary" disabled={saving || access.busy} onClick={() => void access.run(() => dismissDraft(draft))}>丢弃草稿</button>
 			</aside>)}
 			<MarkdownEditor edits={edits} key={document.id} onOpenFile={openNote} initialAnchor={document.anchor} local={selected ? { source: selected.workspace.source, path: selected.path } : undefined} value={markdown} onChange={updateDocument} onCursorLineChange={setCursorLine} readOnly={saving || access.busy} />
 			<MarkdownStatus cursorLine={cursorLine} markdown={markdown} bom={baseline?.bom} />

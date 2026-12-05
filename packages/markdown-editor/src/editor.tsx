@@ -2,9 +2,9 @@
 
 import { Suspense, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { defaultKeymap, history, historyKeymap, insertNewline } from '@codemirror/commands'
+import { defaultKeymap, history, historyKeymap, redo, insertNewline } from '@codemirror/commands'
 import { deleteMarkupBackward, insertNewlineContinueMarkupCommand, markdown, markdownLanguage } from '@codemirror/lang-markdown'
-import { Compartment, EditorState, type Text } from '@codemirror/state'
+import { Compartment, EditorState, Prec, type Text } from '@codemirror/state'
 import { EditorView, keymap } from '@codemirror/view'
 import { basicMarkdown } from './markdown'
 import { presentation, type MarkdownFeature } from './projection'
@@ -39,6 +39,7 @@ export function MarkdownEditor({ edits, value, onChange, onCursorLineChange, rea
 			completeHTMLTags: false,
 			extensions: [fenceEditing.parser, ...all.flatMap(feature => feature.parser ? [feature.parser] : [])]
 		})
+		const mac = /Mac|iPhone|iPad/.test(navigator.platform)
 		const searchHost = document.createElement('div')
 		searchHost.className = 'md-search-host'
 		const searchContainer = document.createElement('div')
@@ -51,6 +52,7 @@ export function MarkdownEditor({ edits, value, onChange, onCursorLineChange, rea
 		const view = new MarkdownView({
 			parent: host.current!,
 			doc: current.current.value,
+			selection: edits?.position === undefined ? undefined : { anchor: Math.min(edits.position, current.current.value.length) },
 			extensions: [
 				segmentedMarkdown(language),
 				EditorView.lineWrapping,
@@ -70,6 +72,17 @@ export function MarkdownEditor({ edits, value, onChange, onCursorLineChange, rea
 						return next
 					})
 				}),
+				// Match the physical modifier state even when the browser reports lowercase z with Shift.
+				Prec.highest(EditorView.domEventHandlers({ keydown(event, view) {
+					if (event.target !== view.contentDOM || event.isComposing || event.altKey || view.state.readOnly) return false
+					const key = event.key.toLowerCase()
+					const primary = mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey
+					if (primary && (event.shiftKey ? key === 'z' : !mac && key === 'y')) {
+						redo(view)
+						return true
+					}
+					return false
+				} })),
 				writingKeys,
 				presentation(all),
 				fenceEditing.extensions,
@@ -94,6 +107,7 @@ export function MarkdownEditor({ edits, value, onChange, onCursorLineChange, rea
 		current.current.onCursorLineChange?.(view.state.doc.lineAt(view.state.selection.main.head).number)
 		resize.observe(view.contentDOM)
 		editor.current = view
+		if (edits?.position !== undefined) view.dispatch({ effects: EditorView.scrollIntoView(view.state.selection.main.head) })
 		const find = (event: KeyboardEvent) => searchShortcut(view, event, searchContainer)
 		window.addEventListener('keydown', find)
 		return () => {

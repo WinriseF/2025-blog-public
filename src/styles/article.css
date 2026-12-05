@@ -28,18 +28,11 @@
 }
 
 /* Headings */
-.prose h1,
-.prose h2,
-.prose h3 {
+.prose :is(h1, h2, h3) {
 	font-weight: 700;
 	line-height: 1.25;
 	margin-top: 2em;
 	margin-bottom: 1.5em;
-
-	&::before {
-		content: '# ';
-		@apply text-brand/60;
-	}
 }
 .prose h1 {
 	font-size: 1.75rem;
@@ -50,28 +43,24 @@
 .prose h3 {
 	font-size: 1rem;
 	font-weight: 600;
-
-	&::before {
-		content: '## ';
-		@apply text-brand/60;
-	}
 }
 .prose h4 {
 	font-size: 0.85rem;
 	font-weight: 500;
-	&::before {
-		content: '### ';
-		@apply text-brand/60;
-	}
 }
 .prose h5 {
 	font-size: 0.75rem;
 	font-weight: 500;
-	&::before {
-		content: '#### ';
-		@apply text-brand/60;
-	}
 }
+.prose :is(h1, h2, h3, h4, h5, h6)::before {
+	@apply text-brand/60;
+}
+.prose h1::before { content: '# '; }
+.prose h2::before { content: '## '; }
+.prose h3::before { content: '### '; }
+.prose h4::before { content: '#### '; }
+.prose h5::before { content: '##### '; }
+.prose h6::before { content: '###### '; }
 
 /* Paragraph */
 .prose p {

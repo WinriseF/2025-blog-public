@@ -2,6 +2,7 @@ import { Facet, StateEffect, Text } from '@codemirror/state'
 import type { EditorView, ViewUpdate } from '@codemirror/view'
 
 type Input = HTMLInputElement | HTMLTextAreaElement
+export type PendingBlock = { start: number; source: string; value: string }
 type Draft = {
 	input: Input
 	start: number
@@ -15,11 +16,24 @@ type Draft = {
 /** Coordinates pending inputs with the source document, even if the viewport recycles their DOM. */
 export class BlockEdits {
 	private active?: Draft
+	private restored?: PendingBlock
 	constructor(private readonly notify: (dirty: boolean) => void = () => {}) {}
 
-	get position() { return this.active?.start }
+	get position() { return this.active?.start ?? this.restored?.start }
+
+	restore(input?: PendingBlock) { this.restored = input }
+	pendingInput(): PendingBlock | undefined {
+		const draft = this.active
+		if (!draft) return this.restored
+		return { start: draft.start, source: draft.source, value: draft.input.value }
+	}
 
 	resume(start: number, source: string) {
+		if (this.restored?.start === start && this.restored.source === source) {
+			const value = this.restored.value
+			this.restored = undefined
+			return value
+		}
 		const draft = this.active
 		if (draft && !draft.input.isConnected && draft.start === start && draft.source === source) {
 			const value = draft.input.value
@@ -38,6 +52,7 @@ export class BlockEdits {
 		return true
 	}
 	snapshot(doc: Text) {
+		if (this.restored) return null
 		const draft = this.active
 		if (!draft || doc.sliceString(draft.start, draft.start + draft.source.length) !== draft.source) return doc
 		const text = draft.preview()

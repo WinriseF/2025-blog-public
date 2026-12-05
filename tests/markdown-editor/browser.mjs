@@ -1,6 +1,6 @@
 // Run against next dev or next start. All writable files live in an isolated browser context.
 import assert from 'node:assert/strict'
-import { chooseMarkdownAction } from './toolbar.mjs'
+import { chooseMarkdownAction, selectMarkdownFile, downloadMarkdown } from './toolbar.mjs'
 import { readFileSync } from 'node:fs'
 import { chromium, webkit, baseUrl } from '../database/browser-helpers.mjs'
 
@@ -19,13 +19,10 @@ const editor = page.getByRole('textbox', { name: 'Markdown 正文', exact: true 
 const button = (name, p = page) => p.getByRole('button', { name, exact: true })
 const choose = (name, p = page) => chooseMarkdownAction(p, name, '选择')
 async function load(name, content, p = page) {
-	await p.getByLabel('选择文件', { exact: true }).setInputFiles({ name: name + '.md', mimeType: 'text/markdown', buffer: Buffer.from(content) })
+	await selectMarkdownFile(p, name + '.md', content)
 	await p.getByRole('textbox', { name: 'Markdown 正文', exact: true }).getByText(name, { exact: true }).first().waitFor()
 }
-async function download(p = page) {
-	const [file] = await Promise.all([p.waitForEvent('download'), chooseMarkdownAction(p, '下载')])
-	return readFileSync(await file.path(), 'utf8')
-}
+const download = (p = page) => downloadMarkdown(p)
 try {
 	await page.goto(baseUrl + '/toolbox')
 	await page.locator('a[href="/toolbox/markdown"]').first().click()

@@ -12,7 +12,7 @@ export const noteNavigation = Facet.define<{
 
 export type Heading = { from: number; level: number; title: string; id: string; explicit: boolean }
 
-function frontMatterEnd(state: EditorState) {
+export function frontMatterEnd(state: EditorState) {
 	if (state.doc.lines < 3 || state.doc.line(1).text !== '---' || !/^[\w.-]+\s*:/.test(state.doc.line(2).text)) return 0
 	let end = state.doc.line(1).to
 	for (const line of state.doc.iterLines(2)) {

@@ -44,13 +44,10 @@ function cellMarkup(cell: SyntaxNode, text: string) {
 	return (html + text.slice(pos).replace(/\\\|/g, '|')).trim()
 }
 
-type CellValue = { from: number; text: string; markup: string }
+type CellValue = { from: number; contentFrom: number; value: string; text: string; markup: string }
 
 function cellEdit(line: string, cell: CellValue, value: string) {
-	const text = cell.text.trim()
-	const leading = cell.text.length - cell.text.trimStart().length
-	const from = cell.from + (text ? leading : Math.floor(leading / 2))
-	const to = from + text.length
+	const from = cell.contentFrom, to = from + cell.value.length
 	// Keep the following column delimiter unescaped in compact rows.
 	const insert = value.endsWith('\\') && line[to] === '|' ? value + ' ' : value
 	return { from, to, insert }
@@ -65,8 +62,11 @@ function tableRows(table: SyntaxNode, raw: string) {
 		let from = 0, markup = ''
 		function finish(to: number) {
 			const text = line.slice(from, to)
-			if (text.trim() || (from > 0 && to < line.length) || (to === line.length && !cells.length))
-				cells.push({ from, text, markup })
+			const value = text.trim()
+			if (value || (from > 0 && to < line.length) || (to === line.length && !cells.length)) {
+				const padding = value ? text.length - text.trimStart().length : Math.floor(text.length / 2)
+				cells.push({ from, contentFrom: from + padding, value, text, markup })
+			}
 			from = to + 1
 			markup = ''
 		}
@@ -79,15 +79,15 @@ function tableRows(table: SyntaxNode, raw: string) {
 			}
 		}
 		finish(line.length)
-		return { start, line, cells }
+		return { start, line, cells, delimited: !!row.getChild('TableDelimiter') }
 	})
 }
 
-function Cell({ cell, lexer, readOnly, write, paste }: { cell?: CellValue; lexer: Lexer; readOnly: boolean; write: (text: string) => void; paste: (grid: string[][]) => void }) {
+function Cell({ cell, sourceOffset, lexer, readOnly, write, paste }: { cell?: CellValue; sourceOffset: number; lexer: Lexer; readOnly: boolean; write: (text: string) => void; paste: (grid: string[][]) => void }) {
 	const ref = useRef<HTMLSpanElement>(null)
 
 	// A literal pipe following N backslashes has 2N + 1 backslashes in a table row.
-	const text = decodeCell(cell?.text.trim() ?? '')
+	const text = decodeCell(cell?.value ?? '')
 	const markup = cell?.markup ?? ''
 	const html = useMemo(() => DOMPurify.sanitize(marked.Parser.parseInline(lexer.inlineTokens(markup))), [lexer, markup])
 	useLayoutEffect(() => {
@@ -99,6 +99,7 @@ function Cell({ cell, lexer, readOnly, write, paste }: { cell?: CellValue; lexer
 		<span
 			ref={ref}
 			className='md-cell'
+			data-source-offset={sourceOffset}
 			contentEditable={readOnly ? false : 'plaintext-only'}
 			suppressContentEditableWarning
 			tabIndex={readOnly ? -1 : 0}
@@ -124,6 +125,7 @@ type Props = { hit?: [number, number]; view: EditorView; dom: HTMLElement; raw: 
 function EditableTable({ hit, view, dom, raw, links, table, readOnly }: Props) {
 	const sizeButton = useRef<HTMLButtonElement>(null)
 	const [column, setColumn] = useState(0)
+	const [deletion, setDeletion] = useState<{ raw: string; tail: number } | null>(null)
 	const [size, setSize] = useState<[number, number] | null>(null)
 	const rows = useMemo(() => tableRows(table, raw), [table, raw])
 	const width = rows[0].cells.length, height = rows.length - 1
@@ -140,12 +142,17 @@ function EditableTable({ hit, view, dom, raw, links, table, readOnly }: Props) {
 	const patch = (start: number, end: number, insert: string) => {
 		patchBlock(view, view.posAtDOM(dom), raw, { from: start, to: end, insert })
 	}
+	const removeTable = (end: number) => {
+		patch(0, end, '')
+		setDeletion(null)
+		view.focus()
+	}
 	const writeCell = (r: number, c: number, value: string) => {
 		const { line, start, cells } = rows[r]
 		const cell = cells[c]
 		if (cell) {
 			const trimmed = value.trim()
-			if (cell.text.trim() === trimmed) return
+			if (cell.value === trimmed) return
 			const { from, to, insert } = cellEdit(line, cell, trimmed)
 			patch(start + from, start + to, insert)
 		} else {
@@ -210,25 +217,60 @@ function EditableTable({ hit, view, dom, raw, links, table, readOnly }: Props) {
 		const pos = view.posAtDOM(dom) + (after ? raw.length : 0)
 		leaveBlock(view, pos, after ? 1 : -1)
 	}
-	const matchedCell = (r: number, c: number) => {
-		const cell = rows[r].cells[c]
-		if (!hit || !cell) return false
-		const from = rows[r].start + cell.from
-		return hit[0] < from + cell.text.length && hit[1] > from
-	}
 	useLayoutEffect(() => {
 		dom.querySelector('.md-cell-match')?.scrollIntoView({ block: 'center', inline: 'nearest' })
 	}, [dom, hit?.[0], hit?.[1]])
+	// Native selection inside a contenteditable cell cannot extend into CodeMirror.
+	// Hand the drag to the source editor only once the pointer leaves the table.
+	useLayoutEffect(() => {
+		const owner = dom.ownerDocument
+		let drag: AbortController | undefined
+		const start = (event: MouseEvent) => {
+			const cell = event.target instanceof Element ? event.target.closest<HTMLElement>('.md-cell') : null
+			if (!cell || event.button !== 0 || event.shiftKey || readOnly) return
+			drag?.abort()
+			const controller = drag = new AbortController()
+			let anchor: number | undefined
+			let crossed = false
+			const doc = view.state.doc
+			const move = (move: MouseEvent) => {
+				if (!move.buttons || view.state.doc !== doc) { controller.abort(); return }
+				if (anchor === undefined) {
+					const selection = owner.getSelection()
+					if (!selection?.anchorNode || !cell.contains(selection.anchorNode)) return
+					const prefix = owner.createRange()
+					prefix.selectNodeContents(cell)
+					prefix.setEnd(selection.anchorNode, selection.anchorOffset)
+					anchor = view.posAtDOM(dom) + Number(cell.dataset.sourceOffset) + encodeCell(prefix.toString()).length
+				}
+				if (dom.contains(move.target as Node) && !crossed) return
+				const head = view.posAtCoords({ x: move.clientX, y: move.clientY })
+				if (head === null) return
+				crossed = true
+				move.preventDefault()
+				view.dispatch({ selection: { anchor, head }, userEvent: 'select.pointer' })
+				view.focus()
+			}
+			owner.addEventListener('mousemove', move, { capture: true, signal: controller.signal })
+			owner.addEventListener('mouseup', () => controller.abort(), { once: true, signal: controller.signal })
+		}
+		dom.addEventListener('mousedown', start)
+		return () => { drag?.abort(); dom.removeEventListener('mousedown', start) }
+	}, [view, dom, readOnly])
 	const renderRow = (r: number) => {
 		const Tag = r === 0 ? 'th' : 'td'
-
+		const row = rows[r]
 		return (
 			<tr key={r}>
-				{align.map((alignment, c) => (
-					<Tag key={c} className={matchedCell(r, c) ? 'md-cell-match' : undefined} style={{ textAlign: alignment ?? undefined }} onFocus={() => setColumn(c)}>
-						<Cell cell={rows[r].cells[c]} lexer={lexer} readOnly={readOnly} write={value => writeCell(r, c, value)} paste={grid => pasteGrid(r, c, grid)} />
+				{align.map((alignment, c) => {
+					const cell = row.cells[c]
+					const from = row.start + (cell?.from ?? row.line.length)
+					const matched = cell && hit && hit[0] < from + cell.text.length && hit[1] > from
+					return <Tag key={c} className={matched ? 'md-cell-match' : undefined} style={{ textAlign: alignment ?? undefined }} onFocus={() => setColumn(c)}>
+						<Cell cell={cell} sourceOffset={row.start + (cell?.contentFrom ?? row.line.length)} lexer={lexer} readOnly={readOnly}
+							write={value => writeCell(r, c, value)} paste={grid => pasteGrid(r, c, grid)} />
 					</Tag>
-				))}
+				})}
 			</tr>
 		)
 	}
@@ -307,13 +349,22 @@ function EditableTable({ hit, view, dom, raw, links, table, readOnly }: Props) {
 						className='md-remove-table'
 						aria-label='删除表格'
 						onClick={() => {
-							patch(0, raw.length, '')
-							view.focus()
+							let end = raw.length
+							for (let r = rows.length - 1; r >= 2 && !rows[r].delimited; r--) end = rows[r].start
+							if (end < raw.length) { setDeletion({ raw, tail: end }); return }
+							removeTable(end)
 						}}>
 						<Trash2 />
 					</button>
 				</div>
 			)}
+			{!readOnly && deletion?.raw === raw && <div role="group" aria-label="确认删除表格" className="md-table-deletion">
+				<p>以下末尾文字也属于表格。删除表格时要保留吗？</p>
+				<pre>{raw.slice(deletion.tail)}</pre>
+				<button type="button" onClick={() => removeTable(deletion.tail)}>保留文字并删表</button>
+				<button type="button" onClick={() => removeTable(raw.length)}>连同文字删除</button>
+				<button type="button" onClick={() => setDeletion(null)}>取消</button>
+			</div>}
 			<table
 				onKeyDown={e => {
 					if (readOnly || e.nativeEvent.isComposing) return

@@ -1,3 +1,5 @@
+import { ParseContext } from '@codemirror/language'
+import type { MarkdownConfig } from '@lezer/markdown'
 import { Decoration, type EditorView, WidgetType } from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
 import type { Display, MarkdownFeature, NodeRule } from './projection'
@@ -5,7 +7,7 @@ import { prefix, selectPreview } from './projection'
 import { alertParser, blockquote } from './blockquote'
 import emojis from 'markdown-it-emoji/lib/data/full.mjs'
 import { dialectParser, dialectTags } from './dialects'
-import { headingParts, referenceId, unquoteUrl } from './outline'
+import { frontMatterEnd, headingParts, referenceId, unquoteUrl } from './outline'
 import { tableOfContents } from './contents'
 import { ReactWidget } from './widget'
 
@@ -219,7 +221,25 @@ const rules: Record<string, NodeRule> = {
 }
 for (const style of ['ATX', 'Setext']) for (let depth = 1; depth <= 6; depth++) rules[style + 'Heading' + depth] = heading
 
+// Use the same closed metadata range as the document outline.
+const frontMatter: MarkdownConfig = {
+	defineNodes: [{ name: 'FrontMatter', block: true }],
+	parseBlock: [{
+		name: 'FrontMatter', before: 'HorizontalRule',
+		parse(cx, line) {
+			if (cx.lineStart !== 0 || line.text !== '---') return false
+			const state = ParseContext.get()?.state
+			const end = state && frontMatterEnd(state)
+			if (!end) return false
+			while (cx.lineStart + line.text.length < end && cx.nextLine()) {}
+			cx.addElement(cx.elt('FrontMatter', 0, cx.lineStart + line.text.length))
+			cx.nextLine()
+			return true
+		}
+	}]
+}
+
 export const basicMarkdown: MarkdownFeature = {
-	parser: [alertParser, ...dialectParser],
+	parser: [frontMatter, alertParser, ...dialectParser],
 	rules
 }

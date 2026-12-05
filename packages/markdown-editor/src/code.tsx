@@ -22,6 +22,11 @@ function CodeTools({ language, languageOffset, code, copy, dom, view, readOnly }
 			{language !== undefined && (
 				<input
 					key={language}
+					ref={input => {
+						if (!input || language === undefined) return
+						const pending = view.state.facet(blockEdits).resume(view.posAtDOM(dom) + languageOffset, language)
+						if (pending !== undefined) { input.value = pending; input.focus() }
+					}}
 					aria-label='代码块语言'
 					className='md-code-language'
 					placeholder='语言'
