@@ -4,6 +4,7 @@ import { Decoration, EditorView } from '@codemirror/view'
 import type { MarkdownConfig } from '@lezer/markdown'
 import { isFenceDraft } from './code-fence'
 import { leaveBlock } from './writing'
+import { inputRange, setInputRange, useModeField } from './editing-mode'
 import { blockEdits, patchBlock } from './block-edit'
 import type { NodeRule } from './projection'
 import { ReactWidget, type WidgetContext } from './widget'
@@ -63,7 +64,7 @@ export const mathParser: MarkdownConfig = {
 	]
 }
 
-type Frame = { raw: string; text: string; prefixes: string[]; continuation: string; bodyStart: number; bodyEnd: number }
+type Frame = { raw: string; text: string; prefixes: string[]; continuation: string; bodyStart: number; bodyEnd: number; texOffset(relative: number): number }
 type Props = WidgetContext & { frame: Frame; auto: boolean; hit?: [number, number]; render: (tex: string) => ReactNode }
 
 // Textareas expose source offsets. Measure the edge line using the same wrapping width and font.
@@ -118,13 +119,33 @@ function FormulaBlock({ view, dom, readOnly, frame, auto, hit, render }: Props) 
 	}, [dom, frame.text, readOnly])
 	const invalid = (value: string) => value.split('\n').some(line => line.trim() === '$$')
 	const encode = (value: string) => value.split('\n').map((line, i) => (frame.prefixes[i] ?? frame.continuation) + line).join('\n')
+	const modeRange = useRef<[number, number] | null>(null)
+	useModeField(view, dom, {
+		read(target) {
+			const el = input.current
+			if (!el || el !== target) return null
+			const start = view.posAtDOM(dom) + frame.bodyStart
+			return inputRange(el, pos => start + encode(el.value.slice(0, pos)).length)
+		},
+		restore(range) {
+			const block = view.posAtDOM(dom), start = block + frame.bodyStart
+			const end = start + encode(frame.text).length
+			if (range.from < block || range.to > block + frame.raw.length) return false
+			if (!range.empty && (range.from < start || range.to > end)) return false
+			modeRange.current = [frame.texOffset(range.anchor - block), frame.texOffset(range.head - block)]
+			setEditing(true)
+			return true
+		}
+	})
 	useLayoutEffect(() => {
 		const el = input.current
 		if (!editing || !el) return
 		el.focus({ preventScroll: true })
 		const origin = view.posAtDOM(dom)
-		if (hit) el.setSelectionRange(hit[0], hit[1])
-		else { const caret = entry.current === 1 ? 0 : el.value.length; el.setSelectionRange(caret, caret) }
+		const caret = entry.current === 1 ? 0 : el.value.length
+		const [anchor, head] = modeRange.current ?? hit ?? [caret, caret]
+		setInputRange(el, anchor, head)
+		modeRange.current = null
 		const accepted = edits.begin(el, origin, frame.raw, start => {
 			if (invalid(el.value)) {
 				el.setCustomValidity('公式正文中不能单独使用一行 $$')
@@ -194,7 +215,7 @@ export function formulaRule(render: Props['render']): NodeRule {
 			raw: d.text(node), text: lines.map(line => d.text(line)).join('\n'),
 			prefixes: lines.map(line => d.state.sliceDoc(doc.lineAt(line.from).from, line.from)),
 			continuation: close.text.slice(0, close.text.indexOf('$$')),
-			bodyStart: first.to + 1 - node.from, bodyEnd: close.from - node.from
+			bodyStart: first.to + 1 - node.from, bodyEnd: close.from - node.from, texOffset
 		}
 		const sourceHit = d.searchHit(node)
 		// Translate source positions past the opening fence and any quote/list prefixes.

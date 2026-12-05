@@ -4,8 +4,9 @@ import { dialectTags } from './dialects'
 import { marked, type Lexer } from 'marked'
 import { Decoration } from '@codemirror/view'
 import type { MarkdownFeature, Display } from './projection'
-import { EditorState } from '@codemirror/state'
+import { EditorSelection, EditorState } from '@codemirror/state'
 import { syntaxTree } from '@codemirror/language'
+import { useModeField } from './editing-mode'
 import { leaveBlock } from './writing'
 import { clipboardGrid, encodeCell } from './table-paste'
 import { patchBlock, blockedReplacement } from './block-edit'
@@ -100,11 +101,12 @@ function Cell({ cell, sourceOffset, lexer, readOnly, write, paste }: { cell?: Ce
 			ref={ref}
 			className='md-cell'
 			data-source-offset={sourceOffset}
+			data-source-length={cell?.value.length ?? 0}
 			contentEditable={readOnly ? false : 'plaintext-only'}
 			suppressContentEditableWarning
 			tabIndex={readOnly ? -1 : 0}
 			onFocus={({ currentTarget: cell }) => {
-				if (cell.textContent !== text) cell.textContent = text
+				if (cell.textContent !== text || cell.childElementCount) cell.textContent = text
 			}}
 			onBlur={({ currentTarget: cell }) => {
 				cell.innerHTML = html
@@ -220,6 +222,46 @@ function EditableTable({ hit, view, dom, raw, links, table, readOnly }: Props) {
 	useLayoutEffect(() => {
 		dom.querySelector('.md-cell-match')?.scrollIntoView({ block: 'center', inline: 'nearest' })
 	}, [dom, hit?.[0], hit?.[1]])
+	const cellOffset = (cell: HTMLElement, node: Node, offset: number) => {
+		const prefix = cell.ownerDocument.createRange()
+		prefix.selectNodeContents(cell)
+		prefix.setEnd(node, offset)
+		return view.posAtDOM(dom) + Number(cell.dataset.sourceOffset) + encodeCell(prefix.toString()).length
+	}
+	useModeField(view, dom, {
+		read(cell) {
+			const sel = dom.ownerDocument.getSelection()
+			if (!(cell instanceof HTMLElement) || !cell.matches('.md-cell') || !sel?.anchorNode || !sel.focusNode ||
+				!cell.contains(sel.anchorNode) || !cell.contains(sel.focusNode)) return null
+			return EditorSelection.range(cellOffset(cell, sel.anchorNode, sel.anchorOffset), cellOffset(cell, sel.focusNode, sel.focusOffset))
+		},
+		restore(range) {
+			const start = view.posAtDOM(dom)
+			if (range.from < start || range.to > start + raw.length) return false
+			let nearest: HTMLElement | undefined, distance = Infinity
+			for (const cell of dom.querySelectorAll<HTMLElement>('.md-cell')) {
+				const from = start + Number(cell.dataset.sourceOffset), to = from + Number(cell.dataset.sourceLength)
+				const gap = Math.max(from - range.from, range.to - to, 0)
+				if (gap < distance) { nearest = cell; distance = gap }
+				if (gap === 0) break
+			}
+			if (!nearest || distance && !range.empty) return false
+			nearest.focus({ preventScroll: true })
+			const from = start + Number(nearest.dataset.sourceOffset), text = nearest.textContent ?? ''
+			const offset = (pos: number) => {
+				let low = 0, high = text.length
+				while (low < high) {
+					const mid = Math.ceil((low + high) / 2)
+					if (encodeCell(text.slice(0, mid)).length <= pos - from) low = mid
+					else high = mid - 1
+				}
+				return low
+			}
+			const node = nearest.firstChild ?? nearest
+			nearest.ownerDocument.getSelection()?.setBaseAndExtent(node, offset(range.anchor), node, offset(range.head))
+			return true
+		}
+	})
 	// Native selection inside a contenteditable cell cannot extend into CodeMirror.
 	// Hand the drag to the source editor only once the pointer leaves the table.
 	useLayoutEffect(() => {
@@ -238,10 +280,7 @@ function EditableTable({ hit, view, dom, raw, links, table, readOnly }: Props) {
 				if (anchor === undefined) {
 					const selection = owner.getSelection()
 					if (!selection?.anchorNode || !cell.contains(selection.anchorNode)) return
-					const prefix = owner.createRange()
-					prefix.selectNodeContents(cell)
-					prefix.setEnd(selection.anchorNode, selection.anchorOffset)
-					anchor = view.posAtDOM(dom) + Number(cell.dataset.sourceOffset) + encodeCell(prefix.toString()).length
+					anchor = cellOffset(cell, selection.anchorNode, selection.anchorOffset)
 				}
 				if (dom.contains(move.target as Node) && !crossed) return
 				const head = view.posAtCoords({ x: move.clientX, y: move.clientY })

@@ -86,9 +86,9 @@ export class Display {
 	}
 }
 
-const focus = StateEffect.define<boolean>()
+export const presentationFocus = StateEffect.define<boolean>()
 export function selectPreview(view: EditorView, anchor: number, head: number) {
-	view.dispatch({ selection: { anchor, head }, effects: focus.of(true) })
+	view.dispatch({ selection: { anchor, head }, effects: presentationFocus.of(true) })
 	view.focus()
 }
 const composition = StateEffect.define<boolean>()
@@ -204,7 +204,7 @@ export function presentation(features: readonly MarkdownFeature[]): Extension {
 	const field = StateField.define<Presentation>({
 		create: state => initial(state),
 		update(old, tr) {
-			const focused = tr.effects.find(e => e.is(focus))?.value ?? old.focused
+			const focused = tr.effects.find(e => e.is(presentationFocus))?.value ?? old.focused
 			const composing = tr.effects.find(e => e.is(composition))?.value ?? (old.deferred === 'composition')
 			const mappedWindow = tr.docChanged ? { from: tr.changes.mapPos(old.window.from), to: tr.changes.mapPos(old.window.to) } : old.window
 			const window = tr.effects.find(e => e.is(setWindow))?.value ?? mappedWindow
@@ -272,7 +272,7 @@ export function presentation(features: readonly MarkdownFeature[]): Extension {
 			{ key: 'Home', mac: 'Mod-ArrowLeft', run: v => lineStart(v, false), shift: v => lineStart(v, true) },
 			{ mac: 'Home', run: v => lineStart(v, false), shift: v => lineStart(v, true) }
 		]),
-		EditorView.focusChangeEffect.of((_, on) => focus.of(on)),
+		EditorView.focusChangeEffect.of((_, on) => presentationFocus.of(on)),
 		EditorView.domEventObservers({
 			compositionstart(_, view) {
 				view.dispatch({ effects: composition.of(true) })

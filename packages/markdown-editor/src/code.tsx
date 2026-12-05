@@ -7,13 +7,33 @@ import { Copy } from 'lucide-react'
 import type { MarkdownFeature, NodeRule } from './projection'
 import { preview } from './previews'
 import { ReactWidget, type WidgetContext } from './widget'
+import { inputRange, setInputRange, useModeField } from './editing-mode'
 import { blockEdits } from './block-edit'
 
 export type HighlightToken = { from: number; to: number; style: string }
 type Highlight = (code: string, language: string) => Promise<readonly HighlightToken[]>
 type Options = { copy: (text: string) => void; highlight?: Highlight; fences?: Record<string, (code: string) => ReactNode> }
 
+const languageName = (value: string) => value.trim().split(/\s/, 1)[0]
+
 function CodeTools({ language, languageOffset, code, copy, dom, view, readOnly }: WidgetContext & { language?: string; languageOffset: number; code: string; copy: Options['copy'] }) {
+	const languageStart = () => view.posAtDOM(dom) + languageOffset
+	useModeField(view, dom, {
+		read(input) {
+			if (!(input instanceof HTMLInputElement)) return null
+			const from = languageStart()
+			const leading = input.value.length - input.value.trimStart().length
+			const length = languageName(input.value).length
+			return inputRange(input, pos => from + Math.min(length, Math.max(0, pos - leading)))
+		},
+		restore(range) {
+			const input = dom.querySelector('input'), from = languageStart()
+			if (!input || range.from < from || range.to > from + input.value.length) return false
+			input.focus({ preventScroll: true })
+			setInputRange(input, range.anchor - from, range.head - from)
+			return true
+		}
+	})
 	return (
 		<>
 			<button type='button' className='code-block-copy-btn' aria-label='复制代码' onClick={() => copy(code)}>
@@ -23,8 +43,8 @@ function CodeTools({ language, languageOffset, code, copy, dom, view, readOnly }
 				<input
 					key={language}
 					ref={input => {
-						if (!input || language === undefined) return
-						const pending = view.state.facet(blockEdits).resume(view.posAtDOM(dom) + languageOffset, language)
+						if (!input) return
+						const pending = view.state.facet(blockEdits).resume(languageStart(), language)
 						if (pending !== undefined) { input.value = pending; input.focus() }
 					}}
 					aria-label='代码块语言'
@@ -37,10 +57,10 @@ function CodeTools({ language, languageOffset, code, copy, dom, view, readOnly }
 					onFocus={e => {
 						const input = e.currentTarget
 						input.select()
-						const at = view.posAtDOM(dom) + languageOffset
+						const at = languageStart()
 						const backticks = view.state.sliceDoc(view.state.doc.lineAt(at).from, at).includes('`')
 						const readName = () => {
-							const name = input.value.trim().split(/\s/, 1)[0]
+							const name = languageName(input.value)
 							return backticks && name.includes('`') ? null : name
 						}
 						view.state.facet(blockEdits).begin(input, at, language, from => {

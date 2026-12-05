@@ -1,3 +1,4 @@
+import { sourceMode } from './editing-mode'
 import { leaveBlock } from './writing'
 import { blockedReplacement } from './block-edit'
 import { invertedEffects } from '@codemirror/commands'
@@ -29,6 +30,7 @@ const fenceDrafts = StateField.define<readonly number[]>({
 		const restored = tr.effects.filter(e => e.is(restoreDrafts)).at(-1)?.value
 		if (restored) return restored
 		if (!tr.docChanged) return old
+		if (tr.startState.facet(sourceMode)) return []
 		const drafts: number[] = []
 		for (const pos of old) {
 			if (tr.effects.some(e => e.is(confirmFence) && e.value === pos)) continue
@@ -217,7 +219,8 @@ const protectBlocks = EditorState.transactionFilter.of(tr => {
 
 export const fenceEditing = {
 	parser: draftParser,
-	extensions: [fenceDrafts, fenceDraftHistory, protectBlocks, keymap.of([
+	state: [fenceDrafts, fenceDraftHistory],
+	extensions: [protectBlocks, keymap.of([
 		{ key: 'Enter', run: completeFence },
 		{ key: 'Mod-Enter', run: leaveCode },
 		{ key: 'Backspace', run: view => deleteFence(view, true) },

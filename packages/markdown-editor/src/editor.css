@@ -404,3 +404,10 @@
 	margin-inline-end: 1rem;
 	text-decoration: underline;
 }
+
+
+.md-live[data-mode='source'] .cm-content {
+	font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+	font-variant-ligatures: none;
+	letter-spacing: normal;
+}
