@@ -48,7 +48,7 @@ function NewsNowHeader({ expanded, muted }: { expanded: boolean; muted?: boolean
 
 function NewsNowMetric({ label, value }: { label: string; value: string | number }) {
 	return (
-		<div className='news-live-metric flex min-w-0 items-baseline justify-between gap-3 px-4 py-3 first:border-l-0 max-sm:border-l-0 max-sm:first:border-t-0'>
+		<div className='news-live-metric flex min-w-0 items-baseline justify-between gap-3 px-4 py-3 sm:not-first:border-l max-sm:not-first:border-t'>
 			<span className='news-muted shrink-0 text-sm'>{label}</span>
 			<strong className='truncate text-xl leading-none font-semibold max-sm:text-lg'>{value}</strong>
 		</div>

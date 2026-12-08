@@ -492,7 +492,7 @@ html.time-theme-transitioning::view-transition-new(root) {
 }
 
 .news-live-metric {
-	border-left: 1px solid color-mix(in srgb, var(--news-live-accent) 14%, var(--news-border));
+	border-color: color-mix(in srgb, var(--news-live-accent) 14%, var(--news-border));
 }
 
 .news-live-source {
@@ -629,11 +629,6 @@ html.time-theme-transitioning::view-transition-new(root) {
 	.news-stat {
 		border-left: 0;
 		border-top: 1px solid var(--news-border);
-	}
-
-	.news-live-metric {
-		border-left: 0;
-		border-top: 1px solid color-mix(in srgb, var(--news-live-accent) 14%, var(--news-border));
 	}
 }
 
