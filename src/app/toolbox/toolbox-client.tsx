@@ -37,8 +37,8 @@ const tools = [
 	},
 	{
 		href: '/toolbox/face-mask',
-		label: '图片打码与标注',
-		desc: '遮挡敏感区域，添加箭头、文字或裁剪图片',
+		label: '图片标注',
+		desc: '画箭头、加文字、打码',
 		tone: 'from-rose-300/25 via-pink-200/10 to-transparent',
 		icon: ScanFace
 	},

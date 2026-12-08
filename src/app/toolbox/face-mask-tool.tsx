@@ -188,7 +188,7 @@ export function FaceMaskTool() {
 
 	return <div className='mx-auto max-w-6xl'>
 		<header className='mb-3 flex flex-wrap items-baseline justify-between gap-x-3'>
-			<h1 className='text-xl font-semibold text-primary'>图片打码与标注</h1>
+			<h1 className='text-xl font-semibold text-primary'>图片标注</h1>
 			{image && <p className='text-xs text-secondary'>
 				<span className='pointer-coarse:hidden'>点击选中 · 滚轮缩放 · 右键拖动平移</span>
 				<span className='hidden pointer-coarse:inline'>单指编辑 · 双指缩放或平移</span>
