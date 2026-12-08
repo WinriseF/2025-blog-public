@@ -6,11 +6,11 @@ WinriseF 的个人站点仓库。
 
 ## Stack
 
-- Next.js 16
+- Next.js 16 (App Router + Turbopack + React Compiler)
 - React 19
-- TypeScript
-- Tailwind CSS
-- pnpm 11
+- TypeScript 5.9
+- Tailwind CSS 4
+- pnpm 11 Workspace (`packages/markdown-editor`)
 
 ## Run
 
@@ -34,7 +34,8 @@ ENABLE_EXPERIMENTAL_COREPACK=1
 
 - [ARCHITECTURE.md](./ARCHITECTURE.md)：短架构入口和维护导航。
 - [`.project-wiki/INDEX.md`](./.project-wiki/INDEX.md)：项目文档路由入口。
-- [`.project-wiki/modules/`](./.project-wiki/modules/)：八个按实现边界拆分的维护模块文档。
+- [`.project-wiki/modules/`](./.project-wiki/modules/)：九个按实现边界拆分的维护模块文档。
+- [`.project-wiki/reviews/`](./.project-wiki/reviews/)：阶段性功能复盘与质量审查记录。
 - [`THIRD_PARTY_NOTICES.md`](./THIRD_PARTY_NOTICES.md)：运行时 CDN 组件、固定版本及许可证说明。
 
 ## Content

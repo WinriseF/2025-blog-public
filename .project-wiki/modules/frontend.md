@@ -27,7 +27,8 @@ Owns the shared layout, time theme, navigation, atmosphere, homepage behavior, c
 | `src/lib/stack/pocketbase.ts` | Browser-side PocketBase client for `users` authentication. |
 | `src/lib/stack/use-stack-auth.ts` | Email-code signup, verified email flow, OAuth/password login and bootstrap state routing. |
 | `src/app/calendar/` | Calendar state, data, grid, day panel, term track. |
-| `src/app/world-clock/` | Interactive Earth, location time readings, annual solar track, and responsive scene layout. |
+| `src/app/world-clock/`, `src/lib/world-clock/` | Interactive Earth, multilingual city/country/region search, location time readings, annual solar track, and responsive scene layout. |
+| `src/app/pictures/` | Exhibition gallery wall with six randomized hanging styles, icon category filters, and `ImagePreviewDialog` integration. |
 
 ## Main Flow
 
@@ -35,7 +36,7 @@ Owns the shared layout, time theme, navigation, atmosphere, homepage behavior, c
 
 ## Pay Attention
 
-- `/toolbox/database` owns a full-viewport database workbench. Suppress the shared navigation, atmosphere, click feedback, mobile scroll-top and floating music player on this exact route; shared audio playback continues. Its local neutral palette follows `html[data-time-theme]` directly, avoiding server/client time-theme attribute mismatches.
+- `/toolbox/database`, `/toolbox/ruler`, and `/toolbox/protractor` own full-viewport tool surfaces. Suppress the shared navigation, atmosphere, click feedback, mobile scroll-top and floating music player on these routes (`isDatabaseRoute` and `isMeasuringTool` in `src/layout/index.tsx`); shared audio playback continues. `/toolbox/database` follows `html[data-time-theme]` directly with a local neutral palette, avoiding server/client time-theme attribute mismatches. `/pictures` keeps global navigation but suppresses `TimeAtmosphereBackground` over its own gallery wall surface.
 
 - Year lettering geometry is lazily cached by the finite authored stroke objects, not by year. Paths are divided into 48-cell chunks with one already-written cell of backward overlap to avoid antialias seams. Finalize crossed chunks once and update only the active chunk; do not resubmit the entire accumulated stroke every frame. Updates are forward-only, with all paths cleared when the effect starts. Cached stroke bounds avoid rebuilding large coordinate arrays when switching years. These changes reduce path-string submissions, not a measured whole-page CPU/GPU percentage.
 
@@ -51,6 +52,8 @@ Owns the shared layout, time theme, navigation, atmosphere, homepage behavior, c
 
 - World clock keeps its immersive Earth view, natural imagery, day/night boundary, solar track, and four time-theme backgrounds. Route-local `world-clock.module.css` uses a full-viewport desktop canvas with a compact floating time panel and a small bottom-left track control. Do not turn these into a dashboard grid or a tall scrolling sidebar. At 960px and below, panels follow a dedicated globe stage in document flow. Header text adapts to the theme while data panels retain a translucent dark surface.
 - Keep the globe canvas and projected solar-term labels inside the same sized wrapper. The camera adjusts its field of view for portrait stages and uses a desktop view offset to leave room for the time panel without cropping the canvas. Initial and reset distance share `CAMERA_DISTANCE`. The subsolar track and solar-term layers start hidden and can be enabled independently with their existing buttons; initialize both React state and scene refs to false. Layer and map buttons expose their selected state with `aria-pressed`.
+- World-clock place search (`src/app/world-clock/place-search.tsx`, `src/lib/world-clock/places.ts`) loads `@winrisef/world-cities@0.1.138` country, region, city, and 128-bucket prefix shards lazily from jsDelivr with an UNPKG fallback (see `THIRD_PARTY_NOTICES.md`). Matching covers Chinese, English, Pinyin, country/ISO codes, and aliases without bundling the global dataset into the app.
+- `/pictures` (`gallery-wall.tsx`, `wall.module.css`) groups works into five-item sheets and assigns six cycle-balanced hanging styles (`rail`, `pin`, `clips`, `paper`, `tape`, `frame`) in a client layout effect after mount to avoid hydration mismatches. Category controls render icon-only buttons with `aria-label`, `aria-pressed`, and hover/focus labels; opening a single-image work navigates across all visible single-image works, while a multi-image work previews its own image set.
 
 - Do not add idle frame loops, raw scroll work, or layout reads in pointer-move handlers.
 - Browser constructor mocks in lifecycle tests must use a normal function or class with `vi.fn`; arrow-function implementations cannot be constructed by current Vitest. Keep the observer visibility and cleanup assertions intact.
