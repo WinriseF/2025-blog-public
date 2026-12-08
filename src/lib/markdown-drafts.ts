@@ -1,6 +1,6 @@
 import type { DocumentLocation } from '@/hooks/use-local-document'
 import { fromHandle, type LocalFile } from './local-files/source'
-import { markdownBlob, readMarkdown, Text } from '@winrisef/markdown-editor/document'
+import { markdownBlob, readMarkdown, Text, type MarkdownFormat } from '@winrisef/markdown-editor/document'
 import type { PendingBlock } from '@winrisef/markdown-editor/block-edit'
 
 export type MarkdownDraft = {
@@ -12,6 +12,7 @@ export type MarkdownDraft = {
 	directory?: FileSystemDirectoryHandle
 	content: Blob
 	original?: Blob
+	format?: MarkdownFormat
 	sourceId?: string
 	pending?: PendingBlock
 }
@@ -140,7 +141,8 @@ async function recoverExitBackups(onError: () => void) {
 					const text = base.slice(0, backup.from) + backup.insert + base.slice(backup.to)
 					const content = markdownBlob(Text.of(text.split('\n')), backup)
 					await putDraft({ ...(previous?.sourceId === backup.sourceId ? previous : undefined),
-						id, time: backup.time, sourceId: backup.sourceId, name: backup.name, path: backup.path, pending: backup.pending, content })
+						id, time: backup.time, sourceId: backup.sourceId, name: backup.name, path: backup.path, pending: backup.pending, content,
+							format: { bom: backup.bom, newline: backup.newline } })
 				}
 			}
 			if (localStorage.getItem(key) === raw) localStorage.removeItem(key)

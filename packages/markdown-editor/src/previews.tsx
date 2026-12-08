@@ -1,9 +1,9 @@
 import { Decoration } from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
-import DOMPurify from 'dompurify'
+import { InlineHtml, sanitizeMarkdownHtml } from './safe-html'
 import type { ReactNode } from 'react'
 import { selectPreview } from './projection'
-import { groupDetails } from './details'
+import { groupDetails, htmlAlignment } from './details'
 import { linkInfo } from './markdown'
 import type { Display, MarkdownFeature, NodeRule } from './projection'
 import { ReactWidget } from './widget'
@@ -62,6 +62,7 @@ export function renderedMarkdown(render: Renderers): MarkdownFeature {
 	}
 	return {
 		parser: mathParser,
+		extensions: [htmlAlignment],
 		groupCandidate: 'HTMLBlock',
 		groupBlocks: groupDetails,
 		rules: {
@@ -71,15 +72,16 @@ export function renderedMarkdown(render: Renderers): MarkdownFeature {
 					if (!d.active(node)) d.add(node.from, node.to)
 					return false
 				}
-				const fragment = DOMPurify.sanitize(raw, { RETURN_DOM_FRAGMENT: true })
-				const el = fragment.firstElementChild
+				const template = document.createElement('template')
+				template.innerHTML = sanitizeMarkdownHtml(raw)
+				const el = template.content.firstElementChild
 				if (!el) {
 					if (!d.active(node)) d.add(node.from, node.to)
 					return false
 				}
 				const tag = el.localName
 				if (/^(?:br|img|wbr|input)$/.test(tag)) {
-					preview(node, d, () => <span dangerouslySetInnerHTML={{ __html: el.outerHTML }} />, { block: false, rawOnFocus: true })
+					preview(node, d, () => <InlineHtml html={el.outerHTML} />, { block: false, rawOnFocus: true })
 					return false
 				}
 				// Keep the text in CodeMirror so native hit testing and selection use its source offsets.
@@ -109,14 +111,15 @@ export function renderedMarkdown(render: Renderers): MarkdownFeature {
 					raw = d.text(node)
 				const parent = node.parent
 				const outer = parent?.name === 'Link' ? linkInfo(parent, d) : undefined
-				const imageMarkup = parent && outer?.from === node.from && outer.to === node.to ? d.text(parent) : raw
+				const item = parent && outer?.from === node.from && outer.to === node.to ? parent : node
+				const paragraph = item.parent
 				const linked = outer?.href
 				preview(node, d, () => {
 					const image = render.image(url, link.label)
 					return linked ? <a data-link={linked}>{image}</a> : image
 				}, {
 					block: false,
-					className: d.state.doc.lineAt(node.from).text.trim() === imageMarkup ? 'md-image-standalone' : '',
+					className: paragraph?.name === 'Paragraph' && paragraph.from === item.from && paragraph.to === item.to ? 'md-image-standalone' : '',
 					selection: [link.from - node.from, link.to - node.from],
 					key: raw + '\n' + url + '\n' + (linked ?? '')
 				})

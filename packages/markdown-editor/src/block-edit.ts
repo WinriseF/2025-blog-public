@@ -9,14 +9,14 @@ type Draft = {
 	source: string
 	preview: () => string | null
 	commit: (start: number) => boolean
-	composing: boolean
-	waiting: ((ok: boolean) => void)[]
 }
 
 /** Coordinates pending inputs with the source document, even if the viewport recycles their DOM. */
 export class BlockEdits {
 	private active?: Draft
 	private restored?: PendingBlock
+	composing?: Promise<boolean>
+	private finishComposition?: (ok: boolean) => void
 	constructor(private readonly notify: (dirty: boolean) => void = () => {}) {}
 
 	get position() { return this.active?.start ?? this.restored?.start }
@@ -48,7 +48,7 @@ export class BlockEdits {
 			previous.input.focus()
 			return false
 		}
-		this.active = { input, start, source, commit, preview, composing: false, waiting: [] }
+		this.active = { input, start, source, commit, preview }
 		return true
 	}
 	snapshot(doc: Text) {
@@ -66,30 +66,28 @@ export class BlockEdits {
 		if (update.state.sliceDoc(draft.start, draft.start + draft.source.length) !== draft.source) this.cancel(draft.input)
 	}
 	dirty(changed: boolean) { this.notify(changed) }
-	composition(input: Input, composing: boolean) {
-		const draft = this.active
-		if (draft?.input !== input) return
-		draft.composing = composing
-		if (!composing && draft.waiting.length) queueMicrotask(() => {
-			if (this.active === draft) this.flush()
-		})
+	startComposition() {
+		this.endComposition(true)
+		this.composing = new Promise(resolve => { this.finishComposition = resolve })
+	}
+	endComposition(ok: boolean) {
+		this.finishComposition?.(ok)
+		this.finishComposition = this.composing = undefined
 	}
 	cancel(input: Input) {
 		if (this.active?.input !== input) return
-		const draft = this.active
+		this.endComposition(false)
 		this.active = undefined
 		this.notify(false)
-		for (const resolve of draft.waiting) resolve(false)
 	}
 	flush(): boolean | Promise<boolean> {
+		if (this.composing) return this.composing.then(ok => ok && this.flush())
 		const draft = this.active
 		if (!draft) return true
-		if (draft.composing) return new Promise(resolve => draft.waiting.push(resolve))
 		this.active = undefined
 		const ok = draft.commit(draft.start)
 		if (ok) this.notify(false)
 		else this.active = draft
-		for (const resolve of draft.waiting.splice(0)) resolve(ok)
 		return ok
 	}
 	blur(input: Input) {

@@ -1,7 +1,8 @@
 import { Text } from '@codemirror/state'
 
 export { Text }
-export type MarkdownSnapshot = { doc: Text; source: Blob; bom: boolean; newline: '\n' | '\r\n' }
+export type MarkdownFormat = { bom: boolean; newline: '\n' | '\r\n' }
+export type MarkdownSnapshot = MarkdownFormat & { doc: Text; source: Blob }
 const chunkBytes = 256 * 1024
 
 type Statistics = { lines: number; words: number; characters: number }

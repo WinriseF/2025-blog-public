@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
+import { useEffect, useMemo, useRef, useState, type ComponentType, type ReactElement } from 'react'
 import parse, { type HTMLReactParserOptions, Element, type DOMNode } from 'html-react-parser'
 import type { MarkdownRenderResult as RawMarkdownRenderResult, TocItem } from '@/lib/markdown-renderer'
 import { MarkdownImage } from '@/components/markdown-image'
@@ -15,6 +15,7 @@ type MarkdownRenderResult = {
 type MarkdownRenderOptions = {
 	worker?: boolean
 	readingText?: boolean
+	parseHtml?: (html: string) => ReactElement
 }
 
 type WorkerResponse =
@@ -38,7 +39,7 @@ function decodeHtmlAttribute(value: string): string {
 		.replace(/&amp;/g, '&')
 }
 
-function parseMarkdownHtml(html: string): ReactElement {
+export function parseMarkdownHtml(html: string, Image: ComponentType<{ src: string; alt?: string; title?: string }> = MarkdownImage): ReactElement {
 	const codeBlocks: Array<{ code: string; preHtml: string }> = []
 	const processedHtml = html.replace(/<pre\s+data-code="([^"]*)"(?:[^>]*)>([\s\S]*?)<\/pre>/g, (_match, codeAttr, content) => {
 		const index = codeBlocks.length
@@ -74,7 +75,7 @@ function parseMarkdownHtml(html: string): ReactElement {
 
 			if (domNode instanceof Element && domNode.name === 'img') {
 				const { src, alt, title } = domNode.attribs
-				return <MarkdownImage src={src} alt={alt} title={title} />
+				return <Image src={src} alt={alt} title={title} />
 			}
 		}
 	}
@@ -89,7 +90,7 @@ export function useMarkdownRender(markdown: string, options?: MarkdownRenderOpti
 	const workerRef = useRef<Worker | null>(null)
 	const requestIdRef = useRef(0)
 	const useWorker = options?.worker !== false
-	const readingText = options?.readingText === true
+	const parseHtml = options?.parseHtml ?? (options?.readingText ? parseReadingHtml : parseMarkdownHtml)
 	const canUseWorker = useMemo(() => useWorker && typeof window !== 'undefined' && typeof Worker !== 'undefined', [useWorker])
 
 	useEffect(() => {
@@ -102,7 +103,7 @@ export function useMarkdownRender(markdown: string, options?: MarkdownRenderOpti
 				const { renderMarkdown } = await import('@/lib/markdown-renderer')
 				const { html, toc } = await renderMarkdown(markdown)
 				if (!cancelled) {
-					const reactContent = readingText ? parseReadingHtml(html) : parseMarkdownHtml(html)
+					const reactContent = parseHtml(html)
 					setContent(reactContent)
 					setToc(toc)
 				}
@@ -131,7 +132,7 @@ export function useMarkdownRender(markdown: string, options?: MarkdownRenderOpti
 
 					if (event.data.type === 'SUCCESS') {
 						const { html, toc } = event.data.payload
-						setContent(readingText ? parseReadingHtml(html) : parseMarkdownHtml(html))
+						setContent(parseHtml(html))
 						setToc(toc)
 						setLoading(false)
 						return
@@ -166,7 +167,7 @@ export function useMarkdownRender(markdown: string, options?: MarkdownRenderOpti
 			workerRef.current?.terminate()
 			workerRef.current = null
 		}
-	}, [canUseWorker, markdown, readingText])
+	}, [canUseWorker, markdown, parseHtml])
 
 	return { content, toc, loading }
 }

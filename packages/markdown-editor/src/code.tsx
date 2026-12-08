@@ -77,8 +77,6 @@ function CodeTools({ language, languageOffset, code, copy, dom, view, readOnly }
 						}, readName)
 					}}
 					onInput={e => { e.currentTarget.setCustomValidity(''); view.state.facet(blockEdits).dirty(e.currentTarget.value !== language) }}
-					onCompositionStart={e => view.state.facet(blockEdits).composition(e.currentTarget, true)}
-					onCompositionEnd={e => view.state.facet(blockEdits).composition(e.currentTarget, false)}
 					onBlur={e => view.state.facet(blockEdits).blur(e.currentTarget)}
 					onKeyDown={e => {
 						if (e.nativeEvent.isComposing) return

@@ -12,6 +12,14 @@ import { tableOfContents } from './contents'
 import { ReactWidget } from './widget'
 
 const syntax = Decoration.mark({ class: 'md-syntax' })
+const softBreak = Decoration.replace({ widget: new class extends WidgetType {
+	toDOM() {
+		const space = document.createElement('span')
+		space.textContent = ' '
+		return space
+	}
+}() })
+
 class OpenLink extends WidgetType {
 	constructor(readonly target: string, readonly wiki: boolean) { super() }
 	eq(other: OpenLink) { return this.target === other.target && this.wiki === other.wiki }
@@ -143,6 +151,11 @@ function listItem(node: SyntaxNode, d: Display, number?: number) {
 }
 
 const rules: Record<string, NodeRule> = {
+	SoftBreak(node, d) {
+		let parent = node.parent
+		while (parent && parent.name !== 'Paragraph') parent = parent.parent
+		if (parent) d.add(node.from, node.to, softBreak)
+	},
 	FrontMatter(node, d) {
 		if (!d.active(node) && !d.searchHit(node)) d.add(node.from, node.to, Decoration.replace({ block: true }))
 		return false
@@ -201,8 +214,8 @@ const rules: Record<string, NodeRule> = {
 	Entity(node, d) {
 		if (!d.active(node)) d.add(node.from, node.to, Decoration.replace({ widget: new SymbolWidget(d.text(node), 'entity') }))
 	},
-	BulletList(list, d) {
-		for (const item of list.getChildren('ListItem')) listItem(item, d)
+	ListItem(item, d) {
+		if (item.parent?.name === 'BulletList') listItem(item, d)
 	},
 	OrderedList(list, d) {
 		const items = list.getChildren('ListItem')

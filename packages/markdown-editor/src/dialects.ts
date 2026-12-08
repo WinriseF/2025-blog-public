@@ -35,10 +35,16 @@ function directive(text: string) {
 }
 
 const syntax: MarkdownConfig = {
-	defineNodes: ['Highlight', 'HighlightMark', 'WikiLink', 'WikiLabel', 'NoteTag',
+	defineNodes: ['SoftBreak', 'Highlight', 'HighlightMark', 'WikiLink', 'WikiLabel', 'NoteTag',
 		...['AbbreviationDefinition', 'TableOfContents', 'DefinitionList', 'DefinitionTerm', 'DefinitionDescription'].map(name => ({ name, block: true })),
 		'DefinitionMark'],
 	parseInline: [
+		{
+			name: 'SoftBreak', after: 'HardBreak',
+			parse(cx, next, pos) {
+				return next === 10 ? cx.addElement(cx.elt('SoftBreak', pos, pos + 1)) : -1
+			}
+		},
 		{
 			name: 'Highlight',
 			parse(cx, next, pos) {

@@ -34,9 +34,13 @@ try {
 			const f = view.state.values.find(value => value?.index && Array.isArray(value.blocks))
 			const cold = f.blocks.filter(b => (b.to < f.window.from || b.from > f.window.to) &&
 				!(b.from <= f.pinned && f.pinned <= b.to))
-			return { blocks: f.blocks.length, marks: f.marks.size, cold: cold.length }
+			// At most the first quarter window (38 lines) may be kept for the top edge.
+			const headEnd = Math.min(view.state.doc.line(38).to, 16 * 1024)
+			return { blocks: f.blocks.length, marks: f.marks.size, head: cold.filter(b => b.to <= headEnd).length,
+				cold: cold.filter(b => b.to > headEnd).length }
 		})
 		assert.equal(model.cold, 0, 'Offscreen presentation blocks were retained')
+		assert.ok(model.head <= 38, 'Top edge cache exceeded its line budget')
 		samples.push({ line, ...model, heapMiB: Math.round(usedSize / 1048576) })
 	}
 	console.table(samples)

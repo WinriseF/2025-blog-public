@@ -183,7 +183,6 @@ function FormulaBlock({ view, dom, readOnly, frame, auto, hit, render }: Props) 
 	return editing ? <div className="md-formula-editor">
 		<textarea ref={input} aria-label="公式正文" value={value} spellCheck={false} rows={Math.max(2, Math.min(12, value.split('\n').length))}
 			onChange={e => { e.target.setCustomValidity(''); setValue(e.target.value); edits.dirty(e.target.value !== frame.text) }}
-			onCompositionStart={e => edits.composition(e.currentTarget, true)} onCompositionEnd={e => edits.composition(e.currentTarget, false)}
 			onBlur={e => edits.blur(e.currentTarget)}
 			onKeyDown={e => {
 				if (e.nativeEvent.isComposing) return

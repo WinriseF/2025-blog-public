@@ -365,6 +365,9 @@ html[data-time-theme='night'] .prose blockquote {
 	padding: 0.5em 0.6em;
 	text-align: left;
 }
+html[data-time-theme='night'] .prose :is(th, td) {
+	border-bottom-color: color-mix(in srgb, currentColor 40%, transparent);
+}
 .prose thead th {
 	font-weight: 600;
 }

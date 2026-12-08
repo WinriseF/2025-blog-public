@@ -2,7 +2,7 @@
 import { waitForDraft, failDraftWrites } from './draft-helpers.mjs'
 import assert from 'node:assert/strict'
 import { chromium, baseUrl } from '../database/browser-helpers.mjs'
-import { chooseMarkdownAction, selectMarkdownFile } from './toolbar.mjs'
+import { chooseMarkdownAction, selectMarkdownFile, downloadMarkdown } from './toolbar.mjs'
 
 const browser = await chromium.launch({ channel: 'chrome' })
 async function open(context) {
@@ -51,9 +51,19 @@ try {
 
 	for (const previous of [false, true]) {
 		const context = await browser.newContext()
+		await context.addInitScript(() => {
+			window.showOpenFilePicker = async () => [await (await navigator.storage.getDirectory()).getFileHandle('note.md')]
+		})
 		const page = await open(context)
 		const doc = 'Original\n\n| A | B |\n|---|---|\n\n$$\nx\n$$\n\nEND'
-		await load(page, doc)
+		const diskText = '\uFEFF' + doc.replaceAll('\n', '\r\n')
+		await page.evaluate(async text => {
+			const file = await (await navigator.storage.getDirectory()).getFileHandle('note.md', {create:true})
+			const writer = await file.createWritable()
+			await writer.write(text)
+			await writer.close()
+		}, diskText)
+		await chooseMarkdownAction(page, '选择文件', '选择')
 		await page.getByText('END', { exact: true }).click()
 		await page.keyboard.press('End')
 		if (previous) {
@@ -68,6 +78,17 @@ try {
 		const expected = await source(page)
 		await restore(page)
 		await page.waitForFunction(text => document.querySelector('.cm-content')?.cmTile.root.view.state.doc.toString() === text, expected)
+		const expectedBytes = '\uFEFF' + expected.replaceAll('\n', '\r\n')
+		assert.equal(await downloadMarkdown(page), expectedBytes)
+		const onDisk = () => page.evaluate(async () => {
+			const file = await (await navigator.storage.getDirectory()).getFileHandle('note.md')
+			return new TextDecoder('utf-8', {ignoreBOM:true}).decode(await (await file.getFile()).arrayBuffer())
+		})
+		if (!previous) await page.getByRole('button', { name:'重新关联原文件' }).click()
+		assert.equal(await onDisk(), diskText)
+		await chooseMarkdownAction(page, '保存原文件')
+		await page.getByText('已保存到原文件', { exact:true }).waitFor()
+		assert.equal(await onDisk(), expectedBytes)
 		await context.close()
 	}
 

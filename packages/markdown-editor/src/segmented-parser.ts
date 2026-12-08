@@ -39,7 +39,7 @@ function summarize(tree: Tree, doc: Text, start: number) {
 			return false
 		}
 		if (['TableOfContents', 'AbbreviationDefinition', 'LinkReference'].includes(ref.name) ||
-			ref.name === 'HTMLBlock' && ref.node.parent?.type.isTop && /<\/?details[\s>]/i.test(doc.sliceString(start + ref.from, start + ref.to))) {
+			ref.name === 'HTMLBlock' && ref.node.parent?.type.isTop && /<\/?(?:details|div)[\s>]/i.test(doc.sliceString(start + ref.from, start + ref.to))) {
 			definitions.push(ref.node.toTree())
 			definitionOffsets.push(ref.from)
 			return false

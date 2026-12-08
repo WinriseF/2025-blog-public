@@ -29,6 +29,27 @@ try {
 	await editor.waitFor()
 	await page.waitForFunction(() => [...document.querySelectorAll('button')].some(b => !b.disabled && b.textContent.trim() === '选择'))
 	page.on('dialog', d => d.accept())
+	const picture = '![x](tiny.svg)'
+	await page.route('**/tiny.svg', route => route.fulfill({
+		contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"/>'
+	}))
+	for (const separator of [' ', '\n', '  \n', '\n\n']) {
+		const doc = '<div align="center">\n\n# 图片位置\n\n' + picture + separator + picture + '\n\n</div>\n\n正文'
+		await load('图片位置', doc)
+		await page.waitForFunction(expected => document.querySelector('.cm-content').cmTile.root.view.state.doc.toString() === expected, doc)
+		const aligned = editor.locator('div[align="center"]')
+		const images = aligned.locator('img[alt="x"]')
+		await images.nth(1).waitFor()
+		const sameRow = () => images.evaluateAll(items => items[0].getBoundingClientRect().top === items[1].getBoundingClientRect().top)
+		const inline = separator === ' ' || separator === '\n'
+		assert.equal(await sameRow(), inline)
+		if (inline) {
+			await images.first().click()
+			assert.equal(await sameRow(), true)
+		}
+		assert.equal(await download(), doc)
+	}
+	await page.unroute('**/tiny.svg')
 	const stats = page.getByLabel('文档统计', { exact: true })
 	await load('统计', '\uFEFF# 统计\n\nHello 世界 🌙')
 	await stats.getByText('行数 1/3', { exact: true }).waitFor()
@@ -403,7 +424,7 @@ try {
 	if (!mobile) {
 		await page.evaluate(async () => {
 			const root = await navigator.storage.getDirectory()
-			for (const [folder, name, content] of [['A', 'index.md', '# 入口\n\n[第二章](chapter2.md#end)\n\n```python\nprint(1)\n```\n\n$$\nx^2\n$$'], ['A','chapter2.md','# 甲目录\n\n## 本章结尾 {#end}'], ['A', 'notes.txt', '纯文本'], ['A', 'image.png', '非 Markdown'], ['B','chapter2.md','# 乙目录']]) {
+			for (const [folder, name, content] of [['A', 'index.md', '# 入口\n\n[第二章](chapter2.md#end)\n\n```python\nprint(1)\n```\n\n$$\nx^2\n$$\n\n![正文图](fig.svg)\n\n| 图片 |\n|---|\n| ![表格图](fig.svg) |\n\n<details open><summary>插图</summary>\n\n![折叠图](fig.svg)\n\n</details>'], ['A','chapter2.md','# 甲目录\n\n## 本章结尾 {#end}'], ['A', 'fig.svg', '<svg xmlns="http://www.w3.org/2000/svg" width="12" height="8"/>'], ['A', 'notes.txt', '纯文本'], ['A', 'image.png', '非 Markdown'], ['B','chapter2.md','# 乙目录']]) {
 				const dir = await root.getDirectoryHandle(folder, { create: true })
 				const f = await dir.getFileHandle(name, { create: true }), w = await f.createWritable()
 				await w.write(content); await w.close()
@@ -425,6 +446,22 @@ try {
 		await fileBrowser.getByRole('button', { name:'index.md', exact:true }).click()
 		await editor.getByText('入口', { exact:true }).waitFor()
 		await fileBrowser.waitFor({ state: 'hidden' })
+		const localImages = editor.locator('img[alt$="图"]')
+		await page.waitForFunction(() => {
+			const images = [...document.querySelectorAll('.cm-content img[alt$="图"]')]
+			return images.length === 3 && images.every(img => img.src.startsWith('blob:') && img.naturalWidth === 12)
+		})
+		const urls = await localImages.evaluateAll(images => images.map(img => img.src))
+		await button('原文').click()
+		await page.waitForFunction(async urls => {
+			for (const url of urls) {
+				try { await fetch(url); return false } catch { /* The old object URL was released. */ }
+			}
+			return true
+		}, urls)
+		await button('排版').click()
+		await page.locator('.md-live[data-mode="formatted"]').waitFor()
+		await editor.blur()
 		await editor.getByText('入口', { exact:true }).click()
 		await editor.press('End')
 		await page.keyboard.insertText('快捷保存')

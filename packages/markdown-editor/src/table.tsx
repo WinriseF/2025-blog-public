@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useContext, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { SyntaxNode } from '@lezer/common'
 import { dialectTags } from './dialects'
 import { marked, type Lexer } from 'marked'
@@ -12,7 +12,7 @@ import { clipboardGrid, encodeCell } from './table-paste'
 import { patchBlock, blockedReplacement } from './block-edit'
 import { ReactWidget } from './widget'
 import { flushSync } from 'react-dom'
-import DOMPurify from 'dompurify'
+import { MarkdownImageSource, mountPreview, sanitizeMarkdownHtml } from './safe-html'
 import { undo, redo } from '@codemirror/commands'
 import type { EditorView } from '@codemirror/view'
 import { AlignLeft, AlignCenter, AlignRight, Grid2X2, Trash2 } from 'lucide-react'
@@ -90,12 +90,23 @@ function Cell({ cell, sourceOffset, lexer, readOnly, write, paste }: { cell?: Ce
 	// A literal pipe following N backslashes has 2N + 1 backslashes in a table row.
 	const text = decodeCell(cell?.value ?? '')
 	const markup = cell?.markup ?? ''
-	const html = useMemo(() => DOMPurify.sanitize(marked.Parser.parseInline(lexer.inlineTokens(markup))), [lexer, markup])
+	const bindImage = useContext(MarkdownImageSource)
+	const release = useRef<(() => void) | void>(undefined)
+	const html = useMemo(() => sanitizeMarkdownHtml(marked.Parser.parseInline(lexer.inlineTokens(markup))), [lexer, markup])
+	function clearPreview() {
+		release.current?.()
+		release.current = undefined
+	}
+	function show(cell: HTMLElement) {
+		clearPreview()
+		release.current = mountPreview(cell, html, bindImage)
+	}
 	useLayoutEffect(() => {
 		const cell = ref.current!
-		if (cell !== cell.ownerDocument.activeElement) cell.innerHTML = html
+		if (cell !== cell.ownerDocument.activeElement) show(cell)
 		else if (cell.textContent?.trim() !== text) cell.textContent = text
-	}, [html, text])
+		return clearPreview
+	}, [html, text, bindImage])
 	return (
 		<span
 			ref={ref}
@@ -106,10 +117,11 @@ function Cell({ cell, sourceOffset, lexer, readOnly, write, paste }: { cell?: Ce
 			suppressContentEditableWarning
 			tabIndex={readOnly ? -1 : 0}
 			onFocus={({ currentTarget: cell }) => {
+				clearPreview()
 				if (cell.textContent !== text || cell.childElementCount) cell.textContent = text
 			}}
 			onBlur={({ currentTarget: cell }) => {
-				cell.innerHTML = html
+				show(cell)
 			}}
 			onInput={event => write(encodeCell((event.currentTarget.textContent ?? '').replace(/\r?\n/g, ' ')))}
 			onPaste={event => {

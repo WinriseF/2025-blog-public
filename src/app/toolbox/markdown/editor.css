@@ -1,6 +1,7 @@
 /* CodeMirror adjusts the page scroll anchor when virtualized blocks are measured. */
 html:has(.md-live) {
 	scroll-behavior: auto;
+	overscroll-behavior-y: none;
 }
 .md-live .md-object:has(> .mermaid-diagram-loading) {
 	min-height: var(--md-widget-height, 0px);
@@ -52,4 +53,12 @@ html[data-time-theme='night'] .md-live.prose hr {
 }
 .md-live.prose .md-code-last {
 	padding-bottom: 1rem;
+}
+.md-live.prose .md-image:not(.md-image-standalone) img {
+	display: inline-block;
+	max-width: 100%;
+	margin: 0;
+	border: 0;
+	border-radius: 0;
+	vertical-align: middle;
 }

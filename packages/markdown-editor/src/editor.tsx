@@ -125,11 +125,13 @@ export function MarkdownEditor({ renderStatus, edits, value, onChange, onCursorL
 			const doc = range && view.state.facet(blockEdits).snapshot(view.state.doc)
 			blurred = doc && range ? { doc, range } : undefined
 		}, capture)
-		let composing = false, queuedMode: boolean | undefined
+		const inputs = view.state.facet(blockEdits)
 		let switched = 0
 		const changeMode = async (next: boolean) => {
 			const version = ++switched
-			if (composing) { queuedMode = next; return }
+			while (inputs.composing) {
+				if (!await inputs.composing || version !== switched) return
+			}
 			if (next === view.state.facet(sourceMode)) return
 			initialNoteAnchor = undefined
 			const native = fieldSelection(view) ?? (!view.hasFocus && blurred?.doc.eq(view.state.doc) ? blurred.range : null)
@@ -147,16 +149,16 @@ export function MarkdownEditor({ renderStatus, edits, value, onChange, onCursorL
 			setSource(next)
 		}
 		switchMode.current = changeMode
-		view.dom.addEventListener('compositionstart', () => { composing = true }, capture)
+		view.dom.addEventListener('compositionstart', () => inputs.startComposition(), capture)
 		view.dom.addEventListener('compositionend', () => {
-			composing = false
-			const next = queuedMode
-			queuedMode = undefined
-			if (next !== undefined) setTimeout(() => { if (editor.current === view) void changeMode(next) }, 0)
+			// Read the final DOM input after the browser finishes the composition event.
+			const pending = inputs.composing
+			setTimeout(() => { if (inputs.composing === pending) inputs.endComposition(true) }, 0)
 		}, capture)
 		window.addEventListener('keydown', event => searchShortcut(view, event, searchContainer), { signal: listeners.signal })
 		return () => {
-			void view.state.facet(blockEdits).flush()
+			inputs.endComposition(false)
+			void inputs.flush()
 			listeners.abort()
 			switchMode.current = () => {}
 			editor.current = null

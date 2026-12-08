@@ -250,23 +250,51 @@ export function presentation(features: readonly MarkdownFeature[]): Extension {
 	return [
 		field,
 		ViewPlugin.define(view => {
-			let queued = false, destroyed = false
+			let frame = 0, resumeTimer = 0
+			let lastScroll: { target: Element; top: number; time: number } | undefined
+			function resumeLayout() {
+				window.clearTimeout(resumeTimer)
+				resumeTimer = 0
+				sync()
+			}
 			function sync() {
-				if (queued) return
-				queued = true
-				queueMicrotask(() => {
-					queued = false
-					if (destroyed) return
+				if (frame || resumeTimer) return
+				frame = window.requestAnimationFrame(() => {
+					frame = 0
+					if (resumeTimer) return
 					const { from, to } = view.viewport, old = view.state.field(field).window
-					if (from !== old.from || to !== old.to) view.dispatch({ effects: setWindow.of({ from, to }) })
+					// Keep the last formatted window until the parser covers the new one.
+					// Removing its decorations early changes line heights during a seek.
+					if ((from === old.from && to === old.to) || syntaxTree(view.state).length < to) return
+					view.dispatch({ effects: setWindow.of({ from, to }) })
 				})
 			}
 			sync()
 			return {
-				update(update) { if (update.viewportChanged || update.docChanged) sync() },
-				destroy() { destroyed = true }
+				scroll(event: Event) {
+					const target = event.target === document ? document.scrollingElement : event.target
+					const windowLines = view.state.facet(EditorView.viewportLineCount)
+					if (!windowLines || view.state.doc.lines <= 3 * windowLines || !(target instanceof Element)) return
+					const top = target.scrollTop, time = event.timeStamp
+					const speed = lastScroll?.target === target ? Math.abs(top - lastScroll.top) / Math.max(1, time - lastScroll.time) : 0
+					// At one screen per 120 ms, skip the windows the gesture passes through.
+					// Existing rows stay formatted. Newly exposed rows already contain their source.
+					if (speed > target.clientHeight / 120) {
+						window.clearTimeout(resumeTimer)
+						resumeTimer = window.setTimeout(resumeLayout, 100)
+					}
+					lastScroll = { target, top, time }
+				},
+				update(update) {
+					if (resumeTimer && (update.docChanged || update.selectionSet)) resumeLayout()
+					if (update.viewportChanged || update.docChanged || syntaxTree(update.startState) !== syntaxTree(update.state)) sync()
+				},
+				destroy() {
+					window.clearTimeout(resumeTimer)
+					window.cancelAnimationFrame(frame)
+				}
 			}
-		}),
+		}, { eventObservers: { scroll(event) { this.scroll(event) } } }),
 		documentNavigation(state => state.field(field).index.headings),
 		keymap.of([
 			{ key: 'Home', mac: 'Mod-ArrowLeft', run: v => lineStart(v, false), shift: v => lineStart(v, true) },

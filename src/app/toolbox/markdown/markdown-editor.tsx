@@ -1,18 +1,21 @@
 'use client'
 
-import { createContext, createRef, use, useContext, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { createRef, use, useCallback, useContext, useLayoutEffect, useRef, type RefObject } from 'react'
 import type { BundledLanguage } from 'shiki'
-import { MarkdownEditor, codeBlocks, editableTables, renderedMarkdown, type EditorProps, type HighlightToken } from '@winrisef/markdown-editor'
+import { MarkdownEditor, codeBlocks, editableTables, MarkdownImageSource, sanitizeMarkdownHtml, renderedMarkdown, type EditorProps, type HighlightToken } from '@winrisef/markdown-editor'
 import { MermaidDiagram } from '@/components/mermaid-diagram'
-import { useMarkdownRender } from '@/hooks/use-markdown-render'
+import { parseMarkdownHtml, useMarkdownRender } from '@/hooks/use-markdown-render'
 import { getAssetUrl } from '@/lib/asset-url'
 import { copyToClipboard } from '@/lib/copy-to-clipboard'
 import { fileAt, type LocalEntry } from '@/lib/local-files/source'
 import '@winrisef/markdown-editor/style.css'
 import './editor.css'
 
+const renderHtml = (html: string) => parseMarkdownHtml(html, Picture)
+const renderBlockHtml = (html: string) => renderHtml(sanitizeMarkdownHtml(html))
+
 function Rendered({ source, disclosures }: { source: string; disclosures?: RefObject<boolean[] | null> }) {
-	const { content } = useMarkdownRender(source, { worker: false })
+	const { content } = useMarkdownRender(source, { worker: false, parseHtml: renderBlockHtml })
 	const host = useRef<HTMLDivElement>(null)
 	useLayoutEffect(() => {
 		if (!content || !host.current || !disclosures) return
@@ -31,48 +34,41 @@ function Formula({ tex, ready }: { tex: string; ready: Promise<typeof import('ka
 	return <span className='md-formula' dangerouslySetInnerHTML={{ __html: math }} />
 }
 type LocalDoc = { source: LocalEntry; path: string }
-const LocalDocument = createContext<LocalDoc | undefined>(undefined)
-function Picture({ href, alt }: { href: string; alt: string }) {
-	const local = useContext(LocalDocument)
-	const [url, setUrl] = useState('')
+function bindImage(img: HTMLImageElement, href: string, local?: LocalDoc) {
+	if (!href) return
+	if (local?.source.kind !== 'directory' || /^(?:[a-z][\w+.-]*:|\/\/)/i.test(href)) {
+		img.src = href.startsWith('//') ? href : getAssetUrl(href)
+		return
+	}
+	let active = true, objectUrl = ''
+	async function read({ source, path }: LocalDoc) {
+		const base = new URL(path.split('/').map(encodeURIComponent).join('/'), 'https://local.invalid/')
+		const entry = await fileAt(source, decodeURIComponent(new URL(href, base).pathname.slice(1)))
+		const file = await entry.getFile()
+		if (active) img.src = objectUrl = URL.createObjectURL(file)
+	}
+	void read(local).catch(() => { /* The image's alt text remains visible. */ })
+	return () => {
+		active = false
+		if (objectUrl) URL.revokeObjectURL(objectUrl)
+	}
+}
 
-	const relative = !!local && local.source.kind === 'directory' && !/^(?:[a-z][\w+.-]*:|\/)/i.test(href)
-	useEffect(() => {
-		if (!relative || !local) return
-		let valid = true,
-			objectUrl = ''
-		setUrl('')
-		const root = new URL('https://local.invalid/')
-		const read = async () => {
-			const base = new URL(local.path.split('/').map(encodeURIComponent).join('/'), root)
-			const path = decodeURIComponent(new URL(href, base).pathname.slice(1))
-			return (await fileAt(local.source, path)).getFile()
+function Picture({ src, alt = '', title }: { src: string; alt?: string; title?: string }) {
+	const resolve = useContext(MarkdownImageSource)
+	const ref = useCallback((img: HTMLImageElement | null) => {
+		if (img) {
+			img.removeAttribute('src')
+			return resolve(img, src)
 		}
-		void read()
-			.then(file => {
-				if (valid) {
-					objectUrl = URL.createObjectURL(file)
-					setUrl(objectUrl)
-				}
-			})
-			.catch(() => {})
-		return () => {
-			valid = false
-			if (objectUrl) URL.revokeObjectURL(objectUrl)
-		}
-	}, [relative, local?.source, local?.path, href])
-	const src = relative ? url : getAssetUrl(href)
-	return src ? (
-		<img src={src} alt={alt} loading='lazy' decoding='async' className='h-auto max-w-full cursor-pointer transition-opacity hover:opacity-80' />
-	) : (
-		<span>{alt || href}</span>
-	)
+	}, [resolve, src])
+	return <img ref={ref} alt={alt} title={title} loading="lazy" decoding="async" />
 }
 
 const features = [
 	editableTables,
 	renderedMarkdown({
-		image: (url, alt) => <Picture href={url} alt={alt} />,
+		image: (url, alt) => <Picture src={url} alt={alt} />,
 		math: tex => <Formula tex={tex} ready={katex ??= import('katex')} />,
 		markdown: source => <Rendered source={source} disclosures={/<details[\s>]/i.test(source) ? createRef<boolean[]>() : undefined} />
 	}),
@@ -94,9 +90,12 @@ const features = [
 ]
 
 export default function ArticleEditor({ local, ...props }: Omit<EditorProps, 'features' | 'className'> & { local?: LocalDoc }) {
+	const source = local?.source, path = local?.path
+	const resolve = useCallback((img: HTMLImageElement, href: string) =>
+		bindImage(img, href, source && path ? { source, path } : undefined), [source, path])
 	return (
-		<LocalDocument.Provider value={local}>
+		<MarkdownImageSource.Provider value={resolve}>
 			<MarkdownEditor {...props} features={features} className='prose' />
-		</LocalDocument.Provider>
+		</MarkdownImageSource.Provider>
 	)
 }

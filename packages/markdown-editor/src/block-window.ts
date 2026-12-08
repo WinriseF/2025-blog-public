@@ -1,5 +1,5 @@
 import type { EditorState, Range } from '@codemirror/state'
-import { Decoration, WidgetType, type DecorationSet } from '@codemirror/view'
+import { Decoration, EditorView, WidgetType, type DecorationSet } from '@codemirror/view'
 import type { SyntaxNode, Tree } from '@lezer/common'
 import type { MarkdownFeature } from './projection'
 import { outlineTree } from './segmented-parser'
@@ -32,7 +32,11 @@ export function blocksInWindow(state: EditorState, tree: Tree, groups: Span[], w
 		while (node && node.from <= range.to) {
 			const group = groups[groupIndex]
 			const grouped = group?.from === node.from
-			blocks.push({ node, from: state.doc.lineAt(node.from).from, to: grouped ? group.to : node.to })
+			// Changelogs can have hundreds of linked items in a single list.
+			if (!grouped && node.name === 'BulletList') {
+				for (let item = node.childAfter(range.from - 1); item && item.from <= range.to; item = item.nextSibling)
+					blocks.push({ node: item, from: state.doc.lineAt(item.from).from, to: item.to })
+			} else blocks.push({ node, from: state.doc.lineAt(node.from).from, to: grouped ? group.to : node.to })
 			if (grouped) {
 				node = root.childAfter(group.to)
 				groupIndex++
@@ -41,7 +45,15 @@ export function blocksInWindow(state: EditorState, tree: Tree, groups: Span[], w
 			}
 		}
 	}
-	collect(window)
+	const count = state.facet(EditorView.viewportLineCount)
+	// At the top there is no preceding gap to absorb reflow. Keep the first
+	// screen formatted, but never retain a table or disclosure spanning beyond it.
+	const topEnd = count && state.doc.lines > count * 3 ? Math.min(state.doc.line(Math.ceil(count / 4)).to, 16 * 1024) : 0
+	if (topEnd && window.from > topEnd) {
+		collect({ from: 0, to: topEnd })
+		if (blocks.length && blocks[blocks.length - 1].to > topEnd) blocks.pop()
+	}
+	collect(topEnd && window.from <= topEnd ? { from: 0, to: Math.max(window.to, topEnd) } : window)
 	if (pinned !== undefined && !blockAt(blocks, pinned)) {
 		collect({ from: pinned, to: pinned })
 		blocks.sort((a, b) => a.from - b.from)
