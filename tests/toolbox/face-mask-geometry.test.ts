@@ -1,8 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { centerIfFits, dragRect, editRect, fitView, transformView } from '../../src/lib/face-mask/interactions'
+import { centerIfFits, dragRect, editInCrop, editRect, fitView, transformView } from '../../src/lib/face-mask/interactions'
 import { clampRect, expandBox } from '../../src/lib/face-mask/geometry'
 
 describe('face-mask geometry', () => {
+  it('keeps cropped edits reachable, including marks crossing a crop boundary', () => {
+    const crop = { x: 50, y: 20, width: 100, height: 80 }
+    const mark = { x: 40, y: 30, width: 30, height: 20 }
+    expect(editInCrop(mark, { x: 200, y: 200 }, undefined, crop)).toEqual({ x: 120, y: 80, width: 30, height: 20 })
+    expect(editInCrop(mark, { x: -100, y: 0 }, undefined, crop)).toEqual(mark)
+  })
+
   it('keeps rectangles fully inside the image', () => {
     const rect = clampRect({ x: -50, y: 90, width: 80, height: 80 }, 100, 100, 10)
     expect(rect.x).toBeGreaterThanOrEqual(0); expect(rect.y).toBeGreaterThanOrEqual(0)

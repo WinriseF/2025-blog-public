@@ -52,6 +52,15 @@ export function editRect(rect: Rect, delta: Point, handle: Handle | undefined, i
 	return { x, y, width: right - x, height: bottom - y }
 }
 
+// A crop can bisect an existing mark. Keep its hidden part movable back into view.
+export function editInCrop(rect: Rect, delta: Point, handle: Handle | undefined, crop: Rect): Rect {
+	const left = Math.min(crop.x, rect.x), top = Math.min(crop.y, rect.y)
+	const width = Math.max(crop.x + crop.width, rect.x + rect.width) - left
+	const height = Math.max(crop.y + crop.height, rect.y + rect.height) - top
+	const moved = editRect({ ...rect, x: rect.x - left, y: rect.y - top }, delta, handle, { width, height })
+	return { ...moved, x: moved.x + left, y: moved.y + top }
+}
+
 export function withMask(masks: MaskItem[], mask: MaskItem): MaskItem[] {
 	const index = masks.findIndex(item => item.id === mask.id)
 	if (index === -1) return [...masks, mask]

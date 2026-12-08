@@ -1,5 +1,5 @@
 import { drawImageWithMasks } from './draw-mask'
-import type { LoadedImage, MaskItem } from './types'
+import type { LoadedImage, MaskItem, Rect } from './types'
 
 type ExportFormat = {
 	mimeType: 'image/jpeg' | 'image/png' | 'image/webp'
@@ -16,7 +16,6 @@ function normalizeImageType(type: string): ExportFormat {
 	if (type === 'image/jpeg' || type === 'image/jpg') {
 		return { mimeType: 'image/jpeg', extension: 'jpg', quality: EXPORT_QUALITY }
 	}
-	if (type === 'image/webp') return WEBP_FORMAT
 	if (type === 'image/png') return PNG_FORMAT
 	return WEBP_FORMAT
 }
@@ -27,25 +26,11 @@ function shouldTryWebpFallback(blob: Blob, image: LoadedImage, format: ExportFor
 
 function toBlob(canvas: HTMLCanvasElement, format: ExportFormat) {
 	return new Promise<Blob>((resolve, reject) => {
-		try {
-			canvas.toBlob(
-				blob => {
-					if (!blob) {
-						reject(new Error('无法生成图片文件'))
-						return
-					}
-					if (blob.type && blob.type !== format.mimeType) {
-						reject(new Error('浏览器不支持该导出格式'))
-						return
-					}
-					resolve(blob)
-				},
-				format.mimeType,
-				format.quality
-			)
-		} catch (error) {
-			reject(error)
-		}
+		canvas.toBlob(blob => {
+			if (!blob) reject(new Error('无法生成图片文件'))
+			else if (blob.type && blob.type !== format.mimeType) reject(new Error('浏览器不支持该导出格式'))
+			else resolve(blob)
+		}, format.mimeType, format.quality)
 	})
 }
 
@@ -54,52 +39,55 @@ function getPrivacyFileName(name: string, extension: string) {
 	return `${baseName}-privacy.${extension}`
 }
 
-function renderMaskedCanvas(image: LoadedImage, masks: MaskItem[]) {
+function renderMaskedCanvas(image: LoadedImage, masks: MaskItem[], crop?: Rect | null) {
 	const canvas = document.createElement('canvas')
 	canvas.width = image.width
 	canvas.height = image.height
 	drawImageWithMasks(canvas, image.bitmap, masks)
 
+	if (crop) {
+		const out = document.createElement('canvas')
+		out.width = crop.width
+		out.height = crop.height
+		out.getContext('2d')!.drawImage(canvas, crop.x, crop.y, crop.width, crop.height, 0, 0, out.width, out.height)
+		return out
+	}
 	return canvas
 }
 
-export async function copyMaskedImage(image: LoadedImage, masks: MaskItem[]) {
+export async function copyMaskedImage(image: LoadedImage, masks: MaskItem[], crop?: Rect | null) {
 	if (!navigator.clipboard?.write || typeof ClipboardItem === 'undefined') {
 		throw new Error('当前浏览器不支持复制图片，请下载图片')
 	}
-	const png = toBlob(renderMaskedCanvas(image, masks), PNG_FORMAT)
+	const png = toBlob(renderMaskedCanvas(image, masks, crop), PNG_FORMAT)
 	await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })])
 }
 
-async function renderMaskedBlob(image: LoadedImage, masks: MaskItem[]) {
-	const canvas = renderMaskedCanvas(image, masks)
-	const primaryFormat = normalizeImageType(image.type)
-	let outputFormat = primaryFormat
-	let primaryBlob: Blob
+async function renderMaskedBlob(image: LoadedImage, masks: MaskItem[], crop?: Rect | null) {
+	const canvas = renderMaskedCanvas(image, masks, crop)
+	let format = normalizeImageType(image.type)
+	let blob: Blob
 	try {
-		primaryBlob = await toBlob(canvas, primaryFormat)
+		blob = await toBlob(canvas, format)
 	} catch (error) {
-		if (primaryFormat.mimeType === PNG_FORMAT.mimeType) throw error
-		outputFormat = PNG_FORMAT
-		primaryBlob = await toBlob(canvas, PNG_FORMAT)
+		if (format.mimeType === PNG_FORMAT.mimeType) throw error
+		format = PNG_FORMAT
+		blob = await toBlob(canvas, format)
 	}
 
-	if (!shouldTryWebpFallback(primaryBlob, image, outputFormat)) {
-		return { blob: primaryBlob, format: outputFormat }
+	if (shouldTryWebpFallback(blob, image, format)) {
+		try {
+			const webp = await toBlob(canvas, WEBP_FORMAT)
+			if (webp.size < blob.size) return { blob: webp, format: WEBP_FORMAT }
+		} catch {
+			// Keep the primary export when the browser cannot encode WebP.
+		}
 	}
-
-	try {
-		const webpBlob = await toBlob(canvas, WEBP_FORMAT)
-		if (webpBlob.size < primaryBlob.size) return { blob: webpBlob, format: WEBP_FORMAT }
-	} catch {
-		// Keep the primary export when the browser cannot encode WebP.
-	}
-
-	return { blob: primaryBlob, format: outputFormat }
+	return { blob, format }
 }
 
-export async function downloadMaskedImage(image: LoadedImage, masks: MaskItem[]) {
-	const { blob, format } = await renderMaskedBlob(image, masks)
+export async function downloadMaskedImage(image: LoadedImage, masks: MaskItem[], crop?: Rect | null) {
+	const { blob, format } = await renderMaskedBlob(image, masks, crop)
 	const url = URL.createObjectURL(blob)
 	const link = document.createElement('a')
 	link.href = url

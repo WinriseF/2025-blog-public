@@ -1,3 +1,4 @@
+import { drawAnnotation, isAnnotation } from './annotations'
 import { DEFAULT_STICKER } from './stickers'
 import type { MaskItem } from './types'
 
@@ -5,42 +6,29 @@ function getPixelSize(mask: MaskItem, minimum: number, cells: number) {
 	return Math.max(minimum, Math.min(mask.width, mask.height) / cells)
 }
 
-function drawMosaic(ctx: CanvasRenderingContext2D, source: CanvasImageSource, mask: MaskItem) {
-	const pixelSize = getPixelSize(mask, 12, 10) * (mask.mosaicSize / 2)
-	const tmp = document.createElement('canvas')
-	const tmpCtx = tmp.getContext('2d')
-	if (!tmpCtx) return
-
-	tmp.width = Math.max(1, Math.floor(mask.width / pixelSize))
-	tmp.height = Math.max(1, Math.floor(mask.height / pixelSize))
-	tmpCtx.imageSmoothingEnabled = true
-	tmpCtx.drawImage(source, mask.x, mask.y, mask.width, mask.height, 0, 0, tmp.width, tmp.height)
-
-	ctx.save()
-	ctx.imageSmoothingEnabled = false
-	ctx.drawImage(tmp, 0, 0, tmp.width, tmp.height, mask.x, mask.y, mask.width, mask.height)
-	ctx.restore()
-}
-
-function drawBlur(ctx: CanvasRenderingContext2D, source: CanvasImageSource, mask: MaskItem) {
-	const pixelSize = getPixelSize(mask, 18, 12) * (mask.blurStrength / 2)
-	const tmp = document.createElement('canvas')
-	const tmpCtx = tmp.getContext('2d')
-	if (!tmpCtx) return
-
-	tmp.width = Math.max(1, Math.floor(mask.width / pixelSize))
-	tmp.height = Math.max(1, Math.floor(mask.height / pixelSize))
-	tmpCtx.imageSmoothingEnabled = true
-	tmpCtx.drawImage(source, mask.x, mask.y, mask.width, mask.height, 0, 0, tmp.width, tmp.height)
+function drawPixelMask(ctx: CanvasRenderingContext2D, source: CanvasImageSource, mask: MaskItem) {
+	const blur = mask.mode === 'blur'
+	const pixelSize = blur ? getPixelSize(mask, 18, 12) * (mask.blurStrength / 2) : getPixelSize(mask, 12, 10) * (mask.mosaicSize / 2)
+	const { x, y, width, height } = mask
+	const sample = document.createElement('canvas')
+	sample.width = Math.max(1, Math.floor(width / pixelSize))
+	sample.height = Math.max(1, Math.floor(height / pixelSize))
+	const sampleCtx = sample.getContext('2d')
+	if (!sampleCtx) return
+	sampleCtx.drawImage(source, x, y, width, height, 0, 0, sample.width, sample.height)
 
 	ctx.save()
-	ctx.beginPath()
-	ctx.rect(mask.x, mask.y, mask.width, mask.height)
-	ctx.clip()
-	ctx.imageSmoothingEnabled = true
-	ctx.drawImage(tmp, 0, 0, tmp.width, tmp.height, mask.x, mask.y, mask.width, mask.height)
-	ctx.fillStyle = 'rgba(255, 255, 255, 0.2)'
-	ctx.fillRect(mask.x, mask.y, mask.width, mask.height)
+	if (blur) {
+		ctx.beginPath()
+		ctx.rect(x, y, width, height)
+		ctx.clip()
+	}
+	ctx.imageSmoothingEnabled = blur
+	ctx.drawImage(sample, x, y, width, height)
+	if (blur) {
+		ctx.fillStyle = 'rgba(255, 255, 255, 0.2)'
+		ctx.fillRect(x, y, width, height)
+	}
 	ctx.restore()
 }
 
@@ -60,19 +48,13 @@ function drawEmoji(ctx: CanvasRenderingContext2D, mask: MaskItem) {
 }
 
 export function drawMaskItem(ctx: CanvasRenderingContext2D, source: CanvasImageSource, mask: MaskItem) {
+	if (isAnnotation(mask.mode)) return drawAnnotation(ctx, mask)
 	if (mask.mode === 'solid') {
 		ctx.fillStyle = mask.color
 		ctx.fillRect(mask.x, mask.y, mask.width, mask.height)
 		return
 	}
-	if (mask.mode === 'mosaic') {
-		drawMosaic(ctx, source, mask)
-		return
-	}
-	if (mask.mode === 'blur') {
-		drawBlur(ctx, source, mask)
-		return
-	}
+	if (mask.mode === 'mosaic' || mask.mode === 'blur') return drawPixelMask(ctx, source, mask)
 	if (mask.imageSticker) {
 		const { bitmap } = mask.imageSticker
 		const scale = Math.min(mask.width / bitmap.width, mask.height / bitmap.height)
