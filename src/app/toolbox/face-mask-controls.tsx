@@ -1,171 +1,118 @@
 'use client'
 
-import { Download, Droplet, Plus, ScanFace, ShieldCheck, Smile, Trash2, Upload } from 'lucide-react'
-import type { LucideIcon } from 'lucide-react'
-import { motion, useReducedMotion } from 'motion/react'
+import { useEffect, useRef, useState } from 'react'
+import { Copy, Download, Droplet, Grid2X2, ImagePlus, ScanFace, Smile, Square, Trash2, type LucideIcon } from 'lucide-react'
+import { ImageStickerPicker } from './face-mask-image-stickers'
 import { STICKERS } from '@/lib/face-mask/stickers'
-import type { MaskItem, MaskMode } from '@/lib/face-mask/types'
+import type { MaskMode, MaskStrength, MaskStyle } from '@/lib/face-mask/types'
 
-type FaceMaskControlsProps = {
-	masks: MaskItem[]
-	selectedMask: MaskItem | null
-	defaultMode: MaskMode
-	defaultEmoji: string
-	detecting: boolean
-	creating: boolean
-	zoom: number
-	onModeChange: (mode: MaskMode) => void
-	onStickerChange: (emoji: string) => void
-	onCustomSticker: () => void
-	onDetect: () => void
-	onCreate: () => void
-	onClear: () => void
-	onExport: () => void
-	onReplaceImage: () => void
-	onZoomChange: (zoom: number) => void
-}
-
-const modeOptions: Array<{ mode: MaskMode; label: string; icon: LucideIcon }> = [
-	{ mode: 'mosaic', label: '马赛克', icon: ShieldCheck },
-	{ mode: 'blur', label: '模糊', icon: Droplet },
-	{ mode: 'emoji', label: '表情', icon: Smile }
+const tools: { mode: MaskMode; label: string; icon: LucideIcon }[] = [
+	{ mode: 'mosaic', label: '马赛克', icon: Grid2X2 }, { mode: 'blur', label: '模糊', icon: Droplet },
+	{ mode: 'emoji', label: '表情', icon: Smile }, { mode: 'solid', label: '色块', icon: Square }
 ]
+const colors = { 黑色: '#000000', 白色: '#ffffff', 灰色: '#64748b', 红色: '#e11d48', 黄色: '#fbbf24', 蓝色: '#2563eb' }
+const swatchClass = 'm-1 size-7 rounded-full border border-border'
+const selectedSwatch = 'outline-2 outline-offset-2 outline-brand'
+const optionClass = 'rounded-lg border border-border px-3 py-2 text-sm hover:border-brand aria-pressed:border-brand aria-pressed:bg-brand/10'
 
-function modeButtonClass(active: boolean) {
-	return `flex min-h-10 items-center justify-center gap-2 rounded-lg border px-4 text-sm font-semibold transition max-sm:flex-1 ${
-		active ? 'border-rose-300 bg-rose-400 text-white shadow-[0_12px_24px_-18px_#fb7185]' : 'border-border bg-background/40 text-primary hover:border-brand/45'
-	}`
+function Action({ label, icon: Icon, disabled, onClick }: { label: string; icon: LucideIcon; disabled?: boolean; onClick: () => void }) {
+	return <button type='button' aria-label={label} title={label} disabled={disabled} onClick={onClick}
+		className='grid size-10 shrink-0 place-items-center rounded-lg text-primary hover:bg-brand/10 hover:text-brand disabled:opacity-35'><Icon size={18} /></button>
 }
 
-export function FaceMaskControls({
-	masks,
-	selectedMask,
-	defaultMode,
-	defaultEmoji,
-	detecting,
-	creating,
-	zoom,
-	onModeChange,
-	onStickerChange,
-	onCustomSticker,
-	onDetect,
-	onCreate,
-	onClear,
-	onExport,
-	onReplaceImage,
-	onZoomChange
-}: FaceMaskControlsProps) {
-	const shouldReduceMotion = useReducedMotion()
-	const activeMode = selectedMask?.mode ?? defaultMode
-	const activeEmoji = selectedMask?.emoji ?? defaultEmoji
-	const selectedIndex = selectedMask ? masks.findIndex(mask => mask.id === selectedMask.id) + 1 : 0
-	const buttonHover = shouldReduceMotion ? undefined : { y: -1 }
-	const buttonTap = shouldReduceMotion ? undefined : { scale: 0.95 }
+type Props = {
+	style: MaskStyle
+	hasSelection: boolean
+	onStyle: (patch: Partial<MaskStyle>) => void
+	onStickerDeleted: (id: string) => void
+	hasMasks: boolean
+	detecting: boolean
+	onReplace: () => void
+	onDetect: () => void
+	onClear: () => void
+	onCopy: () => void
+	onDownload: () => void
+}
 
-	return (
-		<div className='space-y-4'>
-			<div className='flex flex-wrap items-center justify-end gap-3 border-t border-border pt-4'>
-				<div className='flex flex-wrap gap-2 text-sm'>
-					<motion.button type='button' onClick={onReplaceImage} whileHover={buttonHover} whileTap={buttonTap} className='flex items-center gap-2 rounded-lg border border-border bg-background/40 px-3 py-2 font-medium text-primary transition hover:border-brand/45'>
-						<Upload size={15} />
-						更换图片
-					</motion.button>
-					<motion.button
-						type='button'
-						onClick={onDetect}
-						disabled={detecting}
-						whileHover={detecting ? undefined : buttonHover}
-						whileTap={detecting ? undefined : buttonTap}
-						className='text-brand flex items-center gap-2 rounded-lg border border-rose-300/60 bg-rose-50/50 px-3 py-2 font-semibold transition hover:border-rose-400 disabled:cursor-not-allowed disabled:opacity-55'>
-						<ScanFace size={15} className={detecting ? 'animate-pulse' : ''} />
-						{detecting ? '检测中' : '自动检测'}
-					</motion.button>
-				</div>
-			</div>
+export function FaceMaskControls({ style, hasSelection, onStyle, onStickerDeleted, hasMasks, detecting, onReplace, onDetect, onClear, onCopy, onDownload }: Props) {
+	const [panel, setPanel] = useState<MaskMode | null>(null)
+	const toolbar = useRef<HTMLDivElement>(null)
+	useEffect(() => {
+		if (!panel) return
+		const outside = (event: PointerEvent) => {
+			if (!toolbar.current?.contains(event.target as Node)) setPanel(null)
+		}
+		const escape = (event: KeyboardEvent) => {
+			if (event.key === 'Escape') setPanel(null)
+		}
+		document.addEventListener('pointerdown', outside, true)
+		document.addEventListener('keydown', escape)
+		return () => {
+			document.removeEventListener('pointerdown', outside, true)
+			document.removeEventListener('keydown', escape)
+		}
+	}, [panel])
 
-			<div className='grid gap-3 lg:grid-cols-[auto_minmax(0,1fr)_auto] lg:items-center'>
-				<div className='flex flex-wrap gap-2'>
-					{modeOptions.map(({ mode, label, icon: Icon }) => (
-						<motion.button type='button' key={mode} onClick={() => onModeChange(mode)} whileHover={buttonHover} whileTap={buttonTap} className={modeButtonClass(activeMode === mode)}>
-							<Icon size={15} />
-							{label}
-						</motion.button>
-					))}
-				</div>
+	function togglePanel(mode: MaskMode) {
+		if (mode !== style.mode) onStyle({ mode })
+		setPanel(current => current === mode ? null : mode)
+	}
 
-				<div className='flex min-w-0 items-center gap-2 overflow-x-auto rounded-xl border border-border bg-background/30 p-2'>
-					<span className='text-secondary shrink-0 px-2 text-xs'>选择表情</span>
-					{STICKERS.map(sticker => (
-						<button
-							key={sticker.id}
-							onClick={() => onStickerChange(sticker.emoji)}
-							title={sticker.label}
-							className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border text-xl transition active:scale-95 ${
-								activeMode === 'emoji' && activeEmoji === sticker.emoji ? 'border-rose-400 bg-rose-50 shadow-sm' : 'border-border bg-card hover:border-brand/45'
-							}`}>
-							{sticker.emoji}
-						</button>
-					))}
-					<button type='button' onClick={onCustomSticker} className='flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-border bg-card text-primary transition hover:border-brand/45 active:scale-95'>
-						<Plus size={17} />
-					</button>
-				</div>
+	function choose(patch: Partial<MaskStyle>) {
+		onStyle(patch)
+		setPanel(null)
+	}
 
-				<div className='flex min-w-0 items-center justify-end gap-3 text-sm max-lg:justify-start'>
-					<label htmlFor='face-mask-zoom' className='text-secondary shrink-0'>
-						大小
+	return <div className='relative z-10 flex flex-wrap items-center justify-between gap-2 max-md:flex-col-reverse max-md:items-stretch'>
+		<div ref={toolbar} role='group' aria-label={hasSelection ? '区域样式' : '画笔样式'} className='relative flex gap-1'>
+			{tools.map(({ mode, label, icon: Icon }) =>
+				<button type='button' key={mode} aria-label={label} aria-pressed={style.mode === mode} aria-expanded={panel === mode}
+					title={(hasSelection ? '所选区域：' : '画笔：') + label}
+					onClick={() => togglePanel(mode)}
+					className='group flex h-10 shrink-0 items-center justify-center rounded-lg border border-transparent px-[11px] text-sm text-secondary transition-colors duration-200 hover:bg-brand/5 aria-pressed:border-brand/40 aria-pressed:bg-brand/10 aria-pressed:text-brand motion-reduce:transition-none'>
+					<Icon size={16} aria-hidden />
+					<span aria-hidden className='max-w-0 overflow-hidden whitespace-nowrap opacity-0 transition-[max-width,opacity] duration-200 ease-out group-aria-pressed:max-w-[4em] group-aria-pressed:opacity-100 motion-reduce:transition-none'>
+						<span className='pl-1.5'>{label}</span>
+					</span>
+				</button>)}
+			{panel && <div role='group' aria-label={tools.find(tool => tool.mode === panel)!.label + '设置'}
+				className='absolute top-full left-0 z-20 mt-1 flex max-h-[40dvh] w-max max-w-full flex-wrap gap-1.5 overflow-auto rounded-xl border border-border bg-card p-2 text-primary shadow-lg md:max-w-sm'>
+				{(panel === 'mosaic' || panel === 'blur') && (panel === 'mosaic' ? ['细', '中', '粗'] : ['弱', '中', '强']).map((label, index) => {
+					const key = panel === 'mosaic' ? 'mosaicSize' : 'blurStrength'
+					const value = (index + 1) as MaskStrength
+					return <button type='button' key={label} className={optionClass} aria-pressed={style[key] === value} onClick={() => choose({ [key]: value })}>{label}</button>
+				})}
+				{panel === 'emoji' && <>
+					{STICKERS.map(({ emoji, label }) => <button type='button' key={label} title={label} aria-label={label} aria-pressed={!style.imageSticker && style.emoji === emoji}
+						className='size-9 rounded-lg text-xl hover:bg-brand/10 aria-pressed:bg-brand/15' onClick={() => choose({ emoji, imageSticker: undefined })}>{emoji}</button>)}
+					<ImageStickerPicker onDeleted={onStickerDeleted} selectedId={style.imageSticker?.id} onChoose={imageSticker => choose({ imageSticker })} />
+				</>}
+				{panel === 'solid' && <>
+					{Object.entries(colors).map(([name, color]) => {
+						const active = !style.customColor && style.color === color
+						return <button type='button' key={color} title={name} aria-label={name} aria-pressed={active}
+							style={{ backgroundColor: color }} className={`${swatchClass} ${active ? selectedSwatch : ''}`}
+							onClick={() => choose({ color, customColor: false })} />
+					})}
+					<label title='自定义颜色' className={`${swatchClass} relative grid place-items-center focus-within:ring-2 focus-within:ring-brand/40 ${style.customColor ? selectedSwatch : ''}`}
+						style={{ background: 'conic-gradient(#ef646e 0 60deg, #f9b950 60deg 120deg, #83c56a 120deg 180deg, #4ebeb2 180deg 240deg, #609be4 240deg 300deg, #ae82d5 300deg)' }}>
+						{style.customColor && <span aria-hidden className='size-3 rounded-full border border-white' style={{ backgroundColor: style.color }} />}
+						<input type='color' aria-label='自定义颜色' value={style.color}
+							aria-description={style.customColor ? '当前已选中自定义颜色' : undefined}
+							onClick={() => { if (!style.customColor) onStyle({ customColor: true }) }}
+							onChange={event => onStyle({ color: event.target.value, customColor: true })}
+							className='absolute inset-0 h-full w-full cursor-pointer opacity-0' />
 					</label>
-					<input
-						id='face-mask-zoom'
-						type='range'
-						min='0.5'
-						max='1.8'
-						step='0.05'
-						value={zoom}
-						onChange={event => onZoomChange(Number(event.currentTarget.value))}
-						className='h-11 w-36 cursor-pointer accent-rose-400 max-sm:w-32'
-						aria-label='预览大小'
-					/>
-					<span className='w-14 text-right font-medium tabular-nums text-primary'>{zoom.toFixed(2)}x</span>
-				</div>
-			</div>
-
-			<div className='rounded-2xl border border-rose-200/70 bg-rose-50/30 p-3'>
-				<div className='flex flex-wrap items-center justify-between gap-3'>
-					<div>
-						<p className='font-semibold text-primary'>当前区域</p>
-						<p className='text-secondary mt-1 text-xs'>区域 {selectedIndex || '-'} / {masks.length}</p>
-					</div>
-					<div className='flex flex-wrap gap-2'>
-						<motion.button
-							type='button'
-							onClick={onCreate}
-							aria-pressed={creating}
-							whileHover={buttonHover}
-							whileTap={buttonTap}
-							className={`flex items-center gap-2 rounded-lg border px-4 py-2 font-medium transition ${
-								creating ? 'border-rose-400 bg-rose-400 text-white' : 'border-border bg-background/50 text-primary hover:border-brand/45'
-							}`}>
-							<Plus size={15} />
-							新增
-						</motion.button>
-						<motion.button
-							type='button'
-							onClick={onClear}
-							disabled={!masks.length}
-							whileHover={!masks.length ? undefined : buttonHover}
-							whileTap={!masks.length ? undefined : buttonTap}
-							className='flex items-center gap-2 rounded-lg border border-border bg-background/50 px-4 py-2 font-medium text-primary transition hover:border-rose-300 disabled:cursor-not-allowed disabled:text-secondary/45'>
-							<Trash2 size={15} />
-							清空
-						</motion.button>
-						<motion.button type='button' onClick={onExport} whileHover={buttonHover} whileTap={buttonTap} className='flex items-center gap-2 rounded-lg bg-rose-400 px-5 py-2 font-semibold text-white shadow-sm transition hover:bg-rose-500'>
-							<Download size={15} />
-							导出
-						</motion.button>
-					</div>
-				</div>
-			</div>
+				</>}
+			</div>}
 		</div>
-	)
+		<div role='group' aria-label='图片操作' className='ml-auto flex items-center gap-0.5'>
+			<Action label='更换图片' icon={ImagePlus} onClick={onReplace} />
+			<Action label={detecting ? '正在检测人脸' : '检测人脸'} icon={ScanFace} onClick={onDetect} disabled={detecting} />
+			<span className='mx-1 h-5 border-l border-border' />
+			<Action label='清空遮挡' icon={Trash2} onClick={onClear} disabled={!hasMasks} />
+			<Action label='复制图片' icon={Copy} onClick={onCopy} />
+			<Action label='下载图片' icon={Download} onClick={onDownload} />
+		</div>
+	</div>
 }

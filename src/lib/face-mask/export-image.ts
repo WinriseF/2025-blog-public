@@ -54,12 +54,25 @@ function getPrivacyFileName(name: string, extension: string) {
 	return `${baseName}-privacy.${extension}`
 }
 
-async function renderMaskedBlob(image: LoadedImage, masks: MaskItem[]) {
+function renderMaskedCanvas(image: LoadedImage, masks: MaskItem[]) {
 	const canvas = document.createElement('canvas')
 	canvas.width = image.width
 	canvas.height = image.height
 	drawImageWithMasks(canvas, image.bitmap, masks)
 
+	return canvas
+}
+
+export async function copyMaskedImage(image: LoadedImage, masks: MaskItem[]) {
+	if (!navigator.clipboard?.write || typeof ClipboardItem === 'undefined') {
+		throw new Error('当前浏览器不支持复制图片，请下载图片')
+	}
+	const png = toBlob(renderMaskedCanvas(image, masks), PNG_FORMAT)
+	await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })])
+}
+
+async function renderMaskedBlob(image: LoadedImage, masks: MaskItem[]) {
+	const canvas = renderMaskedCanvas(image, masks)
 	const primaryFormat = normalizeImageType(image.type)
 	let outputFormat = primaryFormat
 	let primaryBlob: Blob

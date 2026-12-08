@@ -37,8 +37,8 @@ const tools = [
 	},
 	{
 		href: '/toolbox/face-mask',
-		label: '人脸打码',
-		desc: '人脸遮挡编辑器',
+		label: '图片打码',
+		desc: '框选遮挡图片，也可自动检测人脸',
 		tone: 'from-rose-300/25 via-pink-200/10 to-transparent',
 		icon: ScanFace
 	},

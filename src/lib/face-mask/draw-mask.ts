@@ -6,7 +6,7 @@ function getPixelSize(mask: MaskItem, minimum: number, cells: number) {
 }
 
 function drawMosaic(ctx: CanvasRenderingContext2D, source: CanvasImageSource, mask: MaskItem) {
-	const pixelSize = getPixelSize(mask, 12, 10)
+	const pixelSize = getPixelSize(mask, 12, 10) * (mask.mosaicSize / 2)
 	const tmp = document.createElement('canvas')
 	const tmpCtx = tmp.getContext('2d')
 	if (!tmpCtx) return
@@ -23,7 +23,7 @@ function drawMosaic(ctx: CanvasRenderingContext2D, source: CanvasImageSource, ma
 }
 
 function drawBlur(ctx: CanvasRenderingContext2D, source: CanvasImageSource, mask: MaskItem) {
-	const pixelSize = getPixelSize(mask, 18, 12)
+	const pixelSize = getPixelSize(mask, 18, 12) * (mask.blurStrength / 2)
 	const tmp = document.createElement('canvas')
 	const tmpCtx = tmp.getContext('2d')
 	if (!tmpCtx) return
@@ -49,6 +49,9 @@ function drawEmoji(ctx: CanvasRenderingContext2D, mask: MaskItem) {
 	const fontSize = Math.max(18, Math.min(mask.width, mask.height) * 0.72)
 
 	ctx.save()
+	ctx.beginPath()
+	ctx.rect(mask.x, mask.y, mask.width, mask.height)
+	ctx.clip()
 	ctx.textAlign = 'center'
 	ctx.textBaseline = 'middle'
 	ctx.font = `${fontSize}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`
@@ -57,12 +60,25 @@ function drawEmoji(ctx: CanvasRenderingContext2D, mask: MaskItem) {
 }
 
 export function drawMaskItem(ctx: CanvasRenderingContext2D, source: CanvasImageSource, mask: MaskItem) {
+	if (mask.mode === 'solid') {
+		ctx.fillStyle = mask.color
+		ctx.fillRect(mask.x, mask.y, mask.width, mask.height)
+		return
+	}
 	if (mask.mode === 'mosaic') {
 		drawMosaic(ctx, source, mask)
 		return
 	}
 	if (mask.mode === 'blur') {
 		drawBlur(ctx, source, mask)
+		return
+	}
+	if (mask.imageSticker) {
+		const { bitmap } = mask.imageSticker
+		const scale = Math.min(mask.width / bitmap.width, mask.height / bitmap.height)
+		const width = bitmap.width * scale
+		const height = bitmap.height * scale
+		ctx.drawImage(bitmap, mask.x + (mask.width - width) / 2, mask.y + (mask.height - height) / 2, width, height)
 		return
 	}
 	drawEmoji(ctx, mask)
@@ -78,6 +94,6 @@ export function drawImageWithMasks(canvas: HTMLCanvasElement, source: CanvasImag
 	ctx.drawImage(source, 0, 0, canvas.width, canvas.height)
 
 	for (const mask of masks) {
-		drawMaskItem(ctx, source, mask)
+		drawMaskItem(ctx, canvas, mask)
 	}
 }

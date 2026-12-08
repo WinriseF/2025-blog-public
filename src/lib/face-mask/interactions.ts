@@ -1,74 +1,61 @@
-import type { EditorMode } from './types'
+import { clamp } from './geometry'
+import type { MaskItem, Rect } from './types'
 
-type ResizePayload = {
-	width: number
-	height: number
+export type Point = { x: number; y: number }
+export type View = Point & { scale: number }
+export type Handle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w'
+type Size = { width: number; height: number }
+
+export function fitView(frame: Size, image: Size): View {
+	const scale = Math.min(1, frame.width / image.width, frame.height / image.height)
+	return { scale, x: (frame.width - image.width * scale) / 2, y: Math.max(0, (frame.height - image.height * scale) / 2) }
 }
 
-type MaskInteractionOptions = {
-	scale: number
-	enabled: boolean
-	onSelect: () => void
-	onStart: (mode: EditorMode) => void
-	onMove: (dx: number, dy: number) => void
-	onResize: (payload: ResizePayload) => void
-	onEnd: () => void
+export function centerIfFits(view: View, frame: Size, image: Size): View {
+	const spareWidth = frame.width - image.width * view.scale
+	const spareHeight = frame.height - image.height * view.scale
+	if (spareWidth < 0 || spareHeight < 0) return view
+	return { ...view, x: spareWidth / 2, y: spareHeight / 2 }
 }
 
-export function setupMaskInteractions(element: HTMLElement, options: MaskInteractionOptions) {
-	let active = true
-	let unset = () => {}
-	element.style.touchAction = 'none'
-
-	void import('interactjs').then(module => {
-		if (!active) return
-
-		const interact = module.default
-		const interactable = interact(element)
-			.draggable({
-				enabled: options.enabled,
-				ignoreFrom: '.face-mask-resize-handle, button',
-				listeners: {
-					start() {
-						options.onSelect()
-						options.onStart('dragging')
-					},
-					move(event: { dx: number; dy: number }) {
-						options.onMove(event.dx / options.scale, event.dy / options.scale)
-					},
-					end() {
-						options.onEnd()
-					}
-				}
-			})
-			.resizable({
-				enabled: options.enabled,
-				edges: {
-					right: '.face-mask-resize-handle',
-					bottom: '.face-mask-resize-handle'
-				},
-				listeners: {
-					start() {
-						options.onSelect()
-						options.onStart('resizing')
-					},
-					move(event: { rect: { width: number; height: number } }) {
-						options.onResize({
-							width: event.rect.width / options.scale,
-							height: event.rect.height / options.scale
-						})
-					},
-					end() {
-						options.onEnd()
-					}
-				}
-			})
-
-		unset = () => interactable.unset()
-	})
-
-	return () => {
-		active = false
-		unset()
+export function transformView(view: View, from: Point, to: Point, ratio: number, frame: Size, image: Size): View {
+	const fitted = fitView(frame, image)
+	const scale = clamp(view.scale * ratio, fitted.scale, 12)
+	if (ratio < 1 && scale === fitted.scale) return fitted
+	const factor = scale / view.scale
+	const visibleX = Math.min(32, image.width * scale, frame.width / 2)
+	const visibleY = Math.min(32, image.height * scale, frame.height / 2)
+	return {
+		scale,
+		x: clamp(to.x - (from.x - view.x) * factor, visibleX - image.width * scale, frame.width - visibleX),
+		y: clamp(to.y - (from.y - view.y) * factor, visibleY - image.height * scale, frame.height - visibleY)
 	}
+}
+
+export function dragRect(start: Point, end: Point, image: Size): Rect {
+	const x = clamp(Math.round(end.x), 0, image.width)
+	const y = clamp(Math.round(end.y), 0, image.height)
+	return { x: Math.min(start.x, x), y: Math.min(start.y, y), width: Math.abs(start.x - x), height: Math.abs(start.y - y) }
+}
+
+export function editRect(rect: Rect, delta: Point, handle: Handle | undefined, image: Size): Rect {
+	const dx = Math.round(delta.x)
+	const dy = Math.round(delta.y)
+	if (!handle) return { ...rect, x: clamp(rect.x + dx, 0, image.width - rect.width), y: clamp(rect.y + dy, 0, image.height - rect.height) }
+	let { x, y } = rect
+	let right = x + rect.width
+	let bottom = y + rect.height
+	if (handle.includes('w')) x = clamp(x + dx, 0, right - 1)
+	if (handle.includes('e')) right = clamp(right + dx, x + 1, image.width)
+	if (handle.includes('n')) y = clamp(y + dy, 0, bottom - 1)
+	if (handle.includes('s')) bottom = clamp(bottom + dy, y + 1, image.height)
+	return { x, y, width: right - x, height: bottom - y }
+}
+
+export function withMask(masks: MaskItem[], mask: MaskItem): MaskItem[] {
+	const index = masks.findIndex(item => item.id === mask.id)
+	if (index === -1) return [...masks, mask]
+	const next = masks.slice()
+	next[index] = mask
+	return next
 }

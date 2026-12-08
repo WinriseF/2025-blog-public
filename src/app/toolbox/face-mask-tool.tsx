@@ -1,306 +1,168 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
+import { useCallback, useEffect, useId, useReducer, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { FaceMaskControls } from './face-mask-controls'
 import { FaceMaskEditor } from './face-mask-editor'
 import { FaceMaskUpload } from './face-mask-upload'
 import { detectFaceRects } from '@/lib/face-mask/detector'
-import { downloadMaskedImage } from '@/lib/face-mask/export-image'
-import { moveRect, resizeRect } from '@/lib/face-mask/geometry'
+import { copyMaskedImage, downloadMaskedImage } from '@/lib/face-mask/export-image'
+import { withMask } from '@/lib/face-mask/interactions'
 import { DEFAULT_STICKER } from '@/lib/face-mask/stickers'
-import type { EditorMode, LoadedImage, MaskItem, MaskMode, Rect } from '@/lib/face-mask/types'
+import type { LoadedImage, MaskItem, MaskStyle } from '@/lib/face-mask/types'
 
-const SUPPORTED_IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/jpg', 'image/webp'])
+const initialBrush: MaskStyle = { mode: 'mosaic', mosaicSize: 2, blurStrength: 2, emoji: DEFAULT_STICKER.emoji, color: '#000000' }
+const imageTypes = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp']
 
-function createMaskId() {
-	return crypto.randomUUID()
+type History = { past: MaskItem[][]; masks: MaskItem[]; future: MaskItem[][] }
+type Edit = 'undo' | 'redo' | { update: (masks: MaskItem[]) => MaskItem[] }
+const emptyHistory: History = { past: [], masks: [], future: [] }
+function applyEdit(state: History, edit: Edit): History {
+	const { past, masks, future } = state
+	if (edit === 'undo') return past.length ? { past: past.slice(0, -1), masks: past[past.length - 1], future: [masks, ...future] } : state
+	if (edit === 'redo') return future.length ? { past: [...past, masks], masks: future[0], future: future.slice(1) } : state
+	const next = edit.update(masks)
+	return next === masks ? state : { past: [...past.slice(-49), masks], masks: next, future: [] }
 }
 
-function disposeImage(image: LoadedImage | null) {
-	if (!image) return
-	URL.revokeObjectURL(image.previewUrl)
-	image.bitmap.close()
+function editableTarget(target: EventTarget | null) {
+	return target instanceof HTMLElement && (target.isContentEditable || !!target.closest('textarea, input'))
 }
 
-function makeMask(rect: Rect, mode: MaskMode, emoji: string, source: MaskItem['source']): MaskItem {
-	return {
-		id: createMaskId(),
-		...rect,
-		mode,
-		emoji,
-		source
+function ImageWorkspace({ image, onReplace, hasEdits }: { image: LoadedImage; onReplace: () => void; hasEdits: { current: boolean } }) {
+	const [{ masks }, edit] = useReducer(applyEdit, emptyHistory)
+	const [brush, setBrush] = useState(initialBrush)
+	const [selectedId, select] = useState<string | null>(null)
+	const [detecting, setDetecting] = useState(false)
+	const mounted = useRef(false)
+	const selected = masks.find(mask => mask.id === selectedId)
+	useEffect(() => {
+		mounted.current = true
+		return () => { mounted.current = false }
+	}, [])
+	useEffect(() => { hasEdits.current = masks.length > 0 }, [masks, hasEdits])
+
+	const removeSelected = useCallback(() => {
+		if (!selectedId) return
+		edit({ update: items => items.filter(item => item.id !== selectedId) })
+		select(null)
+	}, [selectedId])
+
+	useEffect(() => {
+		function key(event: KeyboardEvent) {
+			if (editableTarget(event.target) || event.defaultPrevented) return
+			if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') {
+				event.preventDefault()
+				edit(event.shiftKey ? 'redo' : 'undo')
+				select(null)
+			} else if (event.key === 'Escape') select(null)
+			else if ((event.key === 'Delete' || event.key === 'Backspace') && selectedId) {
+				event.preventDefault()
+				removeSelected()
+			}
+		}
+		window.addEventListener('keydown', key)
+		return () => window.removeEventListener('keydown', key)
+	}, [selectedId, removeSelected])
+
+	async function detect() {
+		if (detecting) return
+		setDetecting(true)
+		try {
+			const rects = await detectFaceRects(image.bitmap, image.width, image.height)
+			if (!mounted.current) return
+			if (!rects.length) { toast.info('没有检测到人脸'); return }
+			const faces: MaskItem[] = rects.map(rect => ({ ...rect, ...brush, id: crypto.randomUUID(), source: 'auto' }))
+			edit({ update: items => [...items.filter(mask => mask.source !== 'auto'), ...faces] })
+			select(null)
+			toast.success('已遮挡 ' + faces.length + ' 张人脸')
+		} catch {
+			if (mounted.current) toast.error('人脸检测失败，可以继续拖动框选')
+		} finally {
+			if (mounted.current) setDetecting(false)
+		}
 	}
+
+	async function output(copy: boolean) {
+		try {
+			if (copy) await copyMaskedImage(image, masks)
+			else await downloadMaskedImage(image, masks)
+			toast.success(copy ? '图片已复制' : '图片已下载')
+		} catch {
+			toast.error(copy ? '复制失败，请允许写入剪贴板或下载图片' : '图片下载失败，请重试')
+		}
+	}
+
+	return <div className='flex h-[max(320px,calc(100dvh-19rem))] flex-col gap-2 max-md:h-[max(280px,calc(100dvh-13rem))]'>
+		<FaceMaskControls style={selected ?? brush} hasSelection={!!selected} hasMasks={!!masks.length} detecting={detecting}
+			onStyle={patch => {
+				if (selected) edit({ update: items => items.map(mask => mask.id === selected.id ? { ...mask, ...patch } : mask) })
+				else setBrush(current => ({ ...current, ...patch }))
+			}}
+			onStickerDeleted={id => setBrush(current => current.imageSticker?.id === id
+				? { ...current, imageSticker: undefined }
+				: current)}
+			onReplace={onReplace} onDetect={detect}
+			onClear={() => { edit({ update: () => [] }); select(null) }}
+			onCopy={() => void output(true)} onDownload={() => void output(false)} />
+		<FaceMaskEditor image={image} masks={masks} brush={brush} selected={selected} onSelect={select}
+			onCommit={mask => edit({ update: items => withMask(items, mask) })}
+			onDelete={removeSelected} />
+	</div>
 }
 
 export function FaceMaskTool() {
-	const shouldReduceMotion = useReducedMotion()
 	const [image, setImage] = useState<LoadedImage | null>(null)
-	const [masks, setMasks] = useState<MaskItem[]>([])
-	const [selectedMaskId, setSelectedMaskId] = useState<string | null>(null)
-	const [defaultMode, setDefaultMode] = useState<MaskMode>('mosaic')
-	const [defaultEmoji, setDefaultEmoji] = useState(DEFAULT_STICKER.emoji)
-	const [editorMode, setEditorMode] = useState<EditorMode>('idle')
-	const [detecting, setDetecting] = useState(false)
-	const [zoom, setZoom] = useState(1)
-	const imageRef = useRef<LoadedImage | null>(null)
-	const masksRef = useRef<MaskItem[]>([])
-	const fileInputRef = useRef<HTMLInputElement | null>(null)
+	const inputId = useId()
+	const fileInput = useRef<HTMLInputElement>(null)
+	const hasEdits = useRef(false)
+	const version = useRef(0)
+	useEffect(() => () => { version.current++ }, [])
+	useEffect(() => () => image?.bitmap.close(), [image])
 
-	useEffect(() => {
-		imageRef.current = image
-	}, [image])
-
-	useEffect(() => {
-		masksRef.current = masks
-	}, [masks])
-
-	useEffect(() => {
-		return () => disposeImage(imageRef.current)
-	}, [])
-
-	const selectedMask = useMemo(() => masks.find(mask => mask.id === selectedMaskId) ?? null, [masks, selectedMaskId])
-	const creating = editorMode === 'creating'
-	const contentTransition = shouldReduceMotion ? { duration: 0 } : { duration: 0.18 }
-
-	const handleFiles = useCallback(async (fileList: FileList | null) => {
-		const file = Array.from(fileList ?? []).find(item => item.type.startsWith('image/'))
+	const openFiles = useCallback(async (files: FileList | null) => {
+		const file = Array.from(files ?? []).find(item => item.type.startsWith('image/'))
 		if (!file) return
-		if (file.type && !SUPPORTED_IMAGE_TYPES.has(file.type)) {
-			toast.error('暂只支持 PNG、JPG、JPEG、WEBP 图片')
-			return
-		}
-
+		if (!imageTypes.includes(file.type)) { toast.error('支持 PNG、JPG 和 WEBP 图片'); return }
+		const request = ++version.current
 		try {
 			const bitmap = await createImageBitmap(file)
-			const loaded: LoadedImage = {
-				file,
-				name: file.name || 'image',
-				type: file.type || 'image/png',
-				previewUrl: URL.createObjectURL(file),
-				width: bitmap.width,
-				height: bitmap.height,
-				bitmap
-			}
-
-			setImage(prev => {
-				disposeImage(prev)
-				return loaded
-			})
-			setMasks([])
-			setSelectedMaskId(null)
-			setEditorMode('idle')
-			setZoom(1)
-			toast.success('图片已加载')
-		} catch (error) {
-			console.error(error)
-			toast.error('图片读取失败，请换一张图片试试')
-		}
-	}, [])
-
-	const updateMask = useCallback((id: string, updater: (mask: MaskItem) => MaskItem) => {
-		setMasks(prev => prev.map(mask => (mask.id === id ? updater(mask) : mask)))
-	}, [])
-
-	const handleDetect = useCallback(async () => {
-		const currentImage = imageRef.current
-		if (!currentImage || detecting) return
-
-		setDetecting(true)
-		try {
-			const rects = await detectFaceRects(currentImage.bitmap, currentImage.width, currentImage.height)
-
-			if (!rects.length) {
-				toast.info('没有自动检测到人脸')
+			if (request !== version.current || (hasEdits.current && !window.confirm('更换图片并丢弃当前遮挡？'))) {
+				bitmap.close()
 				return
 			}
-
-			const detectedMasks = rects.map(rect => makeMask(rect, defaultMode, defaultEmoji, 'auto'))
-			setMasks(prev => [...prev.filter(mask => mask.source !== 'auto'), ...detectedMasks])
-			setSelectedMaskId(detectedMasks[0]?.id ?? null)
-			toast.success('自动检测完成')
-		} catch (error) {
-			console.error(error)
-			toast.error('自动检测失败，可继续手动添加区域')
-		} finally {
-			setDetecting(false)
-		}
-	}, [defaultEmoji, defaultMode, detecting])
-
-	const handleCreateMask = useCallback(
-		(rect: Rect) => {
-			const mask = makeMask(rect, defaultMode, defaultEmoji, 'manual')
-			setMasks(prev => [...prev, mask])
-			setSelectedMaskId(mask.id)
-		},
-		[defaultEmoji, defaultMode]
-	)
-
-	const handleMoveMask = useCallback(
-		(id: string, dx: number, dy: number) => {
-			const currentImage = imageRef.current
-			if (!currentImage) return
-			updateMask(id, mask => ({
-				...mask,
-				...moveRect(mask, dx, dy, currentImage.width, currentImage.height)
-			}))
-		},
-		[updateMask]
-	)
-
-	const handleResizeMask = useCallback(
-		(id: string, width: number, height: number) => {
-			const currentImage = imageRef.current
-			if (!currentImage) return
-			updateMask(id, mask => ({
-				...mask,
-				...resizeRect(mask, width, height, currentImage.width, currentImage.height)
-			}))
-		},
-		[updateMask]
-	)
-
-	const handleInteractionStart = useCallback((mode: EditorMode) => {
-		setEditorMode(mode)
-	}, [])
-
-	const handleInteractionEnd = useCallback(() => {
-		setEditorMode('idle')
-	}, [])
-
-	const handleModeChange = useCallback(
-		(mode: MaskMode) => {
-			setDefaultMode(mode)
-			if (selectedMaskId) {
-				updateMask(selectedMaskId, mask => ({ ...mask, mode }))
-			}
-		},
-		[selectedMaskId, updateMask]
-	)
-
-	const handleStickerChange = useCallback(
-		(emoji: string) => {
-			setDefaultEmoji(emoji)
-			setDefaultMode('emoji')
-			if (selectedMaskId) {
-				updateMask(selectedMaskId, mask => ({ ...mask, mode: 'emoji', emoji }))
-			}
-		},
-		[selectedMaskId, updateMask]
-	)
-
-	const handleCustomSticker = useCallback(() => {
-		const value = window.prompt('输入一个用于遮挡的表情', defaultEmoji)
-		const emoji = Array.from(value?.trim() ?? '')[0]
-		if (emoji) handleStickerChange(emoji)
-	}, [defaultEmoji, handleStickerChange])
-
-	const handleDeleteMask = useCallback(
-		(id: string) => {
-			setMasks(prev => prev.filter(mask => mask.id !== id))
-			setSelectedMaskId(current => (current === id ? null : current))
-		},
-		[]
-	)
-
-	const handleClearMasks = useCallback(() => {
-		if (!masksRef.current.length) return
-		setMasks([])
-		setSelectedMaskId(null)
-	}, [])
-
-	const handleToggleCreateMode = useCallback(() => {
-		if (creating) {
-			setEditorMode('idle')
-			return
-		}
-		setEditorMode('creating')
-	}, [creating])
-
-	const handleExport = useCallback(async () => {
-		const currentImage = imageRef.current
-		if (!currentImage) return
-
-		try {
-			await downloadMaskedImage(currentImage, masksRef.current)
-			toast.success('图片已导出')
-		} catch (error) {
-			console.error(error)
-			toast.error('导出失败，请稍后再试')
+			hasEdits.current = false
+			setImage({ file, name: file.name || 'image', type: file.type, bitmap, width: bitmap.width, height: bitmap.height, id: request })
+		} catch {
+			if (request === version.current) toast.error('图片读取失败，请换一张图片试试')
 		}
 	}, [])
 
-	return (
-		<motion.div
-			initial={shouldReduceMotion ? false : { opacity: 0, y: 10 }}
-			animate={{ opacity: 1, y: 0 }}
-			className='mx-auto flex max-w-6xl flex-col gap-6'>
-			<input
-				ref={fileInputRef}
-				type='file'
-				accept='image/png,image/jpeg,image/jpg,image/webp'
-				className='hidden'
-				onChange={event => {
-					void handleFiles(event.target.files)
-					event.currentTarget.value = ''
-				}}
-			/>
+	useEffect(() => {
+		function paste(event: ClipboardEvent) {
+			if (event.defaultPrevented || editableTarget(event.target)) return
+			const files = event.clipboardData?.files
+			if (!files || !Array.from(files).some(file => file.type.startsWith('image/'))) return
+			event.preventDefault()
+			void openFiles(files)
+		}
+		window.addEventListener('paste', paste)
+		return () => window.removeEventListener('paste', paste)
+	}, [openFiles])
 
-			<header>
-				<h1 className='text-2xl font-semibold tracking-normal text-primary'>人脸打码</h1>
-				<p className='text-secondary mt-3 text-sm'>自动检测人脸，也可以手动调整遮挡区域</p>
-			</header>
-
-			<AnimatePresence mode='wait' initial={false}>
-				{image ? (
-					<motion.div
-						key='editor'
-						initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: 8 }}
-						animate={{ opacity: 1, y: 0 }}
-						exit={{ opacity: 0 }}
-						transition={contentTransition}
-						className='flex flex-col gap-6'>
-						<FaceMaskEditor
-							image={image}
-							masks={masks}
-							selectedMaskId={selectedMaskId}
-							creating={creating}
-							zoom={zoom}
-							onCreateMask={handleCreateMask}
-							onCreateEnd={() => setEditorMode('idle')}
-							onSelectMask={setSelectedMaskId}
-							onMoveMask={handleMoveMask}
-							onResizeMask={handleResizeMask}
-							onDeleteMask={handleDeleteMask}
-							onInteractionStart={handleInteractionStart}
-							onInteractionEnd={handleInteractionEnd}
-						/>
-						<FaceMaskControls
-							masks={masks}
-							selectedMask={selectedMask}
-							defaultMode={defaultMode}
-							defaultEmoji={defaultEmoji}
-							detecting={detecting}
-							creating={creating}
-							zoom={zoom}
-							onModeChange={handleModeChange}
-							onStickerChange={handleStickerChange}
-							onCustomSticker={handleCustomSticker}
-							onDetect={handleDetect}
-							onCreate={handleToggleCreateMode}
-							onClear={handleClearMasks}
-							onExport={handleExport}
-							onReplaceImage={() => fileInputRef.current?.click()}
-							onZoomChange={setZoom}
-						/>
-					</motion.div>
-				) : (
-					<motion.div key='upload' initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={contentTransition}>
-						<FaceMaskUpload onFiles={files => void handleFiles(files)} />
-					</motion.div>
-				)}
-			</AnimatePresence>
-		</motion.div>
-	)
+	return <div className='mx-auto max-w-6xl'>
+		<header className='mb-3 flex flex-wrap items-baseline justify-between gap-x-3'>
+			<h1 className='text-xl font-semibold text-primary'>图片打码</h1>
+			{image && <p className='text-xs text-secondary'>
+				<span className='pointer-coarse:hidden'>拖动框选 · 滚轮缩放 · 右键拖动平移</span>
+				<span className='hidden pointer-coarse:inline'>单指框选 · 双指缩放或平移</span>
+			</p>}
+		</header>
+		<input id={inputId} ref={fileInput} type='file' accept={imageTypes.join(',')} hidden onChange={event => {
+			void openFiles(event.currentTarget.files)
+			event.currentTarget.value = ''
+		}} />
+		{image ? <ImageWorkspace key={image.id} image={image} onReplace={() => fileInput.current?.click()} hasEdits={hasEdits} /> :
+			<FaceMaskUpload inputId={inputId} onFiles={openFiles} />}
+	</div>
 }

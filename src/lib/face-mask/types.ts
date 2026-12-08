@@ -1,6 +1,18 @@
-export type MaskMode = 'mosaic' | 'blur' | 'emoji'
+export type MaskMode = 'mosaic' | 'blur' | 'emoji' | 'solid'
 export type MaskSource = 'auto' | 'manual'
-export type EditorMode = 'idle' | 'creating' | 'dragging' | 'resizing'
+export type MaskStrength = 1 | 2 | 3
+
+export type ImageSticker = { id: string; bitmap: ImageBitmap }
+
+export type MaskStyle = {
+	mode: MaskMode
+	mosaicSize: MaskStrength
+	blurStrength: MaskStrength
+	emoji: string
+	imageSticker?: ImageSticker
+	color: string
+	customColor?: boolean
+}
 
 export type Rect = {
 	x: number
@@ -9,10 +21,8 @@ export type Rect = {
 	height: number
 }
 
-export type MaskItem = Rect & {
+export type MaskItem = Rect & MaskStyle & {
 	id: string
-	mode: MaskMode
-	emoji?: string
 	source: MaskSource
 }
 
@@ -20,16 +30,10 @@ export type LoadedImage = {
 	file: File
 	name: string
 	type: string
-	previewUrl: string
+	id: number
 	width: number
 	height: number
 	bitmap: ImageBitmap
-}
-
-export type PreviewRect = {
-	displayWidth: number
-	displayHeight: number
-	scale: number
 }
 
 export const MIN_MASK_SIZE = 40
