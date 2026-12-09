@@ -3,6 +3,7 @@ import type {
 	ConflictPerspective,
 	DiffFile,
 	DiffSessionInfo,
+	GitRef,
 	GraphCommit,
 	PreviewContent,
 	RepositoryOverview,
@@ -103,6 +104,7 @@ export class GitHubRestRepositoryDataSource implements RepositoryDataSource {
 	private overview: RepositoryOverview
 	private abortController = new AbortController()
 	private historyPages = new Map<number, Promise<GitHubCommit[]>>()
+	private tagsByCommit: Promise<Map<string, GitRef[]>> | null = null
 	private historyStreams = new Map<string, HistoryStream>()
 	private commitBySha = new Map<string, GraphCommit>()
 	private details = new Map<string, Promise<GitHubCommitDetail>>()
@@ -165,11 +167,14 @@ export class GitHubRestRepositoryDataSource implements RepositoryDataSource {
 		}
 		while (stream.items.length < offset + pageSize && !stream.exhausted) {
 			const apiPage = stream.nextApiPage
-			const page = await this.getHistoryNetworkPage(apiPage)
+			this.tagsByCommit ??= this.fetchTagsByCommit()
+			const [page, tags] = await Promise.all([this.getHistoryNetworkPage(apiPage), this.tagsByCommit])
 			stream.nextApiPage += 1
 			stream.exhausted = page.length < NETWORK_PAGE_SIZE
 			for (let index = 0; index < page.length; index += 1) {
-				const commit = toGraphCommit(page[index], this.overview.currentBranch, apiPage === 1 && index === 0)
+				const raw = page[index]
+				const headBranch = apiPage === 1 && index === 0 ? this.overview.currentBranch : null
+				const commit = toGraphCommit(raw, headBranch, tags.get(raw.sha) ?? [])
 				this.commitBySha.set(commit.hash, commit)
 				if (matchesCommit(commit, normalizedQuery)) stream.items.push(commit)
 			}
@@ -265,6 +270,22 @@ export class GitHubRestRepositoryDataSource implements RepositoryDataSource {
 		return request
 	}
 
+	private async fetchTagsByCommit() {
+		const tags = new Map<string, GitRef[]>()
+		let url: string | null = `${this.baseUrl}/tags?per_page=${NETWORK_PAGE_SIZE}`
+		while (url) {
+			const response = await this.request(url)
+			const page: Array<{ name: string; commit: { sha: string } }> = await response.json()
+			for (const { name, commit } of page) {
+				const refs = tags.get(commit.sha) ?? []
+				refs.push({ name, kind: 'tag' })
+				tags.set(commit.sha, refs)
+			}
+			url = nextLink(response.headers.get('link'))
+		}
+		return tags
+	}
+
 	private getCommitDetail(sha: string) {
 		let request = this.details.get(sha)
 		if (!request) {
@@ -350,6 +371,7 @@ export class GitHubRestRepositoryDataSource implements RepositoryDataSource {
 	}
 
 	private clearCaches() {
+		this.tagsByCommit = null
 		this.historyPages.clear()
 		this.historyStreams.clear()
 		this.commitBySha.clear()
@@ -416,7 +438,7 @@ function createOverview(repository: GitHubRepository): RepositoryOverview {
 	}
 }
 
-function toGraphCommit(commit: GitHubCommit, branch: string | null, firstPage: boolean): GraphCommit {
+function toGraphCommit(commit: GitHubCommit, headBranch: string | null, tags: GitRef[]): GraphCommit {
 	const author = commit.commit.author || commit.commit.committer
 	return {
 		hash: commit.sha,
@@ -425,7 +447,7 @@ function toGraphCommit(commit: GitHubCommit, branch: string | null, firstPage: b
 		timestampMs: author?.date ? Date.parse(author.date) : 0,
 		message: commit.commit.message.split('\n', 1)[0],
 		parentHashes: commit.parents.map(parent => parent.sha),
-		refs: firstPage && branch ? [{ name: branch, kind: 'branch' }, { name: 'HEAD', kind: 'head' }] : [],
+		refs: headBranch ? [{ name: headBranch, kind: 'branch' }, { name: 'HEAD', kind: 'head' }, ...tags] : tags,
 		isStash: false
 	}
 }

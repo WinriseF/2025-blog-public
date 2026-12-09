@@ -113,7 +113,7 @@ const CommitGraphRow = memo(function CommitGraphRow({
 					</p>
 					<div className='mt-0.5 flex min-w-0 items-center gap-1.5 overflow-hidden'>
 						<span className='font-mono text-[10px] text-green-500'>{row.commit.shortHash}</span>
-						{row.commit.refs.length > 0 && <GitRefBadges refs={row.commit.refs} maxVisible={2} size='compact' wrap={false} />}
+						{row.commit.refs.length > 0 && <GitRefBadges refs={row.commit.refs} maxVisible={3} size='compact' wrap={false} />}
 					</div>
 				</div>
 			</div>
