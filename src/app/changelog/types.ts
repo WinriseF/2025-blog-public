@@ -1,5 +1,6 @@
 export type ChangelogEntry = {
 	date: string
+	tag?: string
 	title: string
 	changes: {
 		type: '新增' | '改进' | '修复' | '优化' | '移除'

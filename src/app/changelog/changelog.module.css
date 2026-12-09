@@ -210,6 +210,13 @@
 	font-weight: 400;
 }
 
+.releaseTag {
+	display: block;
+	color: var(--log-muted);
+	font-size: 12px;
+	line-height: 1.4;
+}
+
 .content {
 	min-width: 0;
 	padding-bottom: 28px;
@@ -416,6 +423,10 @@
 		align-items: baseline;
 		gap: 10px;
 		font-size: 14px;
+	}
+	.date:has(.releaseTag) {
+		flex-direction: column;
+		gap: 0;
 	}
 	.content h3 {
 		font-size: 18px;

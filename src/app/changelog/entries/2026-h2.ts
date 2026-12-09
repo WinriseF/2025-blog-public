@@ -1,10 +1,11 @@
 import type { ChangelogEntry } from '../types'
 
-// Commit references stay in source; public entries contain only dates and changes.
+// Commit references stay in source; tagged releases also display their Git tag.
 export const entries2026H2: ChangelogEntry[] = [
 	// a3473d0 f00b00b 2882a00 ba6ac4d a57bd4a
 	{
 		date: '2026-12-09',
+		tag: 'v0.1.1',
 		title: 'Markdown 新增标题目录，降低首页和新闻页的 GPU 占用',
 		changes: [
 			{ type: '新增', text: 'Markdown 编辑器右下角可打开标题目录，点击标题跳到对应章节。手机上可按需展开行数、字数等文档信息。' },

@@ -79,6 +79,7 @@ const ChangelogItem = memo(function ChangelogItem({ entry, latest }: { entry: Ch
 				<a href={`#${entry.date}`} aria-label={`${entry.date} 的更新：${entry.title}`}>
 					<time dateTime={entry.date}>{entry.date.slice(5).replace('-', '.')}</time>
 				</a>
+				{entry.tag && <span className={styles.releaseTag}>{entry.tag}</span>}
 				{latest && <span className={styles.latest}>最新</span>}
 			</div>
 			<div className={styles.content}>
