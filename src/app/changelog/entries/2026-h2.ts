@@ -2,6 +2,13 @@ import type { ChangelogEntry } from '../types'
 
 // Commit references stay in source; public entries contain only dates and changes.
 export const entries2026H2: ChangelogEntry[] = [
+	{
+		date: '2026-12-09',
+		title: '降低首页和新闻页的 GPU 占用',
+		changes: [
+			{ type: '优化', text: '移除通用卡片、新闻卡片、文章背景、年度词云和通知的毛玻璃效果，减少动态背景下的绘制开销。' }
+		]
+	},
 	// f55c085 15a02ba 6c6b2aa af94f61 060775c
 	{
 		date: '2026-12-05',

@@ -190,7 +190,7 @@
 	/* Sonner Toaster styles */
 	html li[data-sonner-toast][data-styled='true'] {
 		box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05) !important;
-		@apply bg-white/40! backdrop-blur;
+		@apply bg-white/40!;
 	}
 }
 
@@ -247,7 +247,6 @@ html.time-theme-transitioning::view-transition-new(root) {
 
 @utility card {
 	@apply bg-card absolute rounded-[40px] border p-6;
-	backdrop-filter: blur(4px);
 }
 
 @utility text-linear {
@@ -304,7 +303,6 @@ html.time-theme-transitioning::view-transition-new(root) {
 	background: var(--word-cloud-surface);
 	border-color: var(--word-cloud-border);
 	box-shadow: var(--word-cloud-shadow);
-	backdrop-filter: blur(12px);
 }
 
 [data-time-theme='night'] .year-word-cloud {
@@ -413,7 +411,6 @@ html.time-theme-transitioning::view-transition-new(root) {
 		linear-gradient(135deg, color-mix(in srgb, var(--news-accent) 9%, transparent), transparent 42%),
 		var(--news-panel);
 	box-shadow: var(--news-shadow);
-	backdrop-filter: blur(16px);
 }
 
 .news-muted {
