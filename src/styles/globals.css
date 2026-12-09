@@ -247,9 +247,6 @@ html.time-theme-transitioning::view-transition-new(root) {
 
 @utility card {
 	@apply bg-card absolute rounded-[40px] border p-6;
-	box-shadow:
-		0 40px 50px -32px rgba(0, 0, 0, 0.05),
-		inset 0 0 20 rgba(255, 255, 255, 0.25);
 	backdrop-filter: blur(4px);
 }
 
@@ -263,10 +260,6 @@ html.time-theme-transitioning::view-transition-new(root) {
 @utility bg-linear {
 	background: linear-gradient(to right bottom, var(--color-brand) 0%, var(--color-brand-secondary));
 	color: white;
-}
-
-@utility shadow {
-	box-shadow: 0 40px 50px -32px rgba(0, 0, 0, 0.05);
 }
 
 @utility brand-btn {

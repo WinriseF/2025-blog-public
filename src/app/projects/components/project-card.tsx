@@ -27,7 +27,7 @@ export function ProjectCard({ project }: ProjectCardProps) {
 		<motion.div
 			initial={{ opacity: 0, scale: 0.9 }}
 			animate={{ opacity: 1, scale: 1 }}
-			className='bg-card relative flex flex-col gap-4 rounded-[40px] border p-6 shadow-[0_40px_50px_-32px_rgba(0,0,0,0.05)] backdrop-blur'>
+			className='bg-card relative flex flex-col gap-4 rounded-[40px] border p-6 backdrop-blur'>
 			<div className='flex items-start gap-4'>
 				<OptimizedImage
 					src={getAssetUrl(project.image)}
