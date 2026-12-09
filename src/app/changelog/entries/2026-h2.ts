@@ -2,11 +2,29 @@ import type { ChangelogEntry } from '../types'
 
 // Commit references stay in source; public entries contain only dates and changes.
 export const entries2026H2: ChangelogEntry[] = [
+	// a3473d0 f00b00b 2882a00 ba6ac4d a57bd4a
 	{
 		date: '2026-12-09',
-		title: '降低首页和新闻页的 GPU 占用',
+		title: 'Markdown 新增标题目录，降低首页和新闻页的 GPU 占用',
 		changes: [
+			{ type: '新增', text: 'Markdown 编辑器右下角可打开标题目录，点击标题跳到对应章节。手机上可按需展开行数、字数等文档信息。' },
+			{ type: '改进', text: '恢复草稿时可选择下载、恢复或丢弃，方便清理不再需要的草稿。' },
+			{ type: '修复', text: '修复缓慢滚动超长 Markdown 文档时阅读位置跳动的问题。' },
+			{ type: '修复', text: 'Markdown 链接和图片现在能读取写在文末的引用定义，即使引用与定义相隔多个渲染分段也能显示。' },
+			{ type: '改进', text: '去掉通用卡片、项目卡片和工具箱外框的阴影。' },
 			{ type: '优化', text: '移除通用卡片、新闻卡片、文章背景、年度词云和通知的毛玻璃效果，减少动态背景下的绘制开销。' }
+		]
+	},
+	// 53ccd56 0965970 21961ee a50b41d 707d8a9 6177cfc 64fc455 274be6e
+	{
+		date: '2026-12-08',
+		title: '工具箱新增图片标注与裁剪，改善大 Markdown 文件的滚动和排版',
+		changes: [
+			{ type: '新增', text: '原人脸打码工具更名为「图片标注」，支持自定义贴纸、画箭头、加文字和裁剪图片，裁剪后可以撤销。' },
+			{ type: '优化', text: '减少快速滚动或拖动滚动条时的重复渲染，使含有密集列表的大 Markdown 文件更易浏览。' },
+			{ type: '修复', text: 'README 中居中的徽章可按原文并排显示，表格边框更清晰。打开本地目录后，正文、表格和折叠区都能显示相对路径图片。' },
+			{ type: '修复', text: '补上汇率换算工具的访问统计，并修正新闻实时指标之间的分隔线。' },
+			{ type: '改进', text: '更新项目指南和站点更新记录，项目 README 提供英文和简体中文两个版本。' }
 		]
 	},
 	// f55c085 15a02ba 6c6b2aa af94f61 060775c
