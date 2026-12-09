@@ -232,6 +232,11 @@ export function MarkdownTool() {
 		setDocument(previous => ({ id: previous.id + 1 }))
 		setAvailable(items => items.filter(item => item.id !== draft.id))
 	}))
+	const discardDraft = (draft: MarkdownDraft) => access.run(async () => {
+		if (!window.confirm(`丢弃“${draft.path ?? draft.name}”的草稿？此操作无法撤销。`)) return
+		await consumeDraft(draft)
+		setAvailable(items => items.filter(item => item.id !== draft.id))
+	})
 	// Take the snapshot after composition and pending block edits have committed.
 	const currentDocument = async () => await edits.flush() ? useBuffer.getState() : null
 	const reconnect = () => access.run(async signal => {
@@ -361,8 +366,9 @@ export function MarkdownTool() {
 			{visibleDrafts.map(draft => <aside key={draft.id} aria-label="可恢复草稿" className="mb-3 flex flex-wrap items-center gap-3 rounded-lg border border-border px-3 py-2 text-sm">
 				<span className="min-w-0 break-all">{draft.path ?? draft.name} · {new Date(draft.time).toLocaleString('zh-CN')} 的未保存草稿</span>
 				<span className="text-secondary">{Math.ceil(draft.content.size / 1024)} KB</span>
-				<button type="button" className="text-brand" onClick={() => downloadBlob(draft.content, draft.name)}>下载草稿</button>
-				<button type="button" className="text-brand" disabled={saving || access.busy} onClick={() => void restoreDraft(draft)}>恢复草稿</button>
+				<button type="button" className="text-brand" onClick={() => downloadBlob(draft.content, draft.name)}>下载</button>
+				<button type="button" className="text-brand" disabled={saving || access.busy} onClick={() => void restoreDraft(draft)}>恢复</button>
+				<button type="button" className="text-secondary hover:text-primary" disabled={saving || access.busy} onClick={() => void discardDraft(draft)}>丢弃</button>
 				<button type="button" aria-label="关闭草稿提示" title="关闭草稿提示" className="text-secondary hover:text-primary ml-auto grid size-8 shrink-0 place-items-center rounded"
 					onClick={() => hideDrafts(available.filter(item => item.id === draft.id || hiddenDrafts.includes(item.id)).map(item => item.id))}>
 					<X size={16} aria-hidden="true" />

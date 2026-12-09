@@ -222,13 +222,13 @@ export const putDraft = (draft: MarkdownDraft) => retainDrafts(draft)
 export const removeDraft = (id: string) => change(store => { store.delete(id) })
 
 // Recheck ownership and consume this exact version. Two recovery panels can show the same orphan.
-export function consumeDraft(draft: MarkdownDraft, copy: MarkdownDraft) {
+export function consumeDraft(draft: MarkdownDraft, copy?: MarkdownDraft) {
 	return navigator.locks.request(lockPrefix + draft.id, { ifAvailable: true }, async lock => {
 		if (!lock) throw new Error('该草稿正在其他标签页编辑')
 		await navigator.locks.request(retentionLock, () => change(async store => {
 			const previous: MarkdownDraft | undefined = await result(store.get(draft.id))
 			if (previous?.time !== draft.time) throw new Error('该草稿已被处理，请刷新页面')
-			store.put(copy)
+			if (copy) store.put(copy)
 			store.delete(draft.id)
 		}))
 		notifyRemoved([draft.id])
