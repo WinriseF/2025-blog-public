@@ -212,9 +212,19 @@
 
 .releaseTag {
 	display: block;
-	color: var(--log-muted);
+	width: fit-content;
+	padding: 1px 7px;
+	border: 1px solid color-mix(in srgb, var(--log-link) 36%, transparent);
+	border-radius: 6px;
+	background: color-mix(in srgb, var(--color-brand) 8%, transparent);
+	color: var(--log-link);
 	font-size: 12px;
-	line-height: 1.4;
+	line-height: 16px;
+}
+
+.releaseTag + .latest {
+	margin-top: 4px;
+	line-height: 16px;
 }
 
 .content {
