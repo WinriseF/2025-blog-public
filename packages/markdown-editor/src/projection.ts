@@ -1,4 +1,4 @@
-import { syntaxTree } from '@codemirror/language'
+import { ensureSyntaxTree, syntaxTree } from '@codemirror/language'
 import { searchPanelOpen } from '@codemirror/search'
 import { EditorSelection, Facet, RangeSet, StateEffect, StateField, type ChangeSet, type EditorState, type Extension, type Range } from '@codemirror/state'
 import { BlockWrapper, Decoration, EditorView, ViewPlugin, keymap, type DecorationSet } from '@codemirror/view'
@@ -6,7 +6,7 @@ import type { SyntaxNode, Tree } from '@lezer/common'
 import type { MarkdownExtension } from '@lezer/markdown'
 import { blockAt, blocksInWindow, groupedSpans, offscreenHeights, restoreWidgetHeights, type Block, type Span } from './block-window'
 import { blockEdits } from './block-edit'
-import { documentNavigation, documentIndex } from './outline'
+import { documentNavigation, documentIndex, linkReferenceKey } from './outline'
 
 // Rules use Lezer source positions. Returning false claims the node and its children.
 export type NodeRule = (node: SyntaxNode, display: Display, to: number) => void | false
@@ -252,6 +252,26 @@ export function presentation(features: readonly MarkdownFeature[]): Extension {
 		ViewPlugin.define(view => {
 			let frame = 0, resumeTimer = 0
 			let lastScroll: { target: Element; top: number; time: number } | undefined
+			let checked: Presentation | undefined, missing = false
+			function resolveReferences(model: Presentation) {
+				const state = view.state
+				if (model.tree.length >= state.doc.length || model.deferred) return
+				if (model !== checked) {
+					checked = model
+					missing = false
+					model.tree.iterate({ ...model.window, enter(node) {
+						if (missing) return false
+						if (node.name === 'Link' || node.name === 'Image') {
+							const key = linkReferenceKey(node.node, state)
+							if (key && !model.index.links[key]) missing = true
+						}
+					} })
+				}
+				if (!missing) return
+				const upto = Math.min(state.doc.length, Math.max(model.tree.length * 2, model.tree.length + 65536))
+				if (ensureSyntaxTree(state, upto, 6)) view.dispatch({})
+				sync()
+			}
 			function resumeLayout() {
 				window.clearTimeout(resumeTimer)
 				resumeTimer = 0
@@ -265,8 +285,13 @@ export function presentation(features: readonly MarkdownFeature[]): Extension {
 					const { from, to } = view.viewport, old = view.state.field(field).window
 					// Keep the last formatted window until the parser covers the new one.
 					// Removing its decorations early changes line heights during a seek.
-					if ((from === old.from && to === old.to) || syntaxTree(view.state).length < to) return
+					if (syntaxTree(view.state).length < to) return
+					if (from === old.from && to === old.to) {
+						resolveReferences(view.state.field(field))
+						return
+					}
 					view.dispatch({ effects: setWindow.of({ from, to }) })
+					resolveReferences(view.state.field(field))
 				})
 			}
 			sync()

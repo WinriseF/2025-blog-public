@@ -8,16 +8,17 @@ const segmentSize = 64 * 1024
 const cacheSize = 4
 type Outline = { headings: Tree; definitions: Tree }
 type Segment = { from: number; to: number; outline: Outline; draft?: Tree }
-const outlines = new WeakMap<Tree, Outline>()
+const outlines = new WeakMap<Tree, Outline & { completeTo: number }>()
+export const completeOutlineEnd = (tree: Tree) => outlines.get(tree)?.completeTo ?? 0
 export const outlineTree = (tree: Tree, kind: keyof Outline) => outlines.get(tree)?.[kind] ?? tree
 
 const outlineContainers = new Set(['Document', 'Blockquote', 'OrderedList', 'BulletList', 'ListItem'])
 
-export function visitOutline(tree: Tree, kind: keyof Outline, metadataEnd: number, visit: (node: SyntaxNodeRef) => void) {
-	outlineTree(tree, kind).iterate({ enter(node) {
+export function visitOutline(tree: Tree, kind: keyof Outline, metadataEnd: number, visit: (node: SyntaxNodeRef) => void, from = 0, to = tree.length) {
+	outlineTree(tree, kind).iterate({ from, to, enter(node) {
 		if (node.to <= metadataEnd) return false
 		if (outlineContainers.has(node.name)) return
-		visit(node)
+		if (node.from >= from && node.from < to) visit(node)
 		return false
 	} })
 }
@@ -148,7 +149,7 @@ class SegmentedMarkdown extends Parser {
 			}
 			return root(nodes, offsets)
 		}
-		outlines.set(result, { headings: outline('headings'), definitions: outline('definitions') })
+		outlines.set(result, { completeTo: segments.end, headings: outline('headings'), definitions: outline('definitions') })
 		this.published.set(result, segments)
 		return result
 	}

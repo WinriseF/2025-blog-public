@@ -62,3 +62,16 @@ html[data-time-theme='night'] .md-live.prose hr {
 	border-radius: 0;
 	vertical-align: middle;
 }
+
+.md-status {
+	padding-right: max(.25rem, env(safe-area-inset-right));
+	padding-bottom: env(safe-area-inset-bottom);
+}
+.md-status > button, .md-status [aria-label="编辑模式"] button { min-height: 32px; }
+@media (pointer: coarse) {
+	.md-status > button, .md-status [aria-label="编辑模式"] button { min-height: 40px; }
+}
+
+.md-status-panel {
+	background: linear-gradient(var(--color-article), var(--color-article)), var(--color-bg);
+}

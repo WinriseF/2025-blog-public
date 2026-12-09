@@ -7,7 +7,7 @@ import { prefix, selectPreview } from './projection'
 import { alertParser, blockquote } from './blockquote'
 import emojis from 'markdown-it-emoji/lib/data/full.mjs'
 import { dialectParser, dialectTags } from './dialects'
-import { frontMatterEnd, headingParts, referenceId, unquoteUrl } from './outline'
+import { frontMatterEnd, headingParts, linkReferenceKey, unquoteUrl } from './outline'
 import { tableOfContents } from './contents'
 import { ReactWidget } from './widget'
 
@@ -66,10 +66,8 @@ export function linkInfo(node: SyntaxNode, d: Display) {
 	const from = marks[0].to,
 		to = marks[1].from,
 		label = d.state.sliceDoc(from, to)
-	const url = node.getChild('URL'),
-		ref = node.getChild('LinkLabel')
-	const id = ref && ref.to - ref.from > 2 ? d.state.sliceDoc(ref.from + 1, ref.to - 1) : label
-	const href = url ? unquoteUrl(d.text(url)) : marks.length === 4 ? '' : d.links[referenceId(id)]?.href
+	const url = node.getChild('URL')
+	const href = url ? unquoteUrl(d.text(url)) : marks.length === 4 ? '' : d.links[linkReferenceKey(node, d.state)!]?.href
 	return { from, to, label, href }
 }
 

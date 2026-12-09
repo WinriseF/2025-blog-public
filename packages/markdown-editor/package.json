@@ -6,6 +6,7 @@
 	"exports": {
 		".": "./src/index.ts",
 		"./block-edit": "./src/block-edit.ts",
+		"./outline": "./src/outline.ts",
 		"./document": "./src/document.ts",
 		"./style.css": "./src/editor.css"
 	},

@@ -2,8 +2,8 @@
 
 import { BlockEdits } from '@winrisef/markdown-editor/block-edit'
 import { copyToClipboard } from '@/lib/copy-to-clipboard'
-import { useDeferredValue, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { useLayoutEffect, useRef, useState } from 'react'
+import { MarkdownStatus } from './markdown/markdown-status'
 import { create } from 'zustand'
 import { Copy, Download, Eraser, Ellipsis, FileText, RefreshCw, Save, X } from 'lucide-react'
 import { motion, useReducedMotion } from 'motion/react'
@@ -18,7 +18,7 @@ import { useLocalDocument, type DocumentLocation } from '@/hooks/use-local-docum
 import { downloadBlob } from '@/lib/download-blob'
 import { watchRemovedDrafts, backupOnExit, clearExitBackup, listDrafts, putDraft, removeDraft, consumeDraft, draftSession, draftLocation, type MarkdownDraft } from '@/lib/markdown-drafts'
 import { permission, pickSource, supportsPicker } from '@/lib/local-files/source'
-import { markdownBlob, markdownStatistics, readMarkdown, saveMarkdown, Text, type MarkdownSnapshot, type MarkdownFormat } from '@winrisef/markdown-editor/document'
+import { markdownBlob, readMarkdown, saveMarkdown, Text, type MarkdownSnapshot, type MarkdownFormat } from '@winrisef/markdown-editor/document'
 
 const MarkdownEditor = dynamic(() => import('./markdown/markdown-editor'), { ssr: false })
 
@@ -92,27 +92,6 @@ function updateDocument(markdown: Text, baseline = useBuffer.getState().baseline
 		else window.removeEventListener('beforeunload', beforeUnload)
 	}
 	useBuffer.setState({ markdown, baseline, dirty })
-}
-
-function MarkdownStatus({ markdown, bom, cursorLine, source, switchMode }: { markdown: Text; bom?: boolean; cursorLine: number; source: boolean; switchMode: (source: boolean) => void }) {
-	const [mounted, setMounted] = useState(false)
-	useLayoutEffect(() => { setMounted(true) }, [])
-	const deferred = useDeferredValue(markdown)
-	const { words, characters } = useMemo(() => markdownStatistics(deferred), [deferred])
-	if (!mounted) return null
-	return createPortal(
-		<footer aria-label='文档统计' className='border-border bg-article text-secondary fixed right-0 bottom-0 z-40 flex max-w-full flex-wrap items-center justify-end gap-x-3 gap-y-1 rounded-tl-lg border-t border-l px-3 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] text-xs tabular-nums backdrop-blur-md'>
-			<div role="group" aria-label="编辑模式" className="inline-flex rounded border border-border">
-				{(['排版', '原文'] as const).map((label, i) => <button key={label} type="button" aria-pressed={source === (i === 1)}
-					className="rounded px-2 py-0.5 aria-pressed:bg-brand/15 aria-pressed:text-brand"
-					onPointerDown={event => event.preventDefault()} onClick={() => switchMode(i === 1)}>{label}</button>)}
-			</div>
-			<span title='当前光标行 / Markdown 总行数'>行数 {cursorLine.toLocaleString('zh-CN')}/{markdown.lines.toLocaleString('zh-CN')}</span>
-			<span title='中文按字、英文按单词统计'>字数 {words.toLocaleString('zh-CN')}</span>
-			<span title='包含标点、空格、换行及 Markdown 语法符号'>字符数 {characters.toLocaleString('zh-CN')}</span>
-			<span>{bom ? 'UTF-8 BOM' : 'UTF-8'}</span>
-		</footer>, document.body
-	)
 }
 
 export function MarkdownTool() {
@@ -375,7 +354,7 @@ export function MarkdownTool() {
 				</button>
 			</aside>)}
 			<MarkdownEditor edits={edits} key={document.id} onOpenFile={openNote} initialAnchor={document.anchor} local={selected ? { source: selected.workspace.source, path: selected.path } : undefined} value={markdown} onChange={updateDocument} onCursorLineChange={setCursorLine} readOnly={saving || access.busy}
-				renderStatus={(source, switchMode) => <MarkdownStatus cursorLine={cursorLine} markdown={markdown} bom={baseline?.bom} source={source} switchMode={switchMode} />} />
+				renderStatus={(source, switchMode, getView) => <MarkdownStatus getView={getView} cursorLine={cursorLine} markdown={markdown} bom={baseline?.bom} source={source} switchMode={switchMode} />} />
 		</motion.div>
 	)
 }

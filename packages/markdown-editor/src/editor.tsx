@@ -23,7 +23,7 @@ const enter = insertNewlineContinueMarkupCommand({ nonTightLists: false })
 const locked = new Compartment()
 const readMode = (on: boolean) => [EditorState.readOnly.of(on), EditorView.editable.of(!on)]
 const defaults: readonly MarkdownFeature[] = []
-export type EditorProps = { renderStatus?: (source: boolean, switchMode: (source: boolean) => void) => ReactNode; edits?: BlockEdits; value: Text; onChange: (value: Text) => void; onCursorLineChange?: (line: number) => void; readOnly?: boolean; className?: string; features?: readonly MarkdownFeature[]; onOpenFile?: (href: string, wiki: boolean) => void; initialAnchor?: string }
+export type EditorProps = { renderStatus?: (source: boolean, switchMode: (source: boolean) => void, getView: () => EditorView | null) => ReactNode; edits?: BlockEdits; value: Text; onChange: (value: Text) => void; onCursorLineChange?: (line: number) => void; readOnly?: boolean; className?: string; features?: readonly MarkdownFeature[]; onOpenFile?: (href: string, wiki: boolean) => void; initialAnchor?: string }
 
 export function MarkdownEditor({ renderStatus, edits, value, onChange, onCursorLineChange, readOnly = false, className = '', features = defaults, onOpenFile, initialAnchor }: EditorProps) {
 	const host = useRef<HTMLDivElement>(null),
@@ -182,7 +182,7 @@ export function MarkdownEditor({ renderStatus, edits, value, onChange, onCursorL
 	return (
 		<div ref={host} className={'md-live ' + className} data-mode={source ? 'source' : 'formatted'}>
 			{Array.from(portals, ([dom, { view, render, id }]) => createPortal(<Suspense fallback={null}>{render({ dom, view, readOnly })}</Suspense>, dom, id))}
-			{renderStatus?.(source, next => switchMode.current(next))}
+			{renderStatus?.(source, next => switchMode.current(next), () => editor.current)}
 		</div>
 	)
 }
