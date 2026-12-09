@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { parsePastedPatch } from '../../src/lib/version-control/pasted-patch'
 import { useVersionControlStore } from '../../src/lib/version-control/store'
-import type { DiffFile, GraphCommit, RepositoryDataSource, RepositoryOverview } from '../../src/lib/version-control/types'
+import type { RepositoryDataSource } from '../../src/lib/version-control/repository-data-source'
+import type { DiffFile, GraphCommit, RepositoryOverview } from '../../src/lib/version-control/types'
 
 const overview: RepositoryOverview = {
   repositoryKind: 'git', displayName: 'repo', currentBranch: 'main', isDetachedHead: false, isBare: false,
@@ -116,13 +117,5 @@ describe('version control store', () => {
     expect(after).toEqual(new Set([1])); expect(after).not.toBe(before)
     useVersionControlStore.getState().invertFiles([1, 3])
     expect(useVersionControlStore.getState().selectedFileIds).toEqual(new Set([3]))
-  })
-
-  it('passes selected file ids and total file count to export', async () => {
-    const prepareExport = vi.fn(async () => ({ cancelled: false, exportTargetId: 'x' }))
-    const repo = repository({ prepareExport })
-    useVersionControlStore.setState({ repository: repo, diff: { diffId: 'd', summary: {} as any, totalFiles: 3 }, files: [file(1), file(2), file(3)], selectedFileIds: new Set([1, 3]) })
-    await useVersionControlStore.getState().prepareExport('json', 'unified')
-    expect(prepareExport).toHaveBeenCalledWith('d', 'json', 'unified', expect.arrayContaining([1, 3]), 3)
   })
 })

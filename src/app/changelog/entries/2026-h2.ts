@@ -2,6 +2,18 @@ import type { ChangelogEntry } from '../types'
 
 // Commit references stay in source; tagged releases also display their Git tag.
 export const entries2026H2: ChangelogEntry[] = [
+	{
+		date: '2026-12-09',
+		anchor: '2026-12-09-v0.1.2',
+		tag: 'v0.1.2',
+		title: '浏览器可直接查看本地 Git 历史，统一导出版本差异',
+		changes: [
+			{ type: '新增', text: '授权本地 Git 仓库文件夹后，即可查看提交历史、分支、标签、stash，以及暂存区和工作区的差异。' },
+			{ type: '改进', text: '本地文件夹和 Windows Agent 共用版本控制工作台。选中变更文件后，可由浏览器导出 Markdown、JSON、XML 或 TXT，支持双栏、统一差异和 Git 补丁。' },
+			{ type: '改进', text: 'Windows Agent v0.1.2 使用版本控制协议 V3，按文件提供文本和补丁。' },
+			{ type: '修复', text: 'GitHub 仓库的标签显示在对应提交上。修复窄屏导出格式按钮文字溢出，以及键盘焦点跳到弹窗外的问题。' }
+		]
+	},
 	// a3473d0 f00b00b 2882a00 ba6ac4d a57bd4a
 	{
 		date: '2026-12-09',

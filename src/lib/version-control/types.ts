@@ -1,4 +1,6 @@
-export const VERSION_CONTROL_BRIDGE_VERSION = 2
+export const VERSION_CONTROL_BRIDGE_VERSION = 3
+export const PREVIEW_SIDE_LIMIT = 2 * 1024 * 1024
+export const EXPORT_SIDE_LIMIT = 32 * 1024 * 1024
 
 export type VersionControlCallback = {
 	nonce: string
@@ -72,6 +74,7 @@ export type RepositoryOverview = {
 	hasStagedChanges: boolean
 	hasUnstagedChanges: boolean
 	hasUntrackedFiles: boolean
+	statusPending?: boolean
 	conflictedCount: number
 	stashCount: number
 	capabilities?: {
@@ -121,8 +124,5 @@ export type DiffFile = {
 }
 
 export type DiffSessionInfo = { diffId: string; summary: DiffSummary; totalFiles: number }
+export type PreviewMode = 'full' | 'patch' | 'sides'
 export type PreviewContent = { original: string; modified: string; mode?: 'full' | 'patch' }
-export type ExportEvent =
-	| { type: 'export-complete'; exportTargetId: string; insideRepository: boolean }
-	| { type: 'export-failed'; exportTargetId: string; error: string }
-	| { type: 'export-cancelled'; exportTargetId: string }

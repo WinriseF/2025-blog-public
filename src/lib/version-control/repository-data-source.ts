@@ -3,10 +3,9 @@ import type {
 	ConflictPerspective,
 	DiffFile,
 	DiffSessionInfo,
-	ExportFormat,
-	ExportLayout,
 	GraphCommit,
 	PreviewContent,
+	PreviewMode,
 	RepositoryBranch,
 	RepositoryOverview,
 	RepositoryFileContent,
@@ -34,20 +33,12 @@ export interface RepositoryDataSource extends WorkspaceFileSource {
 	close(): Promise<unknown>
 	dispose?(): void
 	refresh(): Promise<RepositoryOverview>
+	getWorkingTreeStatus?(): Promise<Pick<RepositoryOverview, 'statusPending' | 'conflictedCount' | 'hasStagedChanges' | 'hasUnstagedChanges' | 'hasUntrackedFiles'>>
 	getBranches?(): Promise<RepositoryBranch[]>
 	getHistory(query: string | null, cursor: string | null, limit?: number, branchRefs?: string[]): Promise<HistoryPage>
 	openDiff(oldRevision: RevisionRef, newRevision: RevisionRef, group: WorkingTreeGroup): Promise<DiffSessionInfo>
 	getDiffFiles(diffId: string, cursor: string | null, limit?: number): Promise<DiffFilesPage>
-	openPreview(diffId: string, fileId: number, perspective: ConflictPerspective, mode?: 'full' | 'patch'): Promise<PreviewContent>
-	prepareExport?(
-		diffId: string,
-		format: ExportFormat,
-		layout: ExportLayout,
-		selectedFileIds: number[],
-		totalFiles: number
-	): Promise<{ cancelled: boolean; exportTargetId?: string; insideRepository?: boolean }>
-	confirmExport?(targetId: string, allowInside: boolean): Promise<unknown>
-	cancelExport?(targetId: string): Promise<unknown>
+	openPreview(diffId: string, fileId: number, perspective: ConflictPerspective, mode?: PreviewMode): Promise<PreviewContent>
 }
 
 export class LocalAgentRepositoryDataSource implements RepositoryDataSource {
@@ -113,21 +104,11 @@ export class LocalAgentRepositoryDataSource implements RepositoryDataSource {
 		return { items: page.items, nextCursor: page.hasMore ? String(page.nextSkip) : null }
 	}
 
-	openPreview(diffId: string, fileId: number, perspective: ConflictPerspective, mode: 'full' | 'patch' = 'full') {
+	openPreview(diffId: string, fileId: number, perspective: ConflictPerspective, mode: PreviewMode = 'full') {
 		return this.bridge.openPreview(this.repositoryId, diffId, fileId, perspective, mode)
 	}
 
-	prepareExport(diffId: string, format: ExportFormat, layout: ExportLayout, selectedFileIds: number[], totalFiles: number) {
-		return this.bridge.prepareExport(this.repositoryId, diffId, format, layout, selectedFileIds, totalFiles)
-	}
 
-	confirmExport(targetId: string, allowInside: boolean) {
-		return this.bridge.confirmExport(targetId, allowInside)
-	}
-
-	cancelExport(targetId: string) {
-		return this.bridge.cancelExport(targetId)
-	}
 }
 
 function parseCursor(cursor: string | null) {

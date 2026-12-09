@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react'
 import { useLocalFiles } from '@/hooks/use-local-files'
 import { subscribeVersionControlCallbacks } from '@/lib/version-control/launch-client'
 import { useVersionControlStore } from '@/lib/version-control/store'
+import { RepositoryCandidatePicker } from './repository-candidate-picker'
 import { RepositoryLaunch } from './repository-launch'
 import { useWorkspaceFiles } from './use-workspace-files'
 import { Workbench } from './workbench'
@@ -15,7 +16,7 @@ export function VersionControlClient() {
 	const access = useLocalFiles('version-control', ({ source }, _signal, automatic) => {
 		const store = useVersionControlStore.getState()
 		if (automatic && (store.repository || store.loading || store.connection !== 'idle')) return false
-		store.openLocalSource(source)
+		return store.openLocalSource(source)
 	}, files.guard)
 	const directory = useVersionControlStore(state => state.browserDirectory)
 	const repository = useVersionControlStore(state => state.repository)
@@ -40,5 +41,10 @@ export function VersionControlClient() {
 		}
 	}, [connect, disconnect])
 
-	return directory || repository ? <Workbench files={files} access={access} /> : <RepositoryLaunch supported={supported} access={access} />
+	return (
+		<>
+			{directory || repository ? <Workbench files={files} access={access} /> : <RepositoryLaunch supported={supported} access={access} />}
+			<RepositoryCandidatePicker />
+		</>
+	)
 }

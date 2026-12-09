@@ -8,7 +8,6 @@ import { recentGitHub } from '@/lib/version-control/recent-github'
 import type { LocalAccess } from '@/hooks/use-local-files'
 import { createVersionControlLaunchRequest, launchVersionControlAgent } from '@/lib/version-control/launch-client'
 import { useVersionControlStore } from '@/lib/version-control/store'
-import { RepositoryCandidatePicker } from './repository-candidate-picker'
 
 export function RepositoryLaunch({ supported, access }: { supported: boolean; access: LocalAccess }) {
 	const [mode, setMode] = useState<'github' | 'local'>('github')
@@ -114,7 +113,6 @@ export function RepositoryLaunch({ supported, access }: { supported: boolean; ac
 					)}
 				</motion.section>
 			</div>
-			<RepositoryCandidatePicker />
 		</main>
 	)
 }

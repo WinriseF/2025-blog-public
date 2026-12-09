@@ -47,19 +47,19 @@ describe('version-control launch callback validation', () => {
   })
 
   it('accepts only the pinned localhost bridge path with an explicit port', () => {
-    const { value } = fakeWindow(callbackHash('https://127.0.0.1:43123/winrisef/version-control/v2'))
+    const { value } = fakeWindow(callbackHash('https://127.0.0.1:43123/winrisef/version-control/v3'))
     vi.stubGlobal('window', value)
-    expect(consumeVersionControlCallback()?.bridgeEndpoint).toBe('https://127.0.0.1:43123/winrisef/version-control/v2')
+    expect(consumeVersionControlCallback()?.bridgeEndpoint).toBe('https://127.0.0.1:43123/winrisef/version-control/v3')
   })
 
   it.each([
-    'https://evil.example:43123/winrisef/version-control/v2',
-    'https://localhost.evil.example:43123/winrisef/version-control/v2',
-    'http://127.0.0.1:43123/winrisef/version-control/v2',
-    'https://127.0.0.1/winrisef/version-control/v2',
+    'https://evil.example:43123/winrisef/version-control/v3',
+    'https://localhost.evil.example:43123/winrisef/version-control/v3',
+    'http://127.0.0.1:43123/winrisef/version-control/v3',
+    'https://127.0.0.1/winrisef/version-control/v3',
     'https://127.0.0.1:43123/wrong',
-    'https://user:pass@127.0.0.1:43123/winrisef/version-control/v2',
-    'https://127.0.0.1:43123/winrisef/version-control/v2?x=1'
+    'https://user:pass@127.0.0.1:43123/winrisef/version-control/v3',
+    'https://127.0.0.1:43123/winrisef/version-control/v3?x=1'
   ])('rejects unsafe bridge endpoint %s', bridge => {
     const { value } = fakeWindow(callbackHash(bridge))
     vi.stubGlobal('window', value)
@@ -67,7 +67,7 @@ describe('version-control launch callback validation', () => {
   })
 
   it('rejects expired credentials', () => {
-    const { value } = fakeWindow(callbackHash('https://localhost:43123/winrisef/version-control/v2', Date.now() - 1))
+    const { value } = fakeWindow(callbackHash('https://localhost:43123/winrisef/version-control/v3', Date.now() - 1))
     vi.stubGlobal('window', value)
     expect(consumeVersionControlCallback()).toBeNull()
   })

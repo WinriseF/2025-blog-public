@@ -489,7 +489,7 @@ function PanelState({ children }: { children: React.ReactNode }) {
 	return <div className='text-secondary flex h-full items-center justify-center gap-2 px-4 text-center text-xs'>{children}</div>
 }
 function workspaceLabel(overview: RepositoryOverview | null) {
-	if (!overview) return '工作区'
+	if (!overview || overview.statusPending) return '工作区'
 	if (overview.repositoryKind === 'svn') {
 		const revision = overview.svn?.workingRevision ? `r${overview.svn.workingRevision}` : 'BASE'
 		return `${revision}${overview.svn?.mixedRevision ? ' · 混合版本' : ''}${overview.conflictedCount ? ` · ${overview.conflictedCount} 冲突` : ''}`

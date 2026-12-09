@@ -1,21 +1,18 @@
 'use client'
 
-import { toast } from 'sonner'
 import type { PatchEntry } from './pasted-patch'
 import { rememberGitHub } from './recent-github'
+import { isSelectableFile, summarizeDiffFiles } from './diff-summary'
 import { create } from 'zustand'
 import { BrowserDirectory } from './browser-directory'
 import type { LocalDirectory } from '../local-files/source'
 import { VersionControlBridge } from './bridge'
-import { GitHubRestRepositoryDataSource, summarizeDiffFiles } from './github-rest-repository-data-source'
+import { GitHubRestRepositoryDataSource } from './github-rest-repository-data-source'
 import { LocalAgentRepositoryDataSource, type RepositoryDataSource } from './repository-data-source'
 import type {
 	ConflictPerspective,
 	DiffFile,
 	DiffSessionInfo,
-	ExportEvent,
-	ExportFormat,
-	ExportLayout,
 	GraphCommit,
 	RepositoryBranch,
 	RepositoryCandidate,
@@ -33,7 +30,7 @@ type VersionControlState = {
 	fileRevision: number
 	pastedPatch: PatchEntry[] | null
 	importPatch: (entries: PatchEntry[]) => void
-	openLocalSource: (source: LocalDirectory) => void
+	openLocalSource: (source: LocalDirectory) => Promise<void>
 	authorizeLocalEditing: () => Promise<boolean>
 	disconnectAgent: () => void
 	agentBridge: VersionControlBridge | null
@@ -60,7 +57,6 @@ type VersionControlState = {
 	activeFile: DiffFile | null
 	conflictPerspective: ConflictPerspective
 	loading: boolean
-	exportEvent: ExportEvent | null
 	setLaunch: (nonce: string) => void
 	connect: (callback: VersionControlCallback) => Promise<void>
 	openRemoteRepository: (url: string) => Promise<void>
@@ -82,9 +78,6 @@ type VersionControlState = {
 	invertFiles: (fileIds: number[]) => void
 	openFile: (file: DiffFile | null) => void
 	setPerspective: (perspective: ConflictPerspective) => void
-	prepareExport: (format: ExportFormat, layout: ExportLayout) => Promise<{ cancelled: boolean; exportTargetId?: string; insideRepository?: boolean }>
-	confirmExport: (targetId: string, allowInside: boolean) => Promise<void>
-	cancelExport: (targetId: string) => Promise<void>
 	clearError: () => void
 	clearCandidates: () => void
 	disconnect: () => void
@@ -108,7 +101,6 @@ const initialSession = {
 	files: [],
 	selectedFileIds: new Set<number>(),
 	activeFile: null,
-	exportEvent: null
 }
 
 const DIFF_INTENT_DEBOUNCE_MS = 90
@@ -131,11 +123,40 @@ export const useVersionControlStore = create<VersionControlState>((set, get) => 
 			selectedFileIds: new Set(entries.filter(isSelectableFile).map(file => file.fileId))
 		})
 	},
-	openLocalSource: source => {
+	openLocalSource: async source => {
 		const directory = new BrowserDirectory(source)
 		get().repository?.dispose?.()
 		get().disconnectAgent()
-		set({ ...initialSession, browserDirectory: directory, workspaceKey: directory.key, fileRevision: 0, error: null, loading: false })
+		set({ ...initialSession, browserDirectory: source.handle ? null : directory, workspaceKey: directory.key, fileRevision: 0, error: null, loading: !!source.handle })
+		if (!source.handle) return
+		const root = source.handle
+		let metadataRoot = false
+		let repository: RepositoryDataSource | undefined
+		try {
+			try {
+				await root.getDirectoryHandle('.git')
+			} catch (error) {
+				if (!(error instanceof DOMException) || error.name !== 'NotFoundError') throw error
+				await Promise.all([root.getFileHandle('HEAD'), root.getDirectoryHandle('objects'), root.getFileHandle('config')])
+				metadataRoot = true
+			}
+			const { BrowserGitRepository } = await import('./browser-git-repository')
+			if (get().workspaceKey !== directory.key) return
+			repository = new BrowserGitRepository(directory, root, metadataRoot)
+			set({ repository, browserDirectory: metadataRoot ? null : directory })
+			const overview = await repository.connectHistory()
+			if (get().repository === repository) await activateRepository(set, get, repository, overview, metadataRoot ? null : directory)
+		} catch (error) {
+			if (get().workspaceKey !== directory.key) return
+			if (repository && get().overview) {
+				set({ loading: false, error: message(error) })
+				return
+			}
+			repository?.dispose?.()
+			const missing = !repository && error instanceof DOMException && error.name === 'NotFoundError'
+			const gitFile = !repository && error instanceof DOMException && error.name === 'TypeMismatchError'
+			set({ browserDirectory: metadataRoot ? null : directory, repository: null, overview: null, loading: false, error: missing ? null : gitFile ? 'Git 元数据位于独立目录，请通过 Agent 打开历史' : message(error) })
+		}
 	},
 	authorizeLocalEditing: async () => {
 		const repository = get().repository
@@ -184,13 +205,6 @@ export const useVersionControlStore = create<VersionControlState>((set, get) => 
 					set({ error: get().browserDirectory ? 'Agent 已断开，本地文件仍可继续使用。' : 'Agent 已断开，请重新连接。' })
 				}
 			}
-			bridge.onExport(event => {
-				set({ exportEvent: event })
-				if (event.type === 'export-complete') toast.success('导出已完成。')
-				else if (event.type === 'export-cancelled') toast.info('导出已取消。')
-				else toast.error(event.error)
-				if (event.type === 'export-complete' && event.insideRepository) void get().refresh()
-			})
 			get().agentBridge?.close()
 			set({ agentBridge: bridge, connection: 'connected', expectedNonce: null })
 		} catch (error) {
@@ -205,12 +219,7 @@ export const useVersionControlStore = create<VersionControlState>((set, get) => 
 			const repository = await GitHubRestRepositoryDataSource.open(url)
 			const overview = await repository.connectHistory()
 			rememberGitHub(overview.displayName)
-			get().repository?.dispose?.()
-			const historyGeneration = invalidateHistoryLoads()
-			set({ ...initialSession, browserDirectory: null, workspaceKey: repository.key, repository, overview, search: '', group: 'all', loading: true })
-			await loadHistory(get, set, true, historyGeneration)
-			const first = get().commits[0]
-			if (first) await get().selectVersion({ kind: 'commit', commit: first })
+			await activateRepository(set, get, repository, overview, null)
 		})
 	},
 
@@ -226,14 +235,8 @@ export const useVersionControlStore = create<VersionControlState>((set, get) => 
 			}
 			if (!selected.repositoryId || !selected.overview) return
 			if (get().agentBridge !== bridge) return
-			const historyGeneration = invalidateHistoryLoads()
 			const repository = new LocalAgentRepositoryDataSource(bridge, selected.repositoryId)
-			set({ ...initialSession, browserDirectory: null, workspaceKey: repository.key, candidates: [], repository, overview: selected.overview, loading: true })
-			await loadHistory(get, set, true, historyGeneration)
-			if (selected.overview.isBare) {
-				const first = get().commits[0]
-				if (first) await get().selectVersion({ kind: 'commit', commit: first })
-			}
+			await activateRepository(set, get, repository, selected.overview, null)
 		})
 	},
 
@@ -244,14 +247,8 @@ export const useVersionControlStore = create<VersionControlState>((set, get) => 
 			const selected = await bridge.openRepositoryCandidate(candidateId)
 			if (selected.cancelled || !selected.repositoryId || !selected.overview) return
 			if (get().agentBridge !== bridge) return
-			const historyGeneration = invalidateHistoryLoads()
 			const repository = new LocalAgentRepositoryDataSource(bridge, selected.repositoryId)
-			set({ ...initialSession, browserDirectory: null, workspaceKey: repository.key, candidates: [], repository, overview: selected.overview, loading: true })
-			await loadHistory(get, set, true, historyGeneration)
-			if (selected.overview.isBare) {
-				const first = get().commits[0]
-				if (first) await get().selectVersion({ kind: 'commit', commit: first })
-			}
+			await activateRepository(set, get, repository, selected.overview, null)
 		})
 	},
 
@@ -389,6 +386,7 @@ export const useVersionControlStore = create<VersionControlState>((set, get) => 
 			})
 			await loadHistory(get, set, true, historyGeneration)
 			if (!isLatestDiff(generation)) return
+			updateWorkingTreeStatus(get, set, repository, overview)
 			const supportsWorkingTree = overview.capabilities?.hasWorkingTree !== false && !overview.isBare
 			const fallback = supportsWorkingTree
 				? ({ kind: 'working-tree', label: '工作区' } as VersionSelection)
@@ -438,22 +436,6 @@ export const useVersionControlStore = create<VersionControlState>((set, get) => 
 	openFile: activeFile => set({ activeFile }),
 	setPerspective: conflictPerspective => set({ conflictPerspective }),
 
-	prepareExport: async (format, layout) => {
-		const { repository, diff, files, selectedFileIds } = get()
-		const source = required(repository, '尚未打开项目')
-		if (!source.prepareExport) throw new Error('当前仓库不支持导出')
-		return source.prepareExport(required(diff, '尚未创建比较').diffId, format, layout, [...selectedFileIds], files.length)
-	},
-	confirmExport: async (targetId, allowInside) => {
-		const source = required(get().repository, '尚未打开项目')
-		if (!source.confirmExport) throw new Error('当前仓库不支持导出')
-		await source.confirmExport(targetId, allowInside)
-	},
-	cancelExport: async targetId => {
-		const source = required(get().repository, '尚未打开项目')
-		if (!source.cancelExport) throw new Error('当前仓库不支持导出')
-		await source.cancelExport(targetId)
-	},
 	clearError: () => set({ error: null }),
 	clearCandidates: () => set({ candidates: [] }),
 	disconnect: () => {
@@ -464,6 +446,32 @@ export const useVersionControlStore = create<VersionControlState>((set, get) => 
 		set({ browserDirectory: null, workspaceKey: null, agentBridge: null, connection: 'idle', expectedNonce: null, error: null, ...initialSession, candidates: [] })
 	}
 }))
+
+function updateWorkingTreeStatus(get: () => VersionControlState, set: (partial: Partial<VersionControlState>) => void, repository: RepositoryDataSource, overview: RepositoryOverview) {
+	if (overview.isBare) return
+	void repository.getWorkingTreeStatus?.().then(status => {
+		if (get().repository === repository && get().overview === overview) set({ overview: { ...overview, ...status } })
+	}, error => {
+		if (get().repository === repository && get().overview === overview) set({ error: '读取工作区状态失败：' + message(error) })
+	})
+}
+
+async function activateRepository(
+	set: (partial: Partial<VersionControlState>) => void, get: () => VersionControlState,
+	repository: RepositoryDataSource, overview: RepositoryOverview, directory: BrowserDirectory | null
+) {
+	if (get().repository !== repository) get().repository?.dispose?.()
+	const generation = invalidateHistoryLoads()
+	set({ ...initialSession, browserDirectory: directory, workspaceKey: repository.key, repository, overview, search: '', group: 'all', loading: true })
+	try {
+		await loadHistory(get, set, true, generation)
+		if (get().repository === repository) updateWorkingTreeStatus(get, set, repository, overview)
+		const first = get().commits[0]
+		if (generation === latestHistoryGeneration && (overview.isBare || repository.source === 'github-rest') && first) await get().selectVersion({ kind: 'commit', commit: first })
+	} finally {
+		if (generation === latestHistoryGeneration) set({ loading: false })
+	}
+}
 
 async function loadHistory(
 	get: () => VersionControlState,
@@ -565,10 +573,6 @@ async function openDiff(
 		set({ files, selectedFileIds })
 		cursor = page.nextCursor
 	}
-}
-
-function isSelectableFile(file: DiffFile) {
-	return !file.isBinary && !file.exportTooLarge && file.nodeKind !== 'dir'
 }
 
 function normalizeBranchFilter(branchRefs: string[], branches: RepositoryBranch[]) {

@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState, type CSSProperties } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Columns2, FileWarning, Palette, Rows3, X } from 'lucide-react'
 import { useTimeTheme } from '@/components/time-theme-provider'
@@ -8,7 +8,7 @@ import { normalizeCodexPatch } from '@/lib/codex-session/patch-analysis'
 import type { FileChange, FilePatch } from '@/lib/codex-session/types'
 import type { DiffViewerSource } from '@/lib/version-control/diff-renderer'
 import type { DiffFile } from '@/lib/version-control/types'
-import { diffThemes, type DiffThemeDefinition, type DiffThemeId } from '../version-control/diff-themes'
+import { createDiffThemeStyle, diffThemes, type DiffThemeDefinition, type DiffThemeId } from '../version-control/diff-themes'
 import { PierreDiffViewer } from '../version-control/pierre-diff-viewer'
 import { formatDate, formatNumber } from './format'
 
@@ -33,7 +33,7 @@ export function CodexPatchModal({ file, onClose }: CodexPatchModalProps) {
 	const { theme: siteTheme } = useTimeTheme()
 	const themeId = themeOverride ?? siteTheme.name
 	const diffTheme = diffThemes[themeId]
-	const themeStyle = useMemo(() => createThemeStyle(diffTheme), [diffTheme])
+	const themeStyle = useMemo(() => createDiffThemeStyle(diffTheme), [diffTheme])
 	const fileName = file.path.split('/').at(-1) || file.path
 	const cycleTheme = () => setThemeOverride(themeOrder[(themeOrder.indexOf(themeId) + 1) % themeOrder.length])
 
@@ -146,17 +146,4 @@ function EmptyPatch() {
 
 function modeButton(active: boolean) {
 	return `flex size-7 items-center justify-center rounded transition ${active ? 'shadow-sm [background-color:var(--diff-active)] [color:var(--diff-foreground)]' : '[color:var(--diff-muted)] hover:[background-color:var(--diff-hover)] hover:[color:var(--diff-foreground)]'}`
-}
-
-function createThemeStyle(theme: DiffThemeDefinition) {
-	return {
-		colorScheme: theme.type,
-		'--diff-background': theme.background,
-		'--diff-foreground': theme.foreground,
-		'--diff-border': 'color-mix(in srgb, var(--diff-foreground) 14%, transparent)',
-		'--diff-muted': 'color-mix(in srgb, var(--diff-foreground) 58%, transparent)',
-		'--diff-subtle': 'color-mix(in srgb, var(--diff-foreground) 4%, transparent)',
-		'--diff-hover': 'color-mix(in srgb, var(--diff-foreground) 7%, transparent)',
-		'--diff-active': 'color-mix(in srgb, var(--diff-foreground) 11%, var(--diff-background))'
-	} as CSSProperties
 }

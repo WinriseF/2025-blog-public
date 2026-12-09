@@ -13,7 +13,6 @@ import type { RepositoryTreeEntry } from '@/lib/version-control/types'
 import { CommitGraph } from './commit-graph'
 import { DiffDetail } from './diff-detail'
 import { DiffModal } from './diff-modal'
-import { RepositoryCandidatePicker } from './repository-candidate-picker'
 import { WorkspaceFilePanel } from './workspace-file-panel'
 import type { useWorkspaceFiles } from './use-workspace-files'
 import { WorkspaceChoiceDialog } from './workspace-choice'
@@ -50,9 +49,8 @@ export function Workbench({ access, files }: { access: LocalAccess; files: Retur
 		setViewMode(repository ? 'history' : 'files')
 		setMobilePanel('browser')
 		setMobileComparePicking(false)
-	}, [workspaceKey])
+	}, [workspaceKey, repository])
 
-	useEffect(() => { if (!repository) setViewMode('files') }, [repository])
 
 	const canPaste = Boolean(directory || repository?.source === 'local-agent' && !overview?.isBare)
 	const importText = (text: string) => {
@@ -112,7 +110,7 @@ export function Workbench({ access, files }: { access: LocalAccess; files: Retur
 
 	useEffect(() => {
 		const onKey = (event: KeyboardEvent) => {
-			if (event.key === 'Escape' && comparison) void clearComparison()
+			if (event.key === 'Escape' && comparison && !document.querySelector('dialog[open], [aria-modal="true"]')) void clearComparison()
 		}
 		window.addEventListener('keydown', onKey)
 		return () => window.removeEventListener('keydown', onKey)
@@ -259,7 +257,6 @@ export function Workbench({ access, files }: { access: LocalAccess; files: Retur
 				</div>
 			</div>
 			{(viewMode === 'history' || (pasted && showImported)) && <DiffModal />}
-			<RepositoryCandidatePicker />
 			<WorkspaceChoiceDialog choice={files.choice} onChoose={files.choose} />
 		</main>
 	)

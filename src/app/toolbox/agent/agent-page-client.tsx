@@ -110,6 +110,7 @@ export function AgentPageClient({ initialStatus }: { initialStatus: AgentRegistr
 						<div>
 							<h1 className='text-primary text-4xl font-semibold tracking-normal max-sm:text-3xl'>WinriseF Toolbox Agent</h1>
 							<p className='text-secondary mt-4 max-w-2xl text-base leading-7'>连接浏览器与 Windows 本机能力，为不同工具提供受控、短期且按需启动的本机通道。</p>
+							<a href='https://github.com/WinriseF/2025-blog-tools/releases/download/v0.1.2/WinriseF-Toolbox-Agent.exe' className='text-brand mt-3 inline-block text-sm underline'>下载 Windows x64 版 v0.1.2</a>
 						</div>
 					</div>
 

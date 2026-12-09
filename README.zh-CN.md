@@ -63,7 +63,7 @@
 | **图片标注**         | `/toolbox/face-mask`       | Canvas 本地标注（箭头、文字、马赛克/模糊、自定义贴纸）与可撤销裁剪                                                                                                         |
 | **文本提取 (OCR)**   | `/toolbox/ocr`             | PDF.js 文本层读取 + PP-OCRv6（WebGPU / WASM）分页识别与框选复制                                                                                                            |
 | **随机密码**         | `/toolbox/password`        | 基于浏览器安全随机数的字符密码、词表口令与 PIN 生成                                                                                                                        |
-| **版本控制器**       | `/toolbox/version-control` | GitHub REST 只读浏览、本地目录浏览与编辑（Monaco + Pierre Diff），以及通过可选 Agent 查看 Git/SVN 历史与差异                                                               |
+| **版本控制器**       | `/toolbox/version-control` | 可通过本地文件夹或 Agent 查看 Git 历史与差异，统一由浏览器导出；支持本地文件编辑、GitHub REST 浏览与 Agent SVN 查看                                                               |
 | **Codex 对话解析器** | `/toolbox/codex-session`   | Worker 离线解析 Codex rollout JSONL、请求/工具耗时瀑布图、API 等价 Token 成本估算与无损压缩裁剪                                                                            |
 | **数据库查看器**     | `/toolbox/database`        | `@sqlite.org/sqlite-wasm`（通过 `File.slice()` 分片缓存支持最高 20 GB 本地 SQLite 文件）与 MySQL/PostgreSQL `.sql` 导出文件本地导入查询                                    |
 | **汇率换算**         | `/toolbox/currency`        | 每日参考汇率本地 `localStorage` 缓存与即时换算                                                                                                                             |

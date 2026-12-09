@@ -94,7 +94,7 @@ export function RepositoryTree({
 		setExpanded(new Set())
 		setQuery('')
 		void loadDirectory('', null, nextGeneration)
-	}, [loadDirectory, overview, fileRevision])
+	}, [loadDirectory, fileRevision])
 
 	const rows = useMemo(() => flattenTree(directories, expanded), [directories, expanded])
 	const loadedEntries = useMemo(() => {

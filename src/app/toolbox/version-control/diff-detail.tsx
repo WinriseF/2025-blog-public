@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { AlertOctagon, ArrowLeft, ArrowRight, ChevronDown, ChevronRight, ChevronUp, FileCode, FileDown, FileImage, Folder, FolderOpen, GitCompareArrows, Shuffle, X } from 'lucide-react'
 import { motion, useReducedMotion } from 'motion/react'
+import { isSelectableFile } from '@/lib/version-control/diff-summary'
 import { useVersionControlStore, type VersionSelection } from '@/lib/version-control/store'
 import type { DiffFile, RepositoryKind, WorkingTreeGroup } from '@/lib/version-control/types'
 import { GitRefBadges } from './git-ref-badges'
@@ -208,7 +209,7 @@ export function DiffDetail({ onMobileBack, onMobileCompare }: { onMobileBack: ()
 					))
 				)}
 			</div>
-			{exportOpen && <ExportDialog onClose={() => setExportOpen(false)} />}
+			{exportOpen && diff && <ExportDialog key={diff.diffId} onClose={() => setExportOpen(false)} />}
 		</section>
 	)
 }
@@ -422,8 +423,8 @@ function TreeNode({
 		)
 	}
 	const file = node.file
-	const disabled = file.isBinary || file.exportTooLarge || file.nodeKind === 'dir'
-	const patchOnly = repositoryKind === 'svn' && file.previewTooLarge
+	const disabled = !isSelectableFile(file)
+	const patchOnly = file.previewTooLarge && (repositoryKind === 'svn' || !file.exportTooLarge)
 	const canOpen = !file.isBinary && file.nodeKind !== 'dir' && (!file.previewTooLarge || patchOnly)
 	return (
 		<div
@@ -492,9 +493,6 @@ function statusLetter(status: string): StatusFilter {
 	if (status === 'Missing') return '!'
 	if (status === 'Obstructed') return '~'
 	return 'M'
-}
-function isSelectableFile(file: DiffFile) {
-	return !file.isBinary && !file.exportTooLarge && file.nodeKind !== 'dir'
 }
 function shortLabel(selection: VersionSelection) {
 	return selection.kind === 'working-tree' ? '工作区' : selection.commit.shortHash

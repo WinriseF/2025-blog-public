@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { ArrowLeft } from 'lucide-react'
-import { changelogDates, getChangelogBatch } from './entries'
+import { changelogIds, getChangelogBatch } from './entries'
 import ChangelogTimeline from './changelog-timeline'
 import styles from './changelog.module.css'
 
@@ -27,10 +27,10 @@ export default function ChangelogPage() {
 				<h1>更新日志</h1>
 				<p className={styles.description}>记一下这个站又改了些什么。</p>
 				<p className={styles.archiveMeta}>
-					{changelogDates.at(-1)} — {changelogDates[0]} · {changelogDates.length} 条记录
+					{changelogIds.at(-1)?.slice(0, 10)} — {changelogIds[0].slice(0, 10)} · {changelogIds.length} 条记录
 				</p>
 			</header>
-			<ChangelogTimeline initialBatch={getChangelogBatch()} dates={changelogDates} />
+			<ChangelogTimeline initialBatch={getChangelogBatch()} ids={changelogIds} />
 		</div>
 	)
 }

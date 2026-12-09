@@ -1,12 +1,12 @@
 import { ExactStreamReader, hexBytes, type WebTransportLike, withTimeout } from '@/lib/lan-transfer/native-agent/webtransport'
 import {
 	VERSION_CONTROL_BRIDGE_VERSION,
+	EXPORT_SIDE_LIMIT,
+	PREVIEW_SIDE_LIMIT,
+	type PreviewMode,
 	type ConflictPerspective,
 	type DiffFile,
 	type DiffSessionInfo,
-	type ExportEvent,
-	type ExportFormat,
-	type ExportLayout,
 	type GraphCommit,
 	type PreviewContent,
 	type RepositoryBranch,
@@ -20,6 +20,7 @@ import {
 
 type PendingRequest = { resolve: (value: unknown) => void; reject: (error: Error) => void }
 type StreamWaiter = {
+	limit: number
 	kind: 'text' | 'image'
 	resolve: (value: PreviewContent | Blob) => void
 	reject: (error: Error) => void
@@ -32,7 +33,6 @@ export class VersionControlBridge {
 	private requestId = 0
 	private pending = new Map<number, PendingRequest>()
 	private streams = new Map<number, StreamWaiter>()
-	private exportListeners = new Set<(event: ExportEvent) => void>()
 	private closed = false
 	onDisconnect: (() => void) | null = null
 
@@ -61,12 +61,6 @@ export class VersionControlBridge {
 		this.closed = true
 		this.transport?.close({ closeCode: 0, reason: 'version-control page closed' })
 		this.failAll(new Error('版本控制器连接已关闭'))
-		this.exportListeners.clear()
-	}
-
-	onExport(listener: (event: ExportEvent) => void) {
-		this.exportListeners.add(listener)
-		return () => this.exportListeners.delete(listener)
 	}
 
 	selectRepository() {
@@ -111,14 +105,14 @@ export class VersionControlBridge {
 	getDiffFiles(repositoryId: string, diffId: string, skip: number, limit = 96) {
 		return this.request<{ items: DiffFile[]; nextSkip: number; hasMore: boolean }>('get-diff-files-page', { repositoryId, diffId, skip, limit })
 	}
-	async openPreview(repositoryId: string, diffId: string, fileId: number, perspective: ConflictPerspective, mode: 'full' | 'patch' = 'full') {
-		return this.requestStream<PreviewContent>('open-file-preview', 'text', { repositoryId, diffId, fileId, perspective, mode })
+	async openPreview(repositoryId: string, diffId: string, fileId: number, perspective: ConflictPerspective, mode: PreviewMode = 'full') {
+		return this.requestStream<PreviewContent>('open-file-preview', 'text', { repositoryId, diffId, fileId, perspective, mode }, mode !== 'full' ? EXPORT_SIDE_LIMIT : undefined)
 	}
 
-	private async requestStream<T extends PreviewContent | Blob>(type: string, kind: StreamWaiter['kind'], fields: Record<string, unknown>) {
+	private async requestStream<T extends PreviewContent | Blob>(type: string, kind: StreamWaiter['kind'], fields: Record<string, unknown>, limit = kind === 'image' ? 16 * 1024 * 1024 : PREVIEW_SIDE_LIMIT) {
 		const requestId = this.nextRequestId()
 		const preview = new Promise<T>((resolve, reject) =>
-			this.streams.set(requestId, { kind, resolve: value => resolve(value as T), reject })
+			this.streams.set(requestId, { kind, limit, resolve: value => resolve(value as T), reject })
 		)
 		try {
 			await this.requestWithId(requestId, type, fields)
@@ -127,22 +121,6 @@ export class VersionControlBridge {
 			this.streams.delete(requestId)
 			throw error
 		}
-	}
-
-	prepareExport(repositoryId: string, diffId: string, format: ExportFormat, layout: ExportLayout, selectedFileIds: number[], totalFiles: number) {
-		return this.request<{ cancelled: boolean; exportTargetId?: string; insideRepository?: boolean }>('prepare-export', {
-			repositoryId,
-			diffId,
-			format,
-			layout,
-			fileSelection: compactFileSelection(selectedFileIds, totalFiles)
-		})
-	}
-	confirmExport(exportTargetId: string, allowInsideRepository: boolean) {
-		return this.request<{ started: boolean }>('confirm-export', { exportTargetId, allowInsideRepository })
-	}
-	cancelExport(exportTargetId: string) {
-		return this.request<{ cancelled: boolean }>('cancel-export', { exportTargetId })
 	}
 
 	private request<T = unknown>(type: string, fields: Record<string, unknown> = {}) {
@@ -189,8 +167,6 @@ export class VersionControlBridge {
 					this.pending.delete(output.requestId)
 					if (output.ok) pending?.resolve(output.result)
 					else pending?.reject(new Error(output.error || 'Agent 请求失败'))
-				} else if (output.type.startsWith('export-')) {
-					for (const listener of this.exportListeners) listener(output as ExportEvent)
 				}
 			}
 		} catch (error) {
@@ -232,7 +208,9 @@ export class VersionControlBridge {
 			if (!Number.isSafeInteger(metadata.requestId) || metadata.requestId <= 0) throw new Error('预览流 requestId 无效')
 			requestId = metadata.requestId
 			const isImage = metadata.contentType?.startsWith('image/') === true
-			const limit = isImage ? 16 * 1024 * 1024 : 2 * 1024 * 1024
+			const waiter = this.streams.get(requestId)
+			if (!waiter) throw new Error('未知预览请求')
+			const limit = waiter.limit
 			if (![metadata.originalBytes, metadata.modifiedBytes].every(value => Number.isSafeInteger(value) && value >= 0 && value <= limit))
 				throw new Error('预览流长度无效')
 			const originalBytes = await reader.readExact(metadata.originalBytes)
@@ -244,7 +222,7 @@ export class VersionControlBridge {
 				preview?.resolve(new Blob([modifiedBytes.buffer], { type: metadata.contentType }))
 			} else {
 				const decoder = new TextDecoder('utf-8', { fatal: true })
-				preview?.resolve({ original: decoder.decode(originalBytes), modified: decoder.decode(modifiedBytes) })
+				preview?.resolve({ original: decoder.decode(originalBytes), modified: decoder.decode(modifiedBytes), mode: metadata.contentType === 'text/x-diff' ? 'patch' : 'full' })
 			}
 			this.streams.delete(requestId)
 		} catch (error) {
@@ -290,26 +268,4 @@ export class VersionControlBridge {
 
 function normalizeError(error: unknown) {
 	return error instanceof Error ? error : new Error(String(error))
-}
-
-function compactFileSelection(selectedFileIds: number[], totalFiles: number) {
-	const included = ranges([...selectedFileIds].sort((left, right) => left - right))
-	const excluded: Array<[number, number]> = []
-	let cursor = 0
-	for (const [start, end] of included) {
-		if (cursor < start) excluded.push([cursor, start - 1])
-		cursor = end + 1
-	}
-	if (cursor < totalFiles) excluded.push([cursor, totalFiles - 1])
-	return excluded.length < included.length ? { mode: 'exclude', ranges: excluded } : { mode: 'include', ranges: included }
-}
-
-function ranges(ids: number[]) {
-	const result: Array<[number, number]> = []
-	for (const id of ids) {
-		const last = result.at(-1)
-		if (last && id <= last[1] + 1) last[1] = Math.max(last[1], id)
-		else result.push([id, id])
-	}
-	return result
 }

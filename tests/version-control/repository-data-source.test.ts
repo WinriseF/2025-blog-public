@@ -5,7 +5,7 @@ function bridge(overrides: Record<string, unknown> = {}) {
   return {
     connectHistory: vi.fn(), closeRepository: vi.fn(), refresh: vi.fn(), getBranches: vi.fn(), getHistory: vi.fn(), getDirectory: vi.fn(),
     openRepositoryFile: vi.fn(), openRepositoryImage: vi.fn(), openDiff: vi.fn(), getDiffFiles: vi.fn(), openPreview: vi.fn(),
-    prepareExport: vi.fn(), confirmExport: vi.fn(), cancelExport: vi.fn(), ...overrides
+    ...overrides
   } as never
 }
 

@@ -1,5 +1,6 @@
 export type ChangelogEntry = {
 	date: string
+	anchor?: string
 	tag?: string
 	title: string
 	changes: {
@@ -8,6 +9,10 @@ export type ChangelogEntry = {
 		beta?: boolean
 		outcome?: 'removed' | 'reverted'
 	}[]
+}
+
+export function entryId(entry: ChangelogEntry) {
+	return entry.anchor ?? entry.date
 }
 
 export type ChangelogBatch = {

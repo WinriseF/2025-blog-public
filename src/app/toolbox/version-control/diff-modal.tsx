@@ -49,7 +49,7 @@ export function DiffModal() {
 	const [changesOnly, setChangesOnly] = useState(true)
 	const [themeOverride, setThemeOverride] = useState<DiffThemeId | null>(null)
 	const request = useRef(0)
-	const patchSource = !!entry || repositoryKind === 'svn' || repository?.source === 'github-rest'
+	const patchSource = !!entry || !!repository
 	const defaultToPatch = !!entry || patchSource && Boolean(activeFile && !activeFile.isBinary && activeFile.nodeKind !== 'dir' && (repository?.source === 'github-rest' || activeFile.previewTooLarge))
 	const previewMode = patchSource && changesOnly ? 'patch' : 'full'
 	const themeId = themeOverride ?? siteTheme.name

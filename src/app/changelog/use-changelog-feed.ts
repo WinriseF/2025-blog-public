@@ -1,9 +1,9 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { ChangelogBatch } from './types'
+import { entryId, type ChangelogBatch } from './types'
 
-export function useChangelogFeed(initialBatch: ChangelogBatch, dates: string[]) {
+export function useChangelogFeed(initialBatch: ChangelogBatch, ids: string[]) {
 	const [feed, setFeed] = useState(initialBatch)
 	const [loading, setLoading] = useState(false)
 	const [error, setError] = useState(false)
@@ -20,7 +20,7 @@ export function useChangelogFeed(initialBatch: ChangelogBatch, dates: string[]) 
 		setError(false)
 
 		try {
-			const before = feedRef.current.entries.at(-1)!.date
+			const before = entryId(feedRef.current.entries.at(-1)!)
 			const response = await fetch(`/api/changelog?before=${before}`, { signal: controller.signal })
 			if (!response.ok) throw new Error('Changelog request failed')
 			const batch: ChangelogBatch = await response.json()
@@ -48,16 +48,16 @@ export function useChangelogFeed(initialBatch: ChangelogBatch, dates: string[]) 
 	useEffect(() => {
 		const readHash = () => {
 			const date = window.location.hash.slice(1)
-			setTargetDate(dates.includes(date) ? date : null)
+			setTargetDate(ids.includes(date) ? date : null)
 		}
 		readHash()
 		window.addEventListener('hashchange', readHash)
 		return () => window.removeEventListener('hashchange', readHash)
-	}, [dates])
+	}, [ids])
 
 	useEffect(() => {
 		if (!targetDate || error) return
-		if (!feed.entries.some(entry => entry.date === targetDate)) {
+		if (!feed.entries.some(entry => entryId(entry) === targetDate)) {
 			if (!loading && feed.hasMore) void loadMore()
 			return
 		}
