@@ -17,11 +17,22 @@ try {
 	await page.evaluate(() => {
 		const root = document.querySelector('.cm-content'), view = root.cmTile.root.view
 		const frames = window.scrollFrames = []
+		let previousLine
+		window.slowWheel = { checks: 0, maxSlip: 0 }
 		function sample() {
 			const hit = document.elementFromPoint(innerWidth / 2, innerHeight / 2)
 			let tile = view.docView.tile.nearest(hit)
 			while (tile?.parent && !tile.parent.isBlock()) tile = tile.parent
 			const gap = !!hit?.closest('.cm-gap')
+			// A row that remains on screen should move by the wheel distance, even
+			// when the virtual window changes and scrollY keeps moving forward.
+			if (window.slowWheel && previousLine?.dom.isConnected && view.posAtDOM(previousLine.dom) === previousLine.pos) {
+				const slip = previousLine.dom.getBoundingClientRect().top + scrollY - previousLine.offset
+				window.slowWheel.maxSlip = Math.max(window.slowWheel.maxSlip, Math.abs(slip))
+				window.slowWheel.checks++
+			}
+			previousLine = window.slowWheel && tile?.isLine() ? { dom: tile.dom, pos: view.posAtDOM(tile.dom),
+				offset: tile.dom.getBoundingClientRect().top + scrollY } : null
 			// A folded table or disclosure represents a source range. Movement within that range is valid.
 			const range = !gap && tile && (tile.isLine() || tile.isWidget())
 				? [tile.posAtStart, tile.posAtEnd].map(pos => view.state.doc.lineAt(pos).number)
@@ -33,6 +44,12 @@ try {
 	})
 
 	await page.mouse.move(625, 400)
+	for (let i = 0; i < 100; i++) {
+		await page.mouse.wheel(0, 40)
+		await page.waitForTimeout(20)
+	}
+	const slow = await page.evaluate(() => { const result = window.slowWheel; window.slowWheel = null; return result })
+	assert.ok(slow.checks > 30 && slow.maxSlip < 3, `Slow wheel displaced visible text by an extra ${slow.maxSlip}px in ${slow.checks} samples`)
 	for (const [delta, pause] of [[350, 55], [1200, 55], [2200, 12]]) {
 		for (let i = 0; i < 20; i++) {
 			await page.mouse.wheel(0, delta)

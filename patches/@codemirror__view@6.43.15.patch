@@ -1,5 +1,5 @@
 diff --git a/dist/index.cjs b/dist/index.cjs
-index a75cdaf6caef51a98adee80a57536a9ca12a1e85..ff659f115c8bec78c3d2ac59291f06f031885196 100644
+index a75cdaf6caef51a98adee80a57536a9ca12a1e85..b9bc4156ceae1fe1f9c7367372b0f89d8e4571db 100644
 --- a/dist/index.cjs
 +++ b/dist/index.cjs
 @@ -3398,7 +3398,8 @@ class DocView {
@@ -213,7 +213,7 @@ index a75cdaf6caef51a98adee80a57536a9ca12a1e85..ff659f115c8bec78c3d2ac59291f06f0
          let vpHeight = 0, base = 0, domBase = 0;
          let vps = viewports.map(({ from, to }) => {
              let top = heightMap.lineAt(from, QueryType.ByPos, oracle, 0, 0).top;
-@@ -6811,19 +6903,45 @@ class BigScaler {
+@@ -6811,19 +6903,49 @@ class BigScaler {
          });
          if (heightMap.height - vpHeight < 10)
              return IdScaler;
@@ -236,8 +236,12 @@ index a75cdaf6caef51a98adee80a57536a9ca12a1e85..ff659f115c8bec78c3d2ac59291f06f0
 +                let budget = (above + below) * scale;
 +                let wanted = (measuredTop == null ? anchor.y - offset : measuredTop) - fixed;
 +                // A shrinking edge gap cannot carry an unbounded offset into the first or last row.
-+                let allowance = Math.min(above, below) * scale / 2;
-+                let space = Math.max(above * scale - allowance, Math.min(above * scale + allowance, wanted));
++                // Lines just read have occupied their full measured height, even if the
++                // scrollbar compresses distant content. Let either gap retain that height.
++                let maxScale = Math.max(1, scale) * 1.5;
++                let min = Math.max(above * scale / 2, budget - below * maxScale);
++                let max = Math.min(above * maxScale, budget - below * scale / 2);
++                let space = Math.max(min, Math.min(max, wanted));
 +                before = space / above;
 +                after = (budget - space) / below;
 +            }
@@ -263,7 +267,7 @@ index a75cdaf6caef51a98adee80a57536a9ca12a1e85..ff659f115c8bec78c3d2ac59291f06f0
              if (n <= vp.bottom)
                  return vp.domTop + (n - vp.top);
              base = vp.bottom;
-@@ -6834,7 +6952,7 @@ class BigScaler {
+@@ -6834,7 +6956,7 @@ class BigScaler {
          for (let i = 0, base = 0, domBase = 0;; i++) {
              let vp = i < this.viewports.length ? this.viewports[i] : null;
              if (!vp || n < vp.domTop)
@@ -272,7 +276,7 @@ index a75cdaf6caef51a98adee80a57536a9ca12a1e85..ff659f115c8bec78c3d2ac59291f06f0
              if (n <= vp.domBottom)
                  return vp.top + (n - vp.domTop);
              base = vp.bottom;
-@@ -6845,11 +6963,12 @@ class BigScaler {
+@@ -6845,11 +6967,12 @@ class BigScaler {
          if (!(other instanceof BigScaler))
              return false;
          return this.scale == other.scale && this.viewports.length == other.viewports.length &&
@@ -287,7 +291,7 @@ index a75cdaf6caef51a98adee80a57536a9ca12a1e85..ff659f115c8bec78c3d2ac59291f06f0
          return block;
      let bTop = scaler.toDOM(block.top), bBottom = scaler.toDOM(block.bottom);
      return new BlockInfo(block.from, block.length, bTop, bBottom - bTop, Array.isArray(block._content) ? block._content.map(b => scaleBlock(b, scaler)) : block._content);
-@@ -7213,8 +7332,14 @@ class DOMObserver {
+@@ -7213,8 +7336,14 @@ class DOMObserver {
                  mutations.some(m => m.type == "childList" && m.removedNodes.length ||
                      m.type == "characterData" && m.oldValue.length > m.target.nodeValue.length))
                  this.flushSoon();
@@ -303,7 +307,7 @@ index a75cdaf6caef51a98adee80a57536a9ca12a1e85..ff659f115c8bec78c3d2ac59291f06f0
          });
          if (window.EditContext && browser.android && view.constructor.EDIT_CONTEXT !== false &&
              // Chrome <126 doesn't support inverted selections in edit context (#1392)
-@@ -8100,8 +8225,11 @@ class EditorView {
+@@ -8100,8 +8229,11 @@ class EditorView {
              this.viewState.mustMeasureContent = true;
          if (redrawn || attrsChanged || scrollTarget || this.viewState.mustEnforceCursorAssoc || this.viewState.mustMeasureContent)
              this.requestMeasure();
@@ -316,7 +320,7 @@ index a75cdaf6caef51a98adee80a57536a9ca12a1e85..ff659f115c8bec78c3d2ac59291f06f0
          if (!update.empty)
              for (let listener of this.state.facet(updateListener)) {
                  try {
-@@ -8289,6 +8417,8 @@ class EditorView {
+@@ -8289,6 +8421,8 @@ class EditorView {
                      }
                  if (redrawn)
                      this.docView.updateSelection(true);
@@ -325,7 +329,7 @@ index a75cdaf6caef51a98adee80a57536a9ca12a1e85..ff659f115c8bec78c3d2ac59291f06f0
                  if (!update.viewportChanged && this.measureRequests.length == 0) {
                      if (this.viewState.editorHeight) {
                          if (this.viewState.scrollTarget) {
-@@ -8301,7 +8431,9 @@ class EditorView {
+@@ -8301,7 +8435,9 @@ class EditorView {
                              let newAnchorHeight = scrollAnchorPos < 0 ? this.viewState.heightMap.height :
                                  this.viewState.lineBlockAt(scrollAnchorPos).top;
                              let diff = (newAnchorHeight / this.viewState.scaleY) - (scrollAnchorHeight / scrollScale);
@@ -336,7 +340,7 @@ index a75cdaf6caef51a98adee80a57536a9ca12a1e85..ff659f115c8bec78c3d2ac59291f06f0
                                  !(browser.ios && this.inputState.lastIOSMomentumScroll > Date.now() - 100) &&
                                  (scroll == this.scrollDOM || this.hasFocus ||
                                      Math.max(this.inputState.lastWheelEvent, this.inputState.lastTouchTime) > Date.now() - 100)) {
-@@ -8393,6 +8525,12 @@ class EditorView {
+@@ -8393,6 +8529,12 @@ class EditorView {
          if (this.updateState == 0 /* UpdateState.Idle */ && this.measureScheduled > -1)
              this.measure(false);
      }
@@ -349,7 +353,7 @@ index a75cdaf6caef51a98adee80a57536a9ca12a1e85..ff659f115c8bec78c3d2ac59291f06f0
      /**
      Schedule a layout measurement, optionally providing callbacks to
      do custom DOM measuring followed by a DOM write phase. Using
-@@ -9061,6 +9199,7 @@ EditorView.editorAttributes = editorAttributes;
+@@ -9061,6 +9203,7 @@ EditorView.editorAttributes = editorAttributes;
  An extension that enables line wrapping in the editor (by
  setting CSS `white-space` to `pre-wrap` in the content).
  */
@@ -402,7 +406,7 @@ index 98425bdd828537e5c9361b6526c8d149af331162..c04d7eec4dc386713e0c6220fb185a77
      State effect used to include screen reader announcements in a
      transaction. These will be added to the DOM in a visually hidden
 diff --git a/dist/index.js b/dist/index.js
-index bda68ef32c8741c3c3f85bcf877953496ccf6e20..e617a10ad01e236a2e9710107db1f41320a27fcd 100644
+index bda68ef32c8741c3c3f85bcf877953496ccf6e20..824752e0e16213dc0b060e2440d53a40966373ee 100644
 --- a/dist/index.js
 +++ b/dist/index.js
 @@ -3394,7 +3394,8 @@ class DocView {
@@ -616,7 +620,7 @@ index bda68ef32c8741c3c3f85bcf877953496ccf6e20..e617a10ad01e236a2e9710107db1f413
          let vpHeight = 0, base = 0, domBase = 0;
          let vps = viewports.map(({ from, to }) => {
              let top = heightMap.lineAt(from, QueryType.ByPos, oracle, 0, 0).top;
-@@ -6806,19 +6898,45 @@ class BigScaler {
+@@ -6806,19 +6898,49 @@ class BigScaler {
          });
          if (heightMap.height - vpHeight < 10)
              return IdScaler;
@@ -639,8 +643,12 @@ index bda68ef32c8741c3c3f85bcf877953496ccf6e20..e617a10ad01e236a2e9710107db1f413
 +                let budget = (above + below) * scale;
 +                let wanted = (measuredTop == null ? anchor.y - offset : measuredTop) - fixed;
 +                // A shrinking edge gap cannot carry an unbounded offset into the first or last row.
-+                let allowance = Math.min(above, below) * scale / 2;
-+                let space = Math.max(above * scale - allowance, Math.min(above * scale + allowance, wanted));
++                // Lines just read have occupied their full measured height, even if the
++                // scrollbar compresses distant content. Let either gap retain that height.
++                let maxScale = Math.max(1, scale) * 1.5;
++                let min = Math.max(above * scale / 2, budget - below * maxScale);
++                let max = Math.min(above * maxScale, budget - below * scale / 2);
++                let space = Math.max(min, Math.min(max, wanted));
 +                before = space / above;
 +                after = (budget - space) / below;
 +            }
@@ -666,7 +674,7 @@ index bda68ef32c8741c3c3f85bcf877953496ccf6e20..e617a10ad01e236a2e9710107db1f413
              if (n <= vp.bottom)
                  return vp.domTop + (n - vp.top);
              base = vp.bottom;
-@@ -6829,7 +6947,7 @@ class BigScaler {
+@@ -6829,7 +6951,7 @@ class BigScaler {
          for (let i = 0, base = 0, domBase = 0;; i++) {
              let vp = i < this.viewports.length ? this.viewports[i] : null;
              if (!vp || n < vp.domTop)
@@ -675,7 +683,7 @@ index bda68ef32c8741c3c3f85bcf877953496ccf6e20..e617a10ad01e236a2e9710107db1f413
              if (n <= vp.domBottom)
                  return vp.top + (n - vp.domTop);
              base = vp.bottom;
-@@ -6840,11 +6958,12 @@ class BigScaler {
+@@ -6840,11 +6962,12 @@ class BigScaler {
          if (!(other instanceof BigScaler))
              return false;
          return this.scale == other.scale && this.viewports.length == other.viewports.length &&
@@ -690,7 +698,7 @@ index bda68ef32c8741c3c3f85bcf877953496ccf6e20..e617a10ad01e236a2e9710107db1f413
          return block;
      let bTop = scaler.toDOM(block.top), bBottom = scaler.toDOM(block.bottom);
      return new BlockInfo(block.from, block.length, bTop, bBottom - bTop, Array.isArray(block._content) ? block._content.map(b => scaleBlock(b, scaler)) : block._content);
-@@ -7208,8 +7327,14 @@ class DOMObserver {
+@@ -7208,8 +7331,14 @@ class DOMObserver {
                  mutations.some(m => m.type == "childList" && m.removedNodes.length ||
                      m.type == "characterData" && m.oldValue.length > m.target.nodeValue.length))
                  this.flushSoon();
@@ -706,7 +714,7 @@ index bda68ef32c8741c3c3f85bcf877953496ccf6e20..e617a10ad01e236a2e9710107db1f413
          });
          if (window.EditContext && browser.android && view.constructor.EDIT_CONTEXT !== false &&
              // Chrome <126 doesn't support inverted selections in edit context (#1392)
-@@ -8095,8 +8220,11 @@ class EditorView {
+@@ -8095,8 +8224,11 @@ class EditorView {
              this.viewState.mustMeasureContent = true;
          if (redrawn || attrsChanged || scrollTarget || this.viewState.mustEnforceCursorAssoc || this.viewState.mustMeasureContent)
              this.requestMeasure();
@@ -719,7 +727,7 @@ index bda68ef32c8741c3c3f85bcf877953496ccf6e20..e617a10ad01e236a2e9710107db1f413
          if (!update.empty)
              for (let listener of this.state.facet(updateListener)) {
                  try {
-@@ -8284,6 +8412,8 @@ class EditorView {
+@@ -8284,6 +8416,8 @@ class EditorView {
                      }
                  if (redrawn)
                      this.docView.updateSelection(true);
@@ -728,7 +736,7 @@ index bda68ef32c8741c3c3f85bcf877953496ccf6e20..e617a10ad01e236a2e9710107db1f413
                  if (!update.viewportChanged && this.measureRequests.length == 0) {
                      if (this.viewState.editorHeight) {
                          if (this.viewState.scrollTarget) {
-@@ -8296,7 +8426,9 @@ class EditorView {
+@@ -8296,7 +8430,9 @@ class EditorView {
                              let newAnchorHeight = scrollAnchorPos < 0 ? this.viewState.heightMap.height :
                                  this.viewState.lineBlockAt(scrollAnchorPos).top;
                              let diff = (newAnchorHeight / this.viewState.scaleY) - (scrollAnchorHeight / scrollScale);
@@ -739,7 +747,7 @@ index bda68ef32c8741c3c3f85bcf877953496ccf6e20..e617a10ad01e236a2e9710107db1f413
                                  !(browser.ios && this.inputState.lastIOSMomentumScroll > Date.now() - 100) &&
                                  (scroll == this.scrollDOM || this.hasFocus ||
                                      Math.max(this.inputState.lastWheelEvent, this.inputState.lastTouchTime) > Date.now() - 100)) {
-@@ -8388,6 +8520,12 @@ class EditorView {
+@@ -8388,6 +8524,12 @@ class EditorView {
          if (this.updateState == 0 /* UpdateState.Idle */ && this.measureScheduled > -1)
              this.measure(false);
      }
@@ -752,7 +760,7 @@ index bda68ef32c8741c3c3f85bcf877953496ccf6e20..e617a10ad01e236a2e9710107db1f413
      /**
      Schedule a layout measurement, optionally providing callbacks to
      do custom DOM measuring followed by a DOM write phase. Using
-@@ -9056,6 +9194,7 @@ EditorView.editorAttributes = editorAttributes;
+@@ -9056,6 +9198,7 @@ EditorView.editorAttributes = editorAttributes;
  An extension that enables line wrapping in the editor (by
  setting CSS `white-space` to `pre-wrap` in the content).
  */
