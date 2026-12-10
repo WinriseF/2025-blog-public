@@ -73,7 +73,7 @@ export function browserGitFs(root: FileSystemDirectoryHandle, allowPack: (size: 
 	const promises = {
 		async readFile(path: string, options?: string | { encoding?: string }) {
 			const f = await file(path)
-			if (path.endsWith('.pack') && f.size > 64 * 1024 * 1024 && !accepted.has(path)) {
+			if (path.endsWith('.pack') && f.size > 256 * 1024 * 1024 && !accepted.has(path)) {
 				if (!(await allowPack(f.size))) throw fsError('ECANCELED', '已取消读取大对象包，可通过 Agent 打开仓库')
 				accepted.add(path)
 			}
