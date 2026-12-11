@@ -1,5 +1,6 @@
 'use client'
 
+import { RouteLoading } from '@/layout/route-transition'
 import { useEffect, useState } from 'react'
 import { useParams } from 'next/navigation'
 import dayjs from 'dayjs'
@@ -41,7 +42,7 @@ export default function Page() {
 	}, [slug, markAsRead])
 
 	if (loading) {
-		return <div className='text-secondary flex h-full items-center justify-center text-sm'>加载中...</div>
+		return <RouteLoading />
 	}
 
 	if (error) {

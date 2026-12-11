@@ -149,13 +149,13 @@ export default function SocialButtons() {
 				{showStates.entryButtons && (
 					<>
 						<motion.div initial={{ opacity: 0, scale: 0.6 }} animate={{ opacity: 1, scale: 1 }} whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}>
-							<a
+							<Link
 								href='/home'
 								aria-label='打开墨栈登录页'
 								title='墨栈'
 								className='card relative flex h-12 w-[52px] shrink-0 items-center justify-center overflow-hidden rounded-xl p-0'>
 								<StackMark size={36} className='text-brand drop-shadow-[0_0_10px_var(--color-brand)]' />
-							</a>
+							</Link>
 						</motion.div>
 						<motion.div initial={{ opacity: 0, scale: 0.6 }} animate={{ opacity: 1, scale: 1 }} whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}>
 							<Link

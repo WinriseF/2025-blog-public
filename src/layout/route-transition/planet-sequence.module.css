@@ -1,0 +1,174 @@
+.stage {
+	--sun-x: 7%;
+	position: fixed;
+	z-index: 100;
+	left: 50%;
+	top: 50%;
+	width: 50vw;
+	height: 40dvh;
+	transform: translate(-50%, -50%);
+	container-type: size;
+	overflow: clip;
+	pointer-events: none;
+	user-select: none;
+}
+
+/* The soft field, incoming planets and departing row share this central stage. */
+.stage::before {
+	content: '';
+	position: absolute;
+	inset: 0;
+	background: radial-gradient(
+		ellipse closest-side,
+		color-mix(in srgb, var(--color-bg) 92%, transparent) 12%,
+		color-mix(in srgb, var(--color-bg) 78%, transparent) 52%,
+		transparent
+	);
+	opacity: 0;
+	transition: opacity var(--exit-duration) ease-out;
+}
+
+.stage[data-active='true']::before {
+	opacity: 1;
+}
+
+@starting-style {
+	.stage[data-active='true']::before {
+		opacity: 0;
+	}
+}
+
+.row {
+	position: absolute;
+	inset: 0;
+	transition: opacity var(--exit-duration) ease-in;
+}
+
+.sun {
+	position: absolute;
+	z-index: 1;
+	left: var(--sun-x);
+	top: 50%;
+	width: 12%;
+	aspect-ratio: 1;
+	transform: translate(-50%, -50%);
+	background: url('/images/transitions/sdo-sun.webp') center / contain no-repeat;
+	filter: brightness(1.16) hue-rotate(7deg) drop-shadow(0 0 0.5cqw #ff9e3845);
+	transition: opacity var(--exit-duration) ease-in;
+}
+
+.stage[data-active='false'] .row,
+.stage[data-active='false'] .sun {
+	opacity: 0;
+	transition-duration: calc(var(--exit-duration) - 100ms);
+	transition-delay: 100ms;
+}
+
+.slot {
+	position: absolute;
+	left: 0;
+	top: 0;
+	width: 10.1%;
+	aspect-ratio: 1;
+	offset-path: circle(var(--orbit-radius) at calc(var(--sun-x) + var(--slot-offset) - var(--orbit-radius)) 50%);
+	offset-rotate: 0deg;
+	offset-distance: 0%;
+}
+
+.planet,
+.planet::after {
+	position: absolute;
+	inset: 0;
+	background: url('/images/transitions/planets.webp') var(--frame) center / var(--atlas-width) 100% no-repeat;
+}
+
+.planet {
+	animation: appear 190ms ease-out both;
+	filter: drop-shadow(0 0.12em 0.22em #10162238);
+}
+
+/* Sweep light only across the opaque part of the planet texture. */
+.planet::after {
+	content: '';
+	filter: brightness(1.65) saturate(0.82);
+	mask-image: linear-gradient(110deg, transparent 35%, #000b 50%, transparent 65%);
+	mask-size: 300% 100%;
+	opacity: 0;
+	animation: glint 250ms ease-out calc(var(--planet-motion-duration) - 100ms) both;
+}
+
+.stage[data-active='false'] .planet::after {
+	animation-play-state: paused;
+}
+
+.message {
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	transform: translate(-50%, -50%);
+	text-align: center;
+	color: var(--color-primary);
+	font-size: clamp(12px, 1vw, 15px);
+	white-space: nowrap;
+	text-shadow: 0 0 8px var(--color-bg);
+	animation: appear 240ms ease-out var(--planet-motion-duration) both;
+}
+
+.stage[data-active='false'] .message {
+	animation: disappear var(--exit-duration) ease-out both;
+}
+
+@keyframes glint {
+	from {
+		opacity: 0;
+		mask-position: 100% center;
+	}
+	40% {
+		opacity: 0.7;
+	}
+	to {
+		opacity: 0;
+		mask-position: 0% center;
+	}
+}
+
+@keyframes appear {
+	from {
+		opacity: 0;
+	}
+	to {
+		opacity: 1;
+	}
+}
+@keyframes disappear {
+	to {
+		opacity: 0;
+	}
+}
+
+@media (max-width: 640px) {
+	.stage {
+		width: 72vw;
+		height: 28dvh;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.planet::after,
+	.stage::before,
+	.message {
+		animation: none;
+	}
+	.planet::after {
+		opacity: 0;
+	}
+	.stage .slot {
+		offset-distance: 0% !important;
+	}
+	.stage[data-spread='true'] .slot:nth-child(odd) {
+		translate: 0 max(-8cqw, -64px);
+	}
+	.stage[data-spread='true'] .slot:nth-child(even) {
+		translate: 0 min(8cqw, 64px);
+	}
+}

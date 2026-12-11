@@ -3,6 +3,9 @@ import { ASSET_ORIGIN } from '@/lib/asset-url'
 export default function Head() {
 	return (
 		<head>
+			<link rel='preload' as='image' type='image/webp' href='/images/transitions/planets.webp' fetchPriority='low' />
+			<link rel='preload' as='image' type='image/webp' href='/images/transitions/sdo-sun.webp' fetchPriority='low' />
+
 			<link rel='manifest' href='/manifest.json' />
 
 			<link rel='icon' type='image/png' sizes='1024x1024' href='/favicon.png' />

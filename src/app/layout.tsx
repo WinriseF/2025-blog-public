@@ -4,6 +4,7 @@ import '@/styles/globals.css'
 import type { Metadata, Viewport } from 'next'
 import { PageView } from '@/components/page-view'
 import Layout from '@/layout'
+import { RouteTransition } from '@/layout/route-transition'
 import Head from '@/layout/head'
 import siteContent from '@/config/site-content.json'
 import { getTimeThemeInitScript } from '@/lib/time-theme'
@@ -58,7 +59,9 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
 				/>
 
 				<PageView />
-				<Layout>{children}</Layout>
+				<RouteTransition>
+					<Layout>{children}</Layout>
+				</RouteTransition>
 			</body>
 		</html>
 	)

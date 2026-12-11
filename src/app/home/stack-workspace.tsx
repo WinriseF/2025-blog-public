@@ -2,6 +2,8 @@
 
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { ArrowLeft, ArrowUpRight, Bold, Check, ChevronRight, Code2, Download, FileText, Hash, Italic, KeyRound, List, LockKeyhole, PanelLeftClose, PenLine, Plus, RefreshCw, Search, Star, Trash2, Undo2 } from 'lucide-react'
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { useTimeTheme } from '@/components/time-theme-provider'
 import { getAssetUrl } from '@/lib/asset-url'
 import { WorkspaceSession } from '@/lib/stack/workspace'
@@ -29,6 +31,7 @@ export default function StackWorkspace(props: Props) {
 }
 
 function Workspace({ owner, email, dataKey, epoch, onLock, onSignOut, session }: Props & { session: WorkspaceSession }) {
+	const router = useRouter()
 	const { theme } = useTimeTheme()
 	const state = useSyncExternalStore(session.subscribe, session.getSnapshot, session.getSnapshot)
 	const [view, setView] = useState<View>('all')
@@ -103,7 +106,7 @@ function Workspace({ owner, email, dataKey, epoch, onLock, onSignOut, session }:
 		<div className={styles.ambient} style={{ backgroundImage: `url("${getAssetUrl(`/images/project/mo-stack/login-backgrounds/${theme.name}.png`)}")` }} aria-hidden='true'/>
 		<div className={styles.shell} data-focus={focus} data-editing={!!note}>
 			<aside className={styles.sidebar} aria-label='墨栈导航'>
-				<a href='/' className={styles.brand} onClick={event => { if (dirty) { event.preventDefault(); void leave(() => { window.location.href = '/' }) } }}><span><StackMark size={32}/></span><div>墨栈<small>INKSTACK</small></div><ArrowUpRight size={14}/></a>
+				<Link href='/' className={styles.brand} onNavigate={event => { if (dirty) { event.preventDefault(); void leave(() => router.push('/')) } }}><span><StackMark size={32}/></span><div>墨栈<small>INKSTACK</small></div><ArrowUpRight size={14}/></Link>
 				<div className={styles.spaceName}><span className={styles.avatar}>{(email[0] || 'M').toUpperCase()}</span><span className={styles.accountEmail}>{email}</span></div>
 				<button className={styles.newNote} onClick={create} disabled={!state.loaded || state.resetRequired}><Plus size={17}/><span>新建笔记</span><PenLine size={14}/></button>
 				<nav className={styles.navigation}>

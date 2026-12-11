@@ -1,12 +1,13 @@
 'use client'
 
+import { RouteLoading } from '@/layout/route-transition'
 import dynamic from 'next/dynamic'
 import Link from 'next/link'
 import { ArrowLeft } from 'lucide-react'
 
 const TransferTool = dynamic(() => import('../toolbox/transfer-tool').then(mod => mod.TransferTool), {
 	ssr: false,
-	loading: () => <p role='status' className='text-secondary py-12 text-center text-sm'>快传加载中…</p>
+	loading: RouteLoading
 })
 
 type TransferPageClientProps = {

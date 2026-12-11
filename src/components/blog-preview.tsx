@@ -2,8 +2,6 @@
 
 import { copyToClipboard } from '@/lib/copy-to-clipboard'
 import { useCallback, useRef, useState, type MouseEvent } from 'react'
-import { motion } from 'motion/react'
-import { INIT_DELAY } from '@/consts'
 import { useMarkdownRender } from '@/hooks/use-markdown-render'
 import { useCodeBlockContainment } from '@/hooks/use-code-block-containment'
 import { useSize } from '@/hooks/use-size'
@@ -43,19 +41,12 @@ export function BlogPreview({ markdown, title, tags, date, summary, cover, slug,
 		void copyToClipboard(button.dataset.codeCopy ?? '')
 	}, [])
 
-	if (loading) {
-		return <div className='text-secondary flex h-full items-center justify-center text-sm'>渲染中...</div>
-	}
-
 	return (
 		<>
 			<ReadingProgressBar contentRef={contentRef} />
 			<div ref={contentRef} className='mx-auto flex max-w-[1140px] justify-center gap-6 px-6 pt-28 pb-12 max-sm:px-0'>
-				<motion.article
+				<article
 					ref={articleRef}
-					initial={{ opacity: 0 }}
-					animate={{ opacity: 1 }}
-					transition={{ delay: INIT_DELAY }}
 					onClick={handleArticleClick}
 					className='article-card relative min-w-0 flex-1 overflow-clip rounded-xl p-8'>
 					<div className='article-card-backdrop' aria-hidden='true' />
@@ -80,9 +71,14 @@ export function BlogPreview({ markdown, title, tags, date, summary, cover, slug,
 								className={`mx-auto mt-4 h-10 w-full max-w-md ${readyAudioUrl === audioUrl ? 'block' : 'hidden'}`}
 							/>
 						)}
-						{enableTranslation ? <EnglishReadingBody key={slug} title={title}>{content}</EnglishReadingBody> : <div className='prose mt-6 max-w-none cursor-text'>{content}</div>}
+						{loading ? (
+							<div role='status' aria-label='正在排版正文' className='mt-8 space-y-3'>
+								<div className='h-3 w-full rounded bg-brand/10' />
+								<div className='h-3 w-4/5 rounded bg-brand/10' />
+							</div>
+						) : enableTranslation ? <EnglishReadingBody key={slug} title={title}>{content}</EnglishReadingBody> : <div className='prose mt-6 max-w-none cursor-text'>{content}</div>}
 					</div>
-				</motion.article>
+				</article>
 
 				{!isMobile && <BlogSidebar cover={cover} summary={summary} toc={toc} slug={slug} />}
 			</div>

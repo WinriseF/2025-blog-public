@@ -30,3 +30,11 @@ Upstream sources:
 - <https://github.com/akshetpandey/libimagequant-wasm>
 - <https://github.com/ImageOptim/libimagequant>
 - <https://github.com/gildas-lormeau/zip.js>
+
+## Solar system transition images
+
+The planet sprites in `public/images/transitions/planets.webp` are cropped from the unlabelled 4K sequence in [Our Solar System, NASA Scientific Visualization Studio](https://svs.gsfc.nasa.gov/30710/). Planet sizes are adjusted for interface legibility.
+
+Mercury imagery is credited to NASA, Johns Hopkins University Applied Physics Laboratory and Carnegie Institution of Washington. Venus and Mars imagery is credited to USGS Astrogeology Science Center. Earth, Jupiter and Uranus imagery is credited to NASA's Goddard Space Flight Center, with Space Telescope Science Institute also credited for Jupiter. Saturn imagery is credited to NASA, JPL and Space Science Institute. The Neptune imagery is from Voyager.
+
+The Sun sprite is derived from the 4096 × 4096 SDO/AIA observation in [The Active Sun from SDO, 304 Ångstroms](https://svs.gsfc.nasa.gov/3983/). Credit to NASA/Goddard Space Flight Center Scientific Visualization Studio, the SDO Science Team, and the Virtual Solar Observatory. The original extreme-ultraviolet image is colorized. The interface uses a slightly brighter, warmer rendering.
