@@ -1,13 +1,15 @@
 'use client'
 
-import { useMemo, useState, type DragEvent } from 'react'
+import { useMemo, useState } from 'react'
 import { AlertTriangle, CheckCircle2, FileVideo, HardDriveDownload, LoaderCircle, Pause, Play, RotateCcw, ShieldCheck, Square, Trash2 } from 'lucide-react'
-import { SelectMenu, type SelectMenuOption } from '@/components/select-menu'
+import type { SelectMenuOption } from '@/components/select-menu'
 import { useScreenWakeLock } from '@/hooks/use-screen-wake-lock'
 import { estimateVideoOutputBytes, resolveVideoCompressionConfig, VIDEO_PRESETS, type CustomVideoPreset } from '@/lib/video-compress/presets'
 import type { VideoCompressionPhase, VideoPresetId, VideoWorkerMode } from '@/lib/video-compress/types'
 import { useVideoCompress } from './use-video-compress'
+import { CompressionButton, CompressionDropzone, CompressionField } from './compression-controls'
 
+const presets = VIDEO_PRESETS.map(({ id, label, description }) => ({ value: id, label, description }))
 const GIB = 1024 ** 3
 const ACTIVE_WAKE_PHASES = new Set<VideoCompressionPhase>(['preparing', 'running', 'pausing', 'finalizing'])
 const HEIGHT_OPTIONS: readonly SelectMenuOption<string>[] = [
@@ -23,7 +25,7 @@ const FRAME_RATE_OPTIONS: readonly SelectMenuOption<string>[] = [
 ]
 const WORKER_MODE_OPTIONS: readonly SelectMenuOption<VideoWorkerMode>[] = [
 	{ value: 'single', label: '稳定单路' },
-	{ value: 'dual', label: '双路并行（推荐）' }
+	{ value: 'dual', label: '双路并行' }
 ]
 
 const PHASE_LABELS: Record<VideoCompressionPhase, string> = {
@@ -70,7 +72,6 @@ export function VideoCompressPanel() {
 	const [preset, setPreset] = useState<VideoPresetId>('balanced')
 	const [custom, setCustom] = useState<CustomVideoPreset>({ maxHeight: 1080, frameRate: 30, videoBitrateMbps: 5 })
 	const [workerMode, setWorkerMode] = useState<VideoWorkerMode>('dual')
-	const [isDragging, setIsDragging] = useState(false)
 	const wakeLock = useScreenWakeLock({
 		active: ACTIVE_WAKE_PHASES.has(controller.phase),
 		storageKey: 'video-screen-wake-lock-enabled'
@@ -93,19 +94,8 @@ export function VideoCompressPanel() {
 		: null
 	const canStart = Boolean(inspection && config && !inspection.hasHighDynamicRange && !estimatedLarger && !controller.unsupportedReason && !controller.isActive)
 
-	const selectFirstFile = (files: FileList | null) => {
-		const file = files?.[0]
-		if (file) controller.selectFile(file)
-	}
-
-	const handleDrop = (event: DragEvent<HTMLLabelElement>) => {
-		event.preventDefault()
-		setIsDragging(false)
-		selectFirstFile(event.dataTransfer.files)
-	}
-
 	return (
-		<div className='mx-auto flex max-w-5xl flex-col gap-7'>
+		<div className='flex flex-col gap-4 sm:gap-5'>
 			{controller.unsupportedReason && (
 				<div className='flex items-start gap-3 rounded-xl border border-amber-500/25 bg-amber-500/8 p-4 text-amber-700 dark:text-amber-300'>
 					<AlertTriangle size={19} className='mt-0.5 shrink-0' />
@@ -116,43 +106,28 @@ export function VideoCompressPanel() {
 				</div>
 			)}
 
-			<label
-				onDragOver={event => event.preventDefault()}
-				onDragEnter={() => setIsDragging(true)}
-				onDragLeave={() => setIsDragging(false)}
-				onDrop={handleDrop}
-				className={`group relative flex min-h-[220px] flex-col items-center justify-center gap-5 rounded-2xl border border-dashed p-7 text-center transition-colors ${controller.isActive ? 'cursor-not-allowed border-border bg-background/20 opacity-70' : 'cursor-pointer border-brand/25 bg-background/25 hover:border-brand/45 hover:bg-brand/5'} ${isDragging ? 'border-brand bg-brand/10' : ''}`}>
-				<input
-					type='file'
-					accept='video/*,.mp4,.mov,.webm,.mkv'
-					disabled={controller.isActive}
-					className='hidden'
-					onChange={event => {
-						selectFirstFile(event.target.files)
-						event.currentTarget.value = ''
-					}}
-				/>
-				<div className='bg-brand/10 text-brand flex size-16 items-center justify-center rounded-full'>
-					{controller.phase === 'inspecting' ? <LoaderCircle size={30} className='animate-spin' /> : <FileVideo size={30} />}
-				</div>
-				<div>
-					<p className='text-base font-semibold text-primary'>{controller.file ? controller.file.name : '点击或拖拽视频到这里'}</p>
-					<p className='text-secondary mt-2 text-sm'>{controller.file ? `${formatBytes(controller.file.size)} · ${PHASE_LABELS[controller.phase]}` : '支持 MP4、MOV、WebM、MKV；大文件不会读入内存'}</p>
-				</div>
-			</label>
+			<CompressionDropzone
+				icon={FileVideo}
+				loading={controller.phase === 'inspecting'}
+				title={controller.file?.name ?? '点击或拖拽视频到这里'}
+				hint={controller.file ? `${formatBytes(controller.file.size)} · ${PHASE_LABELS[controller.phase]}` : 'MP4 · MOV · WebM · MKV'}
+				accept='video/*,.mp4,.mov,.webm,.mkv'
+				disabled={controller.isActive}
+				onFiles={files => controller.selectFile(files[0])}
+			/>
 
 			{inspection && (
 				<>
-					<section className='grid gap-3 sm:grid-cols-2 lg:grid-cols-4'>
+					<section className='grid grid-cols-2 gap-2 md:grid-cols-4'>
 						{[
 							['视频', `${inspection.width} × ${inspection.height} · ${inspection.frameRate ? `${inspection.frameRate.toFixed(2)} fps` : '帧率未知'}`],
 							['编码', `${formatCodec(inspection.videoCodec)} / ${formatCodec(inspection.audioCodec)}`],
 							['时长', formatDuration(inspection.duration)],
 							['文件', `${inspection.format} · ${formatBytes(inspection.size)}`]
 						].map(([label, value]) => (
-							<div key={label} className='rounded-xl border border-border bg-background/25 p-4'>
+							<div key={label} className='rounded-xl border border-border bg-background/25 p-3'>
 								<p className='text-secondary text-xs'>{label}</p>
-								<p className='mt-2 break-words font-medium text-primary'>{value}</p>
+								<p className='mt-1 break-words font-medium text-primary max-sm:text-xs'>{value}</p>
 							</div>
 						))}
 					</section>
@@ -165,60 +140,37 @@ export function VideoCompressPanel() {
 						</div>
 					)}
 
-					<section>
-						<h2 className='text-sm font-semibold text-primary'>压缩方案</h2>
-						<div className='mt-3 grid gap-3 md:grid-cols-2 lg:grid-cols-4'>
-							{VIDEO_PRESETS.map(option => (
-								<button
-									key={option.id}
-									type='button'
-									disabled={controller.isActive}
-									onClick={() => setPreset(option.id)}
-									className={`rounded-xl border p-4 text-left transition disabled:cursor-not-allowed disabled:opacity-60 ${preset === option.id ? 'border-brand bg-brand/8 shadow-sm' : 'border-border bg-background/25 hover:border-brand/35'}`}>
-									<p className='font-semibold text-primary'>{option.label}</p>
-									<p className='text-secondary mt-2 text-xs leading-5'>{option.description}</p>
-								</button>
-							))}
-						</div>
+					<section className='grid gap-3 min-[370px]:grid-cols-2 sm:gap-4'>
+						<CompressionField title='压缩方案' ariaLabel='视频压缩方案' value={preset} options={presets} disabled={controller.isActive} onChange={setPreset} />
+						<CompressionField title='处理性能' ariaLabel='选择视频处理性能' value={workerMode} options={WORKER_MODE_OPTIONS} disabled={controller.isActive}
+							onChange={setWorkerMode} hint='长视频推荐双路，资源有限时选单路。' />
 					</section>
 
 					{preset === 'custom' && (
-						<section className='grid gap-4 rounded-xl border border-border bg-background/20 p-4 sm:grid-cols-3'>
-							<div className='text-sm text-primary'>
-								<span className='font-medium'>最大高度</span>
-								<SelectMenu value={String(custom.maxHeight)} options={HEIGHT_OPTIONS} disabled={controller.isActive} onChange={value => setCustom(current => ({ ...current, maxHeight: Number(value) }))} ariaLabel='选择最大视频高度' className='mt-2' />
-							</div>
-							<div className='text-sm text-primary'>
-								<span className='font-medium'>最大帧率</span>
-								<SelectMenu value={String(custom.frameRate)} options={FRAME_RATE_OPTIONS} disabled={controller.isActive} onChange={value => setCustom(current => ({ ...current, frameRate: Number(value) }))} ariaLabel='选择最大视频帧率' className='mt-2' />
-							</div>
-							<label className='text-sm text-primary'>
+						<section className='grid grid-cols-2 gap-3 sm:grid-cols-3'>
+							<CompressionField title='最大高度' ariaLabel='选择最大视频高度' value={String(custom.maxHeight)} options={HEIGHT_OPTIONS}
+								disabled={controller.isActive} onChange={value => setCustom(current => ({ ...current, maxHeight: Number(value) }))} />
+							<CompressionField title='最大帧率' ariaLabel='选择最大视频帧率' value={String(custom.frameRate)} options={FRAME_RATE_OPTIONS}
+								disabled={controller.isActive} onChange={value => setCustom(current => ({ ...current, frameRate: Number(value) }))} />
+							<label className='text-sm text-primary max-sm:col-span-full'>
 								<span className='font-medium'>视频码率（Mbps）</span>
-								<input type='number' min={0.5} max={80} step={0.5} value={custom.videoBitrateMbps} disabled={controller.isActive} onChange={event => setCustom(value => ({ ...value, videoBitrateMbps: Math.max(0.5, Number(event.target.value) || 0.5) }))} className='mt-2 h-10 w-full rounded-lg border border-border bg-card px-3 outline-none' />
+								<input type='number' min={0.5} max={80} step={0.5} value={custom.videoBitrateMbps} disabled={controller.isActive} onChange={event => setCustom(value => ({ ...value, videoBitrateMbps: Math.max(0.5, Number(event.target.value) || 0.5) }))} className='mt-1.5 h-11 w-full rounded-lg border border-border bg-card px-3 outline-none' />
 							</label>
 						</section>
 					)}
 
-					<section className='flex flex-col gap-3 rounded-xl border border-border bg-background/20 p-4 sm:flex-row sm:items-center sm:justify-between'>
-						<div>
-							<p className='text-sm font-medium text-primary'>处理性能</p>
-							<p className='text-secondary mt-1 text-xs'>双路适合长视频；资源受限时可切换稳定单路。</p>
-						</div>
-						<SelectMenu value={workerMode} options={WORKER_MODE_OPTIONS} disabled={controller.isActive} onChange={setWorkerMode} ariaLabel='选择视频处理性能' className='w-full sm:w-52' />
-					</section>
-
 					{config && (
-						<section className='grid gap-4 rounded-xl border border-border bg-background/25 p-5 md:grid-cols-[1fr_auto] md:items-center'>
+						<section className='grid gap-3 rounded-xl border border-border bg-card/40 p-3 min-[370px]:grid-cols-[1fr_auto] min-[370px]:items-center sm:p-4'>
 							<div>
 								<p className='font-semibold text-primary'>输出 H.264 / MP4</p>
 								<p className='text-secondary mt-2 text-sm'>{config.width} × {config.height} · {config.frameRate.toFixed(2)} fps · {(config.videoBitrate / 1_000_000).toFixed(2)} Mbps</p>
 							</div>
-							<div className='md:text-right'>
+							<div className='min-[370px]:text-right'>
 								<p className='text-secondary text-xs'>预计输出</p>
 								<p className='mt-1 text-lg font-semibold text-primary'>{formatBytes(estimatedBytes)}</p>
 								{estimatedSaving !== null && !estimatedLarger && <p className='mt-1 text-xs text-emerald-600'>预计节省 {estimatedSaving}%</p>}
 							</div>
-							{estimatedLarger && <p className='text-sm text-rose-700 md:col-span-2 dark:text-rose-300'>当前设置预计会增大文件，已禁止开始。请降低自定义码率。</p>}
+							{estimatedLarger && <p className='text-sm text-rose-700 min-[370px]:col-span-2 dark:text-rose-300'>当前设置预计会增大文件，已禁止开始。请降低自定义码率。</p>}
 						</section>
 					)}
 				</>
@@ -262,15 +214,20 @@ export function VideoCompressPanel() {
 
 			<div className='flex flex-wrap items-center gap-3'>
 				{canStart && config && (
-					<button type='button' onClick={() => void controller.start(config, workerMode)} className='bg-brand text-background flex items-center gap-2 rounded-xl px-5 py-3 font-semibold shadow-sm transition hover:opacity-90'>
-						<HardDriveDownload size={17} />
+					<CompressionButton icon={HardDriveDownload} variant='primary' onClick={() => controller.start(config, workerMode)}>
 						选择保存位置并开始
-					</button>
+					</CompressionButton>
 				)}
-				{controller.phase === 'running' && <button type='button' onClick={controller.pause} className='flex items-center gap-2 rounded-xl border border-border bg-background/35 px-5 py-3 font-semibold text-primary'><Pause size={16} />暂停</button>}
-				{controller.phase === 'paused' && <button type='button' onClick={controller.resume} className='bg-brand text-background flex items-center gap-2 rounded-xl px-5 py-3 font-semibold'><Play size={16} />继续</button>}
-				{controller.isActive && controller.phase !== 'finalizing' && <button type='button' onClick={controller.cancel} disabled={controller.phase === 'canceling'} className='flex items-center gap-2 rounded-xl border border-border bg-background/35 px-5 py-3 font-semibold text-primary disabled:opacity-50'><Square size={15} />取消</button>}
-				{controller.file && !controller.isActive && <button type='button' onClick={controller.reset} className='text-secondary hover:text-primary flex items-center gap-2 rounded-xl border border-border bg-background/25 px-4 py-3 font-medium transition'>{controller.phase === 'done' ? <RotateCcw size={16} /> : <Trash2 size={16} />}{controller.phase === 'done' ? '压缩另一个视频' : '移除视频'}</button>}
+				{controller.phase === 'running' && <CompressionButton icon={Pause} onClick={controller.pause}>暂停</CompressionButton>}
+				{controller.phase === 'paused' && <CompressionButton icon={Play} variant='primary' onClick={controller.resume}>继续</CompressionButton>}
+				{controller.isActive && controller.phase !== 'finalizing' && (
+					<CompressionButton icon={Square} onClick={controller.cancel} disabled={controller.phase === 'canceling'}>取消</CompressionButton>
+				)}
+				{controller.file && !controller.isActive && (
+					<CompressionButton icon={controller.phase === 'done' ? RotateCcw : Trash2} variant='quiet' onClick={controller.reset}>
+						{controller.phase === 'done' ? '压缩另一个视频' : '移除视频'}
+					</CompressionButton>
+				)}
 
 				{wakeLock.ready && wakeLock.supported && (
 					<label className='ml-auto flex cursor-pointer items-center gap-2 text-sm text-secondary max-sm:ml-0 max-sm:w-full'>
@@ -282,7 +239,7 @@ export function VideoCompressPanel() {
 
 			<div className='text-secondary flex items-start gap-3 border-t border-border pt-5 text-xs leading-5'>
 				<ShieldCheck size={17} className='text-brand mt-0.5 shrink-0' />
-				<p>视频只在当前设备的浏览器中读取和压缩，不上传服务器。处理期间请保持页面打开；系统休眠或关闭页面会终止任务。</p>
+				<p>处理时请保持页面打开，系统休眠或关闭页面会终止任务。</p>
 			</div>
 		</div>
 	)

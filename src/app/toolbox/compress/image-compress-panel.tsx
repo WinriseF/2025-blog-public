@@ -1,15 +1,14 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Ban, Download, Image as ImageIcon, Play, ShieldCheck, Trash2 } from 'lucide-react'
-import { motion, useReducedMotion } from 'motion/react'
 import { toast } from 'sonner'
-import { ANIMATION_DELAY, INIT_DELAY } from '@/consts'
 import { downloadImageArchive } from '@/lib/image-compress/image-archive'
 import { DEFAULT_IMAGE_COMPRESSION_OPTIONS } from '@/lib/image-compress/presets'
 import type { ImageCompressionOptions } from '@/lib/image-compress/types'
 import { ImageCompareDialog } from './image-compare-dialog'
-import { ImageOptions } from './image-options'
+import { CompressionButton, CompressionDropzone } from './compression-controls'
+import { imageAccept, imageHint, ImageOptions } from './image-options'
 import { ImageResultList } from './image-result-list'
 import { useImageCompress } from './use-image-compress'
 
@@ -17,16 +16,17 @@ export function ImageCompressPanel({ active }: { active: boolean }) {
 	const controller = useImageCompress()
 	const [options, setOptions] = useState<ImageCompressionOptions>(DEFAULT_IMAGE_COMPRESSION_OPTIONS)
 	const [compareId, setCompareId] = useState<string | null>(null)
-	const [isDragging, setIsDragging] = useState(false)
-	const dragCounter = useRef(0)
-	const shouldReduceMotion = useReducedMotion()
 	const compareItem = compareId ? controller.items.find(item => item.id === compareId) : undefined
 
-	const ingest = useCallback(async (files: FileList | File[]) => {
-		const result = await controller.addFiles(files)
-		if (result.accepted) toast.success(`已加入 ${result.accepted} 张图片`)
-		if (result.rejected.length) toast.error(result.rejected.length === 1 ? result.rejected[0] : `${result.rejected[0]}；另有 ${result.rejected.length - 1} 个文件未加入`)
-	}, [controller.addFiles])
+	const ingest = useCallback(
+		async (files: FileList | File[]) => {
+			const result = await controller.addFiles(files)
+			if (result.accepted) toast.success(`已加入 ${result.accepted} 张图片`)
+			if (result.rejected.length)
+				toast.error(result.rejected.length === 1 ? result.rejected[0] : `${result.rejected[0]}；另有 ${result.rejected.length - 1} 个文件未加入`)
+		},
+		[controller.addFiles]
+	)
 
 	useEffect(() => {
 		if (!active) return
@@ -40,51 +40,77 @@ export function ImageCompressPanel({ active }: { active: boolean }) {
 		return () => window.removeEventListener('paste', handlePaste)
 	}, [active, ingest])
 
-	const handleDrop = (event: DragEvent<HTMLLabelElement>) => {
-		event.preventDefault()
-		dragCounter.current = 0
-		setIsDragging(false)
-		void ingest(event.dataTransfer.files)
-	}
-
 	const handleDownloadAll = async () => {
 		try {
-			await downloadImageArchive(controller.results.map(({ item, result }) => ({ sourceName: item.file.name, outputName: item.outputName, format: result.format, blob: result.blob, lastModified: item.file.lastModified })))
+			await downloadImageArchive(
+				controller.results.map(({ item, result }) => ({
+					sourceName: item.file.name,
+					outputName: item.outputName,
+					format: result.format,
+					blob: result.blob,
+					lastModified: item.file.lastModified
+				}))
+			)
 		} catch (error) {
 			toast.error(error instanceof Error ? error.message : '批量下载失败')
 		}
 	}
 
 	return (
-		<div className='mx-auto flex max-w-5xl flex-col gap-7'>
-			<motion.label
-				initial={shouldReduceMotion ? false : { opacity: 0, scale: 0.98 }}
-				animate={{ opacity: 1, scale: 1 }}
-				transition={{ delay: INIT_DELAY + ANIMATION_DELAY }}
-				onDragEnter={event => { event.preventDefault(); dragCounter.current += 1; setIsDragging(true) }}
-				onDragOver={event => event.preventDefault()}
-				onDragLeave={event => { event.preventDefault(); dragCounter.current = Math.max(0, dragCounter.current - 1); if (!dragCounter.current) setIsDragging(false) }}
-				onDrop={handleDrop}
-				className={`group flex min-h-56 cursor-pointer flex-col items-center justify-center gap-4 rounded-2xl border border-dashed p-7 text-center transition ${isDragging ? 'border-brand bg-brand/10' : 'border-brand/25 bg-background/25 hover:border-brand/45 hover:bg-brand/5'}`}>
-				<input type='file' multiple accept='image/jpeg,image/png,image/webp,image/avif,image/jxl,.jpg,.jpeg,.png,.webp,.avif,.jxl' className='hidden' onChange={event => { if (event.target.files) void ingest(event.target.files); event.currentTarget.value = '' }} />
-				<div className='bg-brand/10 text-brand flex size-16 items-center justify-center rounded-full'><ImageIcon size={30} /></div>
-				<p className='font-semibold text-primary'>点击、拖拽或粘贴图片</p>
-			</motion.label>
+		<div className='flex flex-col gap-4 sm:gap-5'>
+			<CompressionDropzone icon={ImageIcon} title='点击、拖拽或粘贴图片' hint={imageHint} multiple accept={imageAccept} onFiles={ingest} />
 
 			<ImageOptions value={options} disabled={controller.isActive} onChange={setOptions} />
 
-			<div className='flex flex-wrap items-center gap-3'>
-				<button type='button' disabled={!controller.items.length || controller.isActive} onClick={() => controller.start(controller.items.map(item => item.id), options)} className='bg-brand text-background flex items-center gap-2 rounded-xl px-5 py-3 font-semibold shadow-sm disabled:cursor-not-allowed disabled:opacity-45'><Play size={16} />全部压缩</button>
-				{controller.isActive && <button type='button' onClick={controller.cancelAll} className='flex items-center gap-2 rounded-xl border border-border bg-background/35 px-5 py-3 font-semibold text-primary'><Ban size={15} />取消全部</button>}
-				<button type='button' disabled={!controller.results.length} onClick={() => void handleDownloadAll()} className='flex items-center gap-2 rounded-xl border border-border bg-background/35 px-5 py-3 font-semibold text-primary disabled:cursor-not-allowed disabled:opacity-45'><Download size={16} />下载结果{controller.results.length > 1 ? ' ZIP' : ''}</button>
-				<button type='button' disabled={!controller.items.length} onClick={controller.clear} className='text-secondary ml-auto flex items-center gap-2 rounded-xl border border-border px-4 py-3 font-medium disabled:opacity-45 max-sm:ml-0'><Trash2 size={15} />清空</button>
+			<div className='border-border flex flex-wrap items-center gap-2 border-t pt-4 max-sm:[&>button]:px-2.5 max-sm:[&>button]:text-xs'>
+				<CompressionButton
+					icon={Play}
+					variant='primary'
+					disabled={!controller.items.length || controller.isActive}
+					onClick={() =>
+						controller.start(
+							controller.items.map(item => item.id),
+							options
+						)
+					}>
+					全部压缩
+				</CompressionButton>
+				{controller.isActive && (
+					<CompressionButton icon={Ban} onClick={controller.cancelAll}>
+						取消全部
+					</CompressionButton>
+				)}
+				<CompressionButton
+					icon={Download}
+					disabled={!controller.results.length}
+					onClick={handleDownloadAll}
+					className={controller.isActive ? 'max-sm:order-last' : undefined}>
+					下载结果{controller.results.length > 1 && <span className='max-[380px]:hidden'>ZIP</span>}
+				</CompressionButton>
+				<CompressionButton
+					icon={Trash2}
+					variant='quiet'
+					disabled={!controller.items.length}
+					onClick={controller.clear}
+					className='ml-auto max-sm:size-11 max-sm:justify-center'
+					aria-label='清空'
+					title='清空'>
+					<span className='hidden sm:inline'>清空</span>
+				</CompressionButton>
 			</div>
 
-			<ImageResultList items={controller.items} onStart={id => controller.start([id], options)} onCancel={controller.cancel} onRemove={controller.remove} onCompare={setCompareId} onRename={controller.rename} />
+			<ImageResultList
+				items={controller.items}
+				onStart={id => controller.start([id], options)}
+				onCancel={controller.cancel}
+				onRemove={controller.remove}
+				onCompare={setCompareId}
+				onRename={controller.rename}
+			/>
 
-			<div className='text-secondary flex items-start gap-3 border-t border-border pt-5 text-xs leading-5'>
+			<div className='text-secondary flex items-start gap-3 text-xs leading-5'>
 				<ShieldCheck size={17} className='text-brand mt-0.5 shrink-0' />
-				<p>图片内容只在当前设备处理，不会上传。JPEGli、libwebp、libavif、libjxl、libimagequant 与 OxiPNG 均使用固定版本 CDN 并按需加载。</p>
+				<p>图片在本机处理，首次使用时按需加载压缩组件。</p>
 			</div>
 
 			{compareItem?.result && <ImageCompareDialog item={compareItem} onClose={() => setCompareId(null)} />}

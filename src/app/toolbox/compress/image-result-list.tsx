@@ -67,7 +67,7 @@ export function ImageResultList({ items, onStart, onCancel, onRemove, onCompare,
 	onCompare: (id: string) => void
 	onRename: (id: string, name: string) => void
 }) {
-	if (!items.length) return <div className='text-secondary flex min-h-36 items-center justify-center border-t border-border text-sm'>选择图片后将在这里显示任务与压缩结果</div>
+	if (!items.length) return null
 	return (
 		<section className='border-t border-border pt-5'>
 			<h2 className='mb-2 font-semibold text-primary'>图片任务（{items.length}）</h2>
@@ -90,7 +90,7 @@ export function ImageResultList({ items, onStart, onCancel, onRemove, onCompare,
 								{item.result?.warnings.length ? <p className='mt-2 truncate text-xs text-amber-700 dark:text-amber-300' title={item.result.warnings.join('\n')}>{item.result.warnings[0]}{item.result.warnings.length > 1 ? `（另有 ${item.result.warnings.length - 1} 项提示）` : ''}</p> : null}
 								{item.error && <p className='mt-2 text-xs text-rose-700 dark:text-rose-300'>{item.error}</p>}
 							</div>
-							<div className='flex flex-wrap items-center justify-end gap-2 text-xs max-sm:col-span-2 max-sm:justify-start'>
+							<div className='flex flex-wrap items-center justify-end gap-2 text-xs max-sm:col-span-2 max-sm:grid max-sm:grid-cols-5 max-sm:gap-1.5 max-sm:[&>button]:min-h-11 max-sm:[&>button]:flex-col max-sm:[&>button]:justify-center max-sm:[&>button]:gap-1 max-sm:[&>button]:p-1'>
 								{active ? <button type='button' onClick={() => onCancel(item.id)} className='flex items-center gap-1.5 rounded-lg border border-border px-3 py-2 text-primary'><Ban size={13} />取消</button> : <button type='button' onClick={() => onStart(item.id)} className='flex items-center gap-1.5 rounded-lg border border-border px-3 py-2 text-primary'><Play size={13} />{item.result ? '重压' : '压缩'}</button>}
 								<button type='button' disabled={!item.result} onClick={() => onCompare(item.id)} className='flex items-center gap-1.5 rounded-lg border border-border px-3 py-2 text-primary disabled:opacity-40'><Eye size={13} />对比</button>
 								<button type='button' disabled={!item.result} onClick={() => { if (item.result) void copyResult(item.result.blob) }} className='flex items-center gap-1.5 rounded-lg border border-border px-3 py-2 text-primary disabled:opacity-40'><Copy size={13} />复制</button>
