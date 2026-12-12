@@ -1,6 +1,11 @@
 import styles from './nav-mark.module.css'
 
 const shapes = {
+	appearance: <>
+		<path className={styles.crescent} d='M39 42a15 15 0 1 1-17-17 11 11 0 0 0 17 17Z' />
+		<path d='M32 22a10 10 0 0 1 10 10' />
+		<path className={styles.sunlight} d='M32 9v5M49 15l-4 4M50 32h5' />
+	</>,
 	articles: <>
 		<path d='M38 9H17a5 5 0 0 0-5 5v36a5 5 0 0 0 5 5h30a5 5 0 0 0 5-5V23Z' />
 		<path className={styles.fold} d='M38 9v10q0 4 4 4h10' />

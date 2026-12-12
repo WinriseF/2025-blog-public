@@ -1,0 +1,27 @@
+.moon, .sun, .rays { transform-origin: 12px 12px; }
+.star { transform-box: fill-box; transform-origin: center; opacity: 0; }
+
+@media (prefers-reduced-motion: no-preference) {
+	.option:is(:hover, :focus-visible, :active) {
+		.moon { animation: rock .72s ease-in-out; }
+		.star { animation: twinkle .65s ease-in-out; }
+		.star + .star { animation-delay: .12s; }
+		.sun { animation: pulse .72s ease-in-out; }
+		.rays { animation: shine .72s ease-in-out; }
+		.rise { animation: sunrise .72s ease-in-out; }
+		.set { animation: sunset .72s ease-in-out; }
+		.up { --shift: -1px; animation: shift .72s ease-in-out; }
+		.down { --shift: 3px; animation: shift .72s ease-in-out; }
+	}
+}
+
+@keyframes sunrise { from { transform: translateY(7px); } 60% { transform: translateY(-1.5px); } }
+@keyframes sunset { 55% { transform: translateY(6px); } }
+@keyframes shift { 45% { transform: translateY(var(--shift)); } }
+@keyframes pulse { 45% { transform: scale(1.2); } }
+@keyframes shine { 45% { transform: rotate(22deg) scale(1.1); } to { transform: rotate(45deg); } }
+@keyframes rock { 40% { transform: rotate(-24deg); } 75% { transform: rotate(6deg); } }
+@keyframes twinkle {
+	0%, 100% { opacity: 0; transform: scale(.25) rotate(-45deg); }
+	45% { opacity: 1; transform: scale(1) rotate(0); }
+}

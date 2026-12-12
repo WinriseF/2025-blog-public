@@ -1,28 +1,20 @@
 'use client'
 
 import { useEffect, useId, useRef, useState } from 'react'
-import { Globe2, Moon, SunMedium, Sunrise, Sunset } from 'lucide-react'
+import { Globe2 } from 'lucide-react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { ANIMATION_DELAY, CARD_SPACING } from '@/consts'
 import cardStyles from '@/config/card-styles.json'
 import siteContent from '@/config/site-content.json'
 import { useCenterStore } from '@/hooks/use-center'
 import { useSize } from '@/hooks/use-size'
-import { useClickEffectPreference } from '@/components/click-effect-preference'
+import { AppearanceSettings, ThemeMark } from '@/components/appearance-settings'
 import { useTimeTheme } from '@/components/time-theme-provider'
-import type { TimeThemeName } from '@/lib/time-theme'
 import { cn } from '@/lib/utils'
-
-const themes: Array<{ name: TimeThemeName; label: string; icon: typeof Sunrise }> = [
-	{ name: 'dawn', label: '清晨', icon: Sunrise },
-	{ name: 'noon', label: '正午', icon: SunMedium },
-	{ name: 'sunset', label: '日落', icon: Sunset },
-	{ name: 'night', label: '夜晚', icon: Moon }
-]
 
 const EXPANDED_WIDTH = 292
 const panelHeights = {
-	theme: 139,
+	theme: 188,
 	sites: 201
 } as const
 
@@ -43,8 +35,7 @@ function clamp(value: number, min: number, max: number) {
 export default function QuickControlsCard() {
 	const center = useCenterStore()
 	const { maxSM } = useSize()
-	const { theme, setThemeName } = useTimeTheme()
-	const clickEffect = useClickEffectPreference()
+	const { theme } = useTimeTheme()
 	const shouldReduceMotion = useReducedMotion()
 	const rootRef = useRef<HTMLElement>(null)
 	const themePanelId = useId()
@@ -92,7 +83,6 @@ export default function QuickControlsCard() {
 	const preferredX = styles.offsetX !== null ? center.x + styles.offsetX : center.x + CARD_SPACING + hiCardStyles.width / 2
 	const x = clamp(preferredX, 12, Math.max(12, center.width - width - 12))
 	const y = styles.offsetY !== null ? center.y + styles.offsetY : center.y - clockCardStyles.offset - styles.height - CARD_SPACING / 2 - clockCardStyles.height
-	const HomeIcon = { dawn: Sunrise, noon: SunMedium, sunset: Sunset, night: Moon }[theme.name]
 	const cardTransition = shouldReduceMotion ? { duration: 0 } : { type: 'spring' as const, stiffness: 380, damping: 32, mass: 0.72 }
 	const controlClassName = (active: boolean) =>
 		cn(
@@ -125,7 +115,7 @@ export default function QuickControlsCard() {
 						onClick={() => togglePanel('theme')}
 						whileTap={shouldReduceMotion ? undefined : { scale: 0.94 }}
 						className={controlClassName(activePanel === 'theme')}>
-						<HomeIcon className='size-5' strokeWidth={2} aria-hidden='true' />
+						<ThemeMark name={theme.name} />
 					</motion.button>
 					<motion.button
 						type='button'
@@ -156,36 +146,7 @@ export default function QuickControlsCard() {
 							exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: -4, scale: 0.99 }}
 							transition={shouldReduceMotion ? { duration: 0 } : { duration: 0.18, ease: [0.2, 0, 0, 1] }}
 							className='border-border mt-1.5 border-t px-2 pt-3 pb-2'>
-							<div className='grid grid-cols-4 gap-1'>
-								{themes.map(option => (
-									<button
-										key={option.name}
-										type='button'
-										aria-label={`切换到${option.label}主题`}
-										aria-pressed={theme.name === option.name}
-										onClick={() => setThemeName(option.name)}
-										className={cn(
-											'text-secondary flex min-h-15 flex-col items-center justify-center gap-1 rounded-2xl border border-transparent px-1 py-2 text-[11px] outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-brand/45',
-											theme.name === option.name ? 'border-brand/45 bg-brand/10 text-brand' : 'hover:bg-brand/8 hover:text-brand'
-										)}>
-										<option.icon className='size-4' aria-hidden='true' />
-										<span>{option.label}</span>
-									</button>
-								))}
-							</div>
-
-							<button
-								type='button'
-								role='switch'
-								aria-checked={clickEffect.enabled}
-								disabled={!clickEffect.ready}
-								onClick={() => clickEffect.setEnabled(!clickEffect.enabled)}
-								className='border-border mt-3 flex min-h-10 w-full items-center justify-between border-t pt-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-brand/45 disabled:opacity-50'>
-								<span className='text-primary text-sm'>点击动画</span>
-								<span className={cn('relative h-6 w-11 rounded-full transition-colors duration-150', clickEffect.enabled ? 'bg-brand' : 'bg-border')} aria-hidden='true'>
-									<span className={cn('absolute top-1 left-1 size-4 rounded-full bg-white shadow-sm transition-transform duration-150', clickEffect.enabled && 'translate-x-5')} />
-								</span>
-							</button>
+							<AppearanceSettings />
 						</motion.section>
 					)}
 

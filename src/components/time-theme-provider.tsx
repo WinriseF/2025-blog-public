@@ -2,25 +2,26 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { applyTimeTheme, getManualTimeTheme, manualThemeStorageKey, getMsUntilNextTimeTheme, getTimeTheme, getTimeThemeName, timeThemes, type TimeTheme, type TimeThemeName } from '@/lib/time-theme'
+import {
+	applyTimeTheme,
+	readThemePreference,
+	saveThemePreference,
+	pinnedThemeStorageKey,
+	setTemporaryTheme,
+	type ThemePreference,
+	getMsUntilNextTimeTheme,
+	getTimeTheme,
+	timeThemes,
+	type TimeTheme,
+	type TimeThemeName
+} from '@/lib/time-theme'
 
-const themeCycle: TimeThemeName[] = ['dawn', 'noon', 'sunset', 'night']
-
-type TimeThemeContextValue = {
-	theme: TimeTheme
-	manual: boolean
-	transitioning: boolean
-	cycleTheme: () => void
-	setThemeName: (name: TimeThemeName) => void
-}
-
-type NativeViewTransition = {
-	finished: Promise<void>
-}
-
-type ViewTransitionDocument = Document & {
-	startViewTransition?: (update: () => void) => NativeViewTransition
-}
+const TimeThemeContext = createContext({ theme: getTimeTheme(), transitioning: false })
+const PreferenceContext = createContext<{
+	preference: ThemePreference
+	pinFailed: boolean
+	select: (next: ThemePreference) => void
+} | null>(null)
 
 function getInitialThemeFromDom(): TimeTheme {
 	if (typeof document === 'undefined') return getTimeTheme()
@@ -29,31 +30,26 @@ function getInitialThemeFromDom(): TimeTheme {
 	return name && timeThemes[name] ? timeThemes[name] : getTimeTheme()
 }
 
-const TimeThemeContext = createContext<TimeThemeContextValue>({
-	theme: getTimeTheme(),
-	manual: false,
-	transitioning: false,
-	cycleTheme: () => {},
-	setThemeName: () => {}
-})
-
 export function TimeThemeProvider({ children }: { children: React.ReactNode }) {
-	const [theme, setTheme] = useState<TimeTheme>(() => getInitialThemeFromDom())
-	const [manualThemeName, setManualThemeName] = useState<TimeThemeName | null>(getManualTimeTheme)
+	const [theme, setTheme] = useState(getInitialThemeFromDom)
+	const [preference, setPreference] = useState(readThemePreference)
+	const [pinFailed, setPinFailed] = useState(false)
 	const [transitioning, setTransitioning] = useState(false)
 	const themeTransitionId = useRef(0)
+	const requestedTheme = useRef(theme.name)
 
 	const applyTheme = useCallback((nextTheme: TimeTheme) => {
 		const root = document.documentElement
+		requestedTheme.current = nextTheme.name
 		if (root.dataset.timeTheme === nextTheme.name) return
 
 		const updateTheme = () => {
+			if (requestedTheme.current !== nextTheme.name) return
 			applyTimeTheme(nextTheme, root)
 			flushSync(() => setTheme(nextTheme))
 		}
-		const documentWithViewTransition = document as ViewTransitionDocument
 
-		if (!documentWithViewTransition.startViewTransition || document.hidden) {
+		if (!document.startViewTransition || document.hidden) {
 			updateTheme()
 			return
 		}
@@ -61,7 +57,7 @@ export function TimeThemeProvider({ children }: { children: React.ReactNode }) {
 		const transitionId = ++themeTransitionId.current
 		root.classList.add('time-theme-transitioning')
 		flushSync(() => setTransitioning(true))
-		const transition = documentWithViewTransition.startViewTransition(updateTheme)
+		const transition = document.startViewTransition(updateTheme)
 		const finish = () => {
 			if (themeTransitionId.current !== transitionId) return
 			root.classList.remove('time-theme-transitioning')
@@ -72,54 +68,73 @@ export function TimeThemeProvider({ children }: { children: React.ReactNode }) {
 	}, [])
 
 	useEffect(() => {
-		if (manualThemeName) return
+		if (preference.mode !== 'auto') return
 
-		let timer: number | null = null
+		let timer: number
 
 		const updateTheme = () => {
 			applyTheme(getTimeTheme())
 
-			if (timer !== null) window.clearTimeout(timer)
+			window.clearTimeout(timer)
 			timer = window.setTimeout(updateTheme, getMsUntilNextTimeTheme())
 		}
 
-		updateTheme()
+		timer = window.setTimeout(updateTheme, getMsUntilNextTimeTheme())
 		document.addEventListener('visibilitychange', updateTheme)
 
 		return () => {
-			if (timer !== null) window.clearTimeout(timer)
+			window.clearTimeout(timer)
 			document.removeEventListener('visibilitychange', updateTheme)
 		}
-	}, [applyTheme, manualThemeName])
+	}, [applyTheme, preference.mode])
 
-	const setThemeName = useCallback((name: TimeThemeName) => {
-		try { sessionStorage.setItem(manualThemeStorageKey, name) } catch { /* Theme still works when browser storage is unavailable. */ }
-		setManualThemeName(name)
-		applyTheme(timeThemes[name])
-	}, [applyTheme])
-
-	const cycleTheme = useCallback(() => {
-		const activeName = manualThemeName ?? theme.name ?? getTimeThemeName()
-		const activeIndex = themeCycle.indexOf(activeName)
-		const nextName = themeCycle[(activeIndex + 1) % themeCycle.length]
-
-		setThemeName(nextName)
-	}, [manualThemeName, setThemeName, theme.name])
-
-	const value = useMemo(
-		() => ({
-			theme,
-			manual: manualThemeName !== null,
-			transitioning,
-			cycleTheme,
-			setThemeName
-		}),
-		[theme, manualThemeName, transitioning, cycleTheme, setThemeName]
+	const commitPreference = useCallback(
+		(next: ThemePreference) => {
+			setPinFailed(false)
+			setPreference(next)
+			applyTheme(next.name ? timeThemes[next.name] : getTimeTheme())
+		},
+		[applyTheme]
 	)
 
-	return <TimeThemeContext.Provider value={value}>{children}</TimeThemeContext.Provider>
+	useEffect(() => {
+		// Only sync the shared pin. Never write it back from a storage event.
+		const sync = (event: StorageEvent) => {
+			if (event.key !== pinnedThemeStorageKey && event.key !== null) return
+			if (event.storageArea !== window.localStorage) return
+			const next = readThemePreference()
+			if (event.key === null && preference.mode !== 'pinned' && next.mode !== 'pinned') return
+			setTemporaryTheme(null)
+			commitPreference(next.mode === 'pinned' ? next : { mode: 'auto', name: null })
+		}
+		window.addEventListener('storage', sync)
+		return () => window.removeEventListener('storage', sync)
+	}, [commitPreference, preference.mode])
+
+	const select = useCallback(
+		(next: ThemePreference) => {
+			if (saveThemePreference(next)) commitPreference(next)
+			else setPinFailed(true)
+		},
+		[commitPreference]
+	)
+
+	const appearance = useMemo(() => ({ theme, transitioning }), [theme, transitioning])
+	const controls = useMemo(() => ({ preference, pinFailed, select }), [preference, pinFailed, select])
+
+	return (
+		<TimeThemeContext.Provider value={appearance}>
+			<PreferenceContext.Provider value={controls}>{children}</PreferenceContext.Provider>
+		</TimeThemeContext.Provider>
+	)
 }
 
 export function useTimeTheme() {
 	return useContext(TimeThemeContext)
+}
+
+export function useThemePreference() {
+	const controls = useContext(PreferenceContext)
+	if (!controls) throw new Error('useThemePreference requires TimeThemeProvider')
+	return controls
 }

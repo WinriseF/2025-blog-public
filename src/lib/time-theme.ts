@@ -139,77 +139,105 @@ export const timeThemes: Record<TimeThemeName, TimeTheme> = {
 	}
 }
 
+// Each entry ends at the given local hour. Night continues across midnight.
+const schedule = [
+	[5, 'night'],
+	[9, 'dawn'],
+	[16, 'noon'],
+	[19, 'sunset']
+] as const
+
+function currentPeriod(date: Date) {
+	return schedule.find(([end]) => date.getHours() < end)
+}
+
 export function getTimeThemeName(date = new Date()): TimeThemeName {
-	const hour = date.getHours()
-	if (hour >= 5 && hour < 9) return 'dawn'
-	if (hour >= 9 && hour < 16) return 'noon'
-	if (hour >= 16 && hour < 19) return 'sunset'
-	return 'night'
+	return currentPeriod(date)?.[1] ?? 'night'
 }
 
 export function getTimeTheme(date = new Date()) {
 	return timeThemes[getTimeThemeName(date)]
 }
 
-export const manualThemeStorageKey = 'blog-time-theme'
-export function getManualTimeTheme(): TimeThemeName | null {
-	try {
-		const name = sessionStorage.getItem(manualThemeStorageKey)
-		return name && Object.hasOwn(timeThemes, name) ? name as TimeThemeName : null
-	} catch { return null }
+export function getMsUntilNextTimeTheme(date = new Date()) {
+	const next = new Date(date)
+	const period = currentPeriod(date)
+	if (!period) next.setDate(next.getDate() + 1)
+	next.setHours(period?.[0] ?? schedule[0][0], 0, 0, 0)
+	return Math.max(next.getTime() - date.getTime() + 1000, 1000)
 }
 
-export function getMsUntilNextTimeTheme(date = new Date()) {
-	const hour = date.getHours()
-	const next = new Date(date)
-	next.setMinutes(0, 0, 0)
+export const manualThemeStorageKey = 'blog-time-theme'
+export const pinnedThemeStorageKey = 'blog-pinned-theme'
 
-	if (hour < 5) next.setHours(5)
-	else if (hour < 9) next.setHours(9)
-	else if (hour < 16) next.setHours(16)
-	else if (hour < 19) next.setHours(19)
-	else {
-		next.setDate(next.getDate() + 1)
-		next.setHours(5)
+export type ThemePreference = { mode: 'auto'; name: null } | { mode: 'temporary' | 'pinned'; name: TimeThemeName }
+
+export function readThemePreference(): ThemePreference {
+	for (const mode of ['pinned', 'temporary'] as const) {
+		try {
+			const name = mode === 'pinned' ? localStorage.getItem(pinnedThemeStorageKey) : sessionStorage.getItem(manualThemeStorageKey)
+			if (name && Object.hasOwn(timeThemes, name)) return { mode, name: name as TimeThemeName }
+		} catch {
+			// Either storage area may be unavailable independently.
+		}
 	}
+	return { mode: 'auto', name: null }
+}
 
-	return Math.max(next.getTime() - date.getTime() + 1000, 1000)
+export function setTemporaryTheme(name: TimeThemeName | null) {
+	try {
+		if (name) sessionStorage.setItem(manualThemeStorageKey, name)
+		else sessionStorage.removeItem(manualThemeStorageKey)
+	} catch {
+		// Temporary selection still works in memory.
+	}
+}
+
+export function saveThemePreference(preference: ThemePreference) {
+	if (preference.mode !== 'temporary') {
+		try {
+			if (preference.mode === 'pinned') localStorage.setItem(pinnedThemeStorageKey, preference.name)
+			else localStorage.removeItem(pinnedThemeStorageKey)
+		} catch {
+			if (preference.mode === 'pinned') return false
+		}
+	}
+	setTemporaryTheme(preference.mode === 'temporary' ? preference.name : null)
+	return true
+}
+
+// Only these properties are needed before React loads, not the atmosphere settings.
+function themeProperties({ name, colors }: TimeTheme) {
+	return {
+		'--color-brand': colors.brand,
+		'--color-brand-secondary': colors.brandSecondary,
+		'--color-primary': colors.primary,
+		'--color-secondary': colors.secondary,
+		'--color-bg': colors.bg,
+		'--color-border': colors.border,
+		'--color-card': colors.card,
+		'--color-article': colors.article,
+		'color-scheme': name === 'night' ? 'dark' : 'light'
+	}
 }
 
 export function applyTimeTheme(theme: TimeTheme, target: HTMLElement) {
 	target.dataset.timeTheme = theme.name
-	target.style.setProperty('--color-brand', theme.colors.brand)
-	target.style.setProperty('--color-brand-secondary', theme.colors.brandSecondary)
-	target.style.setProperty('--color-primary', theme.colors.primary)
-	target.style.setProperty('--color-secondary', theme.colors.secondary)
-	target.style.setProperty('--color-bg', theme.colors.bg)
-	target.style.setProperty('--color-border', theme.colors.border)
-	target.style.setProperty('--color-card', theme.colors.card)
-	target.style.setProperty('--color-article', theme.colors.article)
-	target.style.setProperty('color-scheme', theme.name === 'night' ? 'dark' : 'light')
+	for (const [key, value] of Object.entries(themeProperties(theme))) target.style.setProperty(key, value)
 }
 
 export function getTimeThemeInitScript() {
-	const payload = JSON.stringify(timeThemes)
-
+	const properties = Object.fromEntries(Object.values(timeThemes).map(theme => [theme.name, themeProperties(theme)]))
 	return `
 		(() => {
-			const themes = ${payload};
+			const themes = ${JSON.stringify(properties)};
 			const hour = new Date().getHours();
-			let name = hour >= 5 && hour < 9 ? 'dawn' : hour >= 9 && hour < 16 ? 'noon' : hour >= 16 && hour < 19 ? 'sunset' : 'night';
+			let name = ${JSON.stringify(schedule)}.find(([end]) => hour < end)?.[1] ?? 'night';
 			try { const saved = sessionStorage.getItem('${manualThemeStorageKey}'); if (Object.hasOwn(themes, saved)) name = saved; } catch {}
-			const theme = themes[name];
+			try { const pinned = localStorage.getItem('${pinnedThemeStorageKey}'); if (Object.hasOwn(themes, pinned)) name = pinned; } catch {}
 			const root = document.documentElement;
 			root.dataset.timeTheme = name;
-			root.style.setProperty('--color-brand', theme.colors.brand);
-			root.style.setProperty('--color-brand-secondary', theme.colors.brandSecondary);
-			root.style.setProperty('--color-primary', theme.colors.primary);
-			root.style.setProperty('--color-secondary', theme.colors.secondary);
-			root.style.setProperty('--color-bg', theme.colors.bg);
-			root.style.setProperty('--color-border', theme.colors.border);
-			root.style.setProperty('--color-card', theme.colors.card);
-			root.style.setProperty('--color-article', theme.colors.article);
-			root.style.setProperty('color-scheme', name === 'night' ? 'dark' : 'light');
+			for (const [key, value] of Object.entries(themes[name])) root.style.setProperty(key, value);
 		})();
 	`
 }

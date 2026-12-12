@@ -297,10 +297,10 @@ export default function NavCard() {
 									'type' in item ? (
 										<AppearanceControl
 											key={item.type}
-											variant='nav'
 											onMouseEnter={() => setHoveredIndex(index)}
 											onFocus={() => setHoveredIndex(index)}
 											className={cn(
+												navMarkStyles.item,
 												'text-secondary text-md relative z-10 flex h-7 w-7 items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-brand/50',
 												hoveredIndex === index && 'text-brand'
 											)}

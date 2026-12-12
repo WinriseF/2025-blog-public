@@ -6,44 +6,36 @@
 .squareTwo { transform-origin: 45px 19px; }
 .squareThree { transform-origin: 19px 45px; }
 .squareFour { transform-origin: 45px 45px; }
-.face { transform-origin: 32px 32px; }
+.crescent { transform-origin: 24px 40px; }
+.sunlight, .meridian, .face { transform-origin: 32px 32px; }
 .eye { transform-origin: 41px 27px; }
 .wink, .spark { opacity: 0; }
-.meridian { transform-origin: 32px 32px; }
 .node { transform-origin: 45px 32px; fill: var(--color-card); }
 .spark { transform-origin: 52px 12px; }
 
 @media (prefers-reduced-motion: no-preference) {
-	.item:focus-visible .fold { animation: fold .65s ease-in-out; }
-	.item:focus-visible .text { animation: lines .65s ease-in-out both; }
-	.item:focus-visible .squareOne { animation: squareOne .65s cubic-bezier(.2, .7, .2, 1); }
-	.item:focus-visible .squareTwo { animation: squareTwo .65s cubic-bezier(.2, .7, .2, 1); }
-	.item:focus-visible .squareThree { animation: squareThree .65s cubic-bezier(.2, .7, .2, 1); }
-	.item:focus-visible .squareFour { animation: squareFour .65s cubic-bezier(.2, .7, .2, 1); }
-	.item:focus-visible .face { animation: tilt .65s ease-in-out; }
-	.item:focus-visible .eye { animation: blink .65s ease-in-out; }
-	.item:focus-visible .wink { animation: wink .65s ease-in-out; }
-	.item:focus-visible .trend { stroke-dasharray: 1; animation: draw .65s ease-out; }
-	.item:focus-visible .tip { animation: tip .65s ease-out; }
-	.item:focus-visible .meridian { animation: longitude .75s ease-in-out; }
-	.item:focus-visible .node { animation: node .75s ease-in-out; }
-	.item:focus-visible .spark { animation: spark .65s ease-in-out; }
+	.item:is(:hover, :focus-visible) {
+		.crescent { animation: sway .7s ease-in-out; }
+		.sunlight { animation: flare .7s ease-in-out; }
+		.fold { animation: fold .65s ease-in-out; }
+		.text { animation: lines .65s ease-in-out both; }
+		.squareOne { animation: squareOne .65s cubic-bezier(.2, .7, .2, 1); }
+		.squareTwo { animation: squareTwo .65s cubic-bezier(.2, .7, .2, 1); }
+		.squareThree { animation: squareThree .65s cubic-bezier(.2, .7, .2, 1); }
+		.squareFour { animation: squareFour .65s cubic-bezier(.2, .7, .2, 1); }
+		.face { animation: tilt .65s ease-in-out; }
+		.eye { animation: blink .65s ease-in-out; }
+		.wink { animation: wink .65s ease-in-out; }
+		.trend { stroke-dasharray: 1; animation: draw .65s ease-out; }
+		.tip { animation: tip .65s ease-out; }
+		.meridian { animation: longitude .75s ease-in-out; }
+		.node { animation: node .75s ease-in-out; }
+		.spark { animation: spark .65s ease-in-out; }
+	}
 
-	@media (hover: hover) and (pointer: fine) {
-		.item:hover .fold { animation: fold .65s ease-in-out; }
-		.item:hover .text { animation: lines .65s ease-in-out both; }
-		.item:hover .squareOne { animation: squareOne .65s cubic-bezier(.2, .7, .2, 1); }
-		.item:hover .squareTwo { animation: squareTwo .65s cubic-bezier(.2, .7, .2, 1); }
-		.item:hover .squareThree { animation: squareThree .65s cubic-bezier(.2, .7, .2, 1); }
-		.item:hover .squareFour { animation: squareFour .65s cubic-bezier(.2, .7, .2, 1); }
-		.item:hover .face { animation: tilt .65s ease-in-out; }
-		.item:hover .eye { animation: blink .65s ease-in-out; }
-		.item:hover .wink { animation: wink .65s ease-in-out; }
-		.item:hover .trend { stroke-dasharray: 1; animation: draw .65s ease-out; }
-		.item:hover .tip { animation: tip .65s ease-out; }
-		.item:hover .meridian { animation: longitude .75s ease-in-out; }
-		.item:hover .node { animation: node .75s ease-in-out; }
-		.item:hover .spark { animation: spark .65s ease-in-out; }
+	/* Touch can leave :hover latched after tapping a link. */
+	@media (hover: none), (pointer: coarse) {
+		.item:hover:not(:focus-visible) .mark * { animation: none; }
 	}
 
 	.item .mark .second { animation-delay: .06s; }
@@ -64,3 +56,5 @@
 @keyframes longitude { 45% { transform: scaleX(.35); } 75% { transform: scaleX(1.12); } }
 @keyframes node { 45% { transform: translate(-7px, 0) scale(1.2); } }
 @keyframes spark { 0%, 15%, 100% { opacity: 0; transform: scale(.6); } 40%, 65% { opacity: 1; transform: scale(1); } }
+@keyframes sway { 40% { transform: rotate(-24deg); } 75% { transform: rotate(5deg); } }
+@keyframes flare { 40% { transform: rotate(12deg) scale(1.18); } 75% { transform: rotate(-3deg) scale(.95); } }
