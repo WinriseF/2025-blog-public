@@ -2,8 +2,8 @@
 
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { ArrowLeft, BookOpen, Check, Clock3, Ellipsis, FolderOpen, Library, Link2, Pin, PinOff, RotateCcw, Search, Trash2, X } from 'lucide-react'
-import { SelectMenu } from '@/components/select-menu'
+import { ArrowLeft, BookOpen, Check, Clock3, FolderOpen, Library, Link2, Pin, PinOff, RotateCcw, Search, Trash2, X } from 'lucide-react'
+import { ActionMenu } from '@/components/ui/action-menu'
 import { changeBook, matchesBook, memoryOnly, splitDocumentName, type Book } from '@/lib/markdown-library'
 import type { DraftSummary } from '@/lib/markdown-drafts'
 import styles from './bookshelf.module.css'
@@ -154,11 +154,10 @@ function BookItem({ book, draft, busy, open, relink, refresh }: Pick<Props, 'bus
 						有草稿
 					</span>
 				)}
-				<SelectMenu
+				<ActionMenu
 					ariaLabel={'管理 ' + title}
-					leading={<Ellipsis size={17} />}
 					disabled={busy}
-					triggerClassName='text-secondary hover:bg-(--soft) hover:text-primary size-10 min-h-10 justify-center border-transparent bg-transparent p-0'
+					className='text-secondary hover:bg-(--soft) hover:text-primary border border-transparent hover:border-brand/45 focus-visible:border-brand/60'
 					actions={[
 						{ label: book.pinned ? '取消置顶' : '置顶', icon: book.pinned ? PinOff : Pin, onSelect: () => update({ pinned: !book.pinned }) },
 						{ label: '从头阅读', icon: RotateCcw, onSelect: () => open(book, true) },

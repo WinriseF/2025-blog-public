@@ -1,4 +1,4 @@
-import type { SelectMenuOption } from '@/components/select-menu'
+import type { SelectMenuOption } from '@/components/ui/select-menu'
 import { IMAGE_FORMAT_META } from '@/lib/image-compress/sniff'
 import type { ImageCompressionOptions, ImageFormat, ImageOutputMode } from '@/lib/image-compress/types'
 import { CompressionField, imagePresets } from './compression-controls'

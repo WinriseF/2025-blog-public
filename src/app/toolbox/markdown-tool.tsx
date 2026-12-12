@@ -11,11 +11,11 @@ import { LibraryPanel, type BookTarget } from './markdown/library-panel'
 import { documentId } from '@/lib/markdown-id'
 import { beginning, changeBook, findBook, listBooks, matchesBook, memoryOnly, resumePoint, sourceInfo, type Book } from '@/lib/markdown-library'
 import { create } from 'zustand'
-import { ArrowLeft, Copy, Download, Eraser, Ellipsis, RefreshCw, Save } from 'lucide-react'
+import { ArrowLeft, Copy, Download, Eraser, RefreshCw, Save } from 'lucide-react'
 import { motion, useReducedMotion } from 'motion/react'
 import { toast } from 'sonner'
 import dynamic from 'next/dynamic'
-import { SelectMenu } from '@/components/select-menu'
+import { ActionMenu } from '@/components/ui/action-menu'
 import { useLocalDocument, type DocumentLocation, type DocumentSelection } from '@/hooks/use-local-document'
 import { downloadBlob } from '@/lib/download-blob'
 import {
@@ -577,10 +577,9 @@ export function MarkdownTool() {
 					</div>
 					<div className='text-secondary flex shrink-0 items-center gap-1'>
 						<FolderBrowser local={local} compact />
-						<SelectMenu
+						<ActionMenu
 							ariaLabel='更多操作'
-							leading={<Ellipsis size={17} />}
-							triggerClassName='size-10 min-h-10 justify-center rounded-full border-0 bg-transparent p-0 hover:text-brand aria-expanded:text-brand'
+							className='rounded-full hover:text-brand aria-expanded:text-brand'
 							actions={[
 								...(handle
 									? [{ label: saving ? '保存中…' : '保存原文件', icon: Save, disabled: !(dirty || draftDirty) || saving || access.busy, onSelect: save }]

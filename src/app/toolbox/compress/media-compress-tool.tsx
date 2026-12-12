@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { FileArchive, FileVideo, Image as ImageIcon } from 'lucide-react'
-import { SelectMenu } from '@/components/select-menu'
+import { SelectMenu } from '@/components/ui/select-menu'
 import { ImageCompressPanel } from './image-compress-panel'
 import { VideoCompressPanel } from './video-compress-panel'
 import { OfficeCompressPanel } from './office-compress-panel'

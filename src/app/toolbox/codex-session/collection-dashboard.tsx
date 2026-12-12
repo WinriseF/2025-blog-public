@@ -2,7 +2,7 @@
 
 import { useMemo, type ReactNode } from 'react'
 import { AlertTriangle, CalendarDays, FolderKanban } from 'lucide-react'
-import { SelectMenu, type SelectMenuOption } from '@/components/select-menu'
+import { SelectMenu, type SelectMenuOption } from '@/components/ui/select-menu'
 import { buildCollectionAnalytics, localDateKey, projectLabel } from '@/lib/codex-session/collection'
 import type { SessionBatchFailure, SessionCollectionFilters, SessionSummary } from '@/lib/codex-session/types'
 import CollectionTokenChart from './collection-token-chart'

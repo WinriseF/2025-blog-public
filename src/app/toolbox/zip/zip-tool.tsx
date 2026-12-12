@@ -22,7 +22,7 @@ import {
 	type ZipSkippedEntry,
 	type ZipWriteProgress
 } from '@/lib/zip-packer'
-import { SelectMenu } from '@/components/select-menu'
+import { SelectMenu } from '@/components/ui/select-menu'
 import { downloadBlob } from '@/lib/download-blob'
 import { ZipInput, type ZipPickers } from './zip-input'
 import { ZipExtract } from './zip-extract'

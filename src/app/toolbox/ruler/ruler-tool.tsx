@@ -5,7 +5,7 @@ import Link from 'next/link'
 import dynamic from 'next/dynamic'
 import { useEffect, useRef, useState, type PointerEvent, type KeyboardEvent } from 'react'
 import { ArrowLeft, ArrowLeftRight, LockKeyhole, Maximize, Ruler, UnlockKeyhole } from 'lucide-react'
-import { SelectMenu, type SelectMenuOption } from '@/components/select-menu'
+import { SelectMenu, type SelectMenuOption } from '@/components/ui/select-menu'
 import { useTimeTheme } from '@/components/time-theme-provider'
 import TimeAtmosphereBackground from '@/layout/backgrounds/time-atmosphere-background'
 import {

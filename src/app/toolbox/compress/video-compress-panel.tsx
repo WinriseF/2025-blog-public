@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react'
 import { AlertTriangle, CheckCircle2, FileVideo, HardDriveDownload, LoaderCircle, Pause, Play, RotateCcw, ShieldCheck, Square, Trash2 } from 'lucide-react'
-import type { SelectMenuOption } from '@/components/select-menu'
+import type { SelectMenuOption } from '@/components/ui/select-menu'
 import { useScreenWakeLock } from '@/hooks/use-screen-wake-lock'
 import { estimateVideoOutputBytes, resolveVideoCompressionConfig, VIDEO_PRESETS, type CustomVideoPreset } from '@/lib/video-compress/presets'
 import type { VideoCompressionPhase, VideoPresetId, VideoWorkerMode } from '@/lib/video-compress/types'

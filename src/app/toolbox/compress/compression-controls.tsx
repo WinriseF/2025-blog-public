@@ -1,6 +1,6 @@
 import { useState, type ComponentProps, type ReactNode } from 'react'
 import { LoaderCircle, type LucideIcon } from 'lucide-react'
-import { SelectMenu, type SelectMenuOption } from '@/components/select-menu'
+import { SelectMenu, type SelectMenuOption } from '@/components/ui/select-menu'
 import { cn } from '@/lib/utils'
 
 export const imagePresets = [

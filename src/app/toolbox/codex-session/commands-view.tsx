@@ -2,7 +2,7 @@
 
 import { useDeferredValue, useMemo, useState } from 'react'
 import { Code2, Container, Download, FileText, GitBranch, Hammer, Network, Package, Search, Settings2, Terminal, X } from 'lucide-react'
-import { SelectMenu, type SelectMenuOption } from '@/components/select-menu'
+import { SelectMenu, type SelectMenuOption } from '@/components/ui/select-menu'
 import { commandSignature, isAuditCommand } from '@/lib/codex-session/command-semantics'
 import type { CommandCategory, ParsedCommand, ProcessRun } from '@/lib/codex-session/types'
 import type { DetailSelection } from './detail-panel'
