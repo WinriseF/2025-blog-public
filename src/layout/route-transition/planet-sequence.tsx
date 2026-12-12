@@ -1,7 +1,7 @@
 'use client'
 
 import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
-import { exitMs, planetIntervalMs, planets, riseMs, scatterAtMs } from './sequence'
+import { exitMs, planetIntervalMs, planets, riseMs, scatterAtMs, showDelayMs } from './sequence'
 import styles from './planet-sequence.module.css'
 
 const slowMessage = '响应较慢，仍在加载…'
@@ -38,10 +38,22 @@ function OrbitingPlanet({ planet, active, spread }: { planet: (typeof planets)[n
 	)
 }
 
-export function PlanetSequence({ active }: { active: boolean }) {
+export function PlanetSequence({ active: pending }: { active: boolean }) {
+	const [active, setActive] = useState(pending)
 	const [visibleCount, setVisibleCount] = useState(0)
 	const [spread, setSpread] = useState(false)
-	const [cycle, setCycle] = useState(0)
+
+	// RouteLoading registers in a layout effect during the router commit. Give
+	// that update a chance to cancel the exit without restarting the sequence.
+	useLayoutEffect(() => {
+		if (pending) {
+			setActive(true)
+			return
+		}
+		if (!active) return
+		const finish = window.setTimeout(() => setActive(false), 0)
+		return () => window.clearTimeout(finish)
+	}, [pending, active])
 
 	useLayoutEffect(() => {
 		if (!active) {
@@ -49,10 +61,9 @@ export function PlanetSequence({ active }: { active: boolean }) {
 			return () => window.clearTimeout(hide)
 		}
 		// A new navigation may start while the previous planets are still exiting.
-		setCycle(value => value + 1)
-		setVisibleCount(1)
+		setVisibleCount(0)
 		setSpread(false)
-		const timers = planets.slice(1).map((_, index) => window.setTimeout(() => setVisibleCount(index + 2), planetIntervalMs * (index + 1)))
+		const timers = planets.map((_, index) => window.setTimeout(() => setVisibleCount(index + 1), showDelayMs + planetIntervalMs * index))
 		timers.push(window.setTimeout(() => setSpread(true), scatterAtMs))
 		return () => timers.forEach(window.clearTimeout)
 	}, [active])
@@ -61,14 +72,14 @@ export function PlanetSequence({ active }: { active: boolean }) {
 	return (
 		<>
 			{visibleCount > 0 && (
-				<div key={cycle} className={styles.stage} aria-hidden='true' data-active={active} data-spread={spread} style={stageStyle}>
+				<div className={styles.stage} aria-hidden='true' data-active={active} data-spread={spread} style={stageStyle}>
 					<span className={styles.sun} />
 					<div className={styles.row}>
 						{planets.slice(0, visibleCount).map(planet => (
 							<OrbitingPlanet key={planet.name} planet={planet} active={active} spread={spread} />
 						))}
 					</div>
-					{spread && <span className={styles.message}>{slowMessage}</span>}
+					<span className={styles.message}>{slowMessage}</span>
 				</div>
 			)}
 			<span className='sr-only' role='status'>

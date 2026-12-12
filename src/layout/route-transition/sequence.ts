@@ -30,8 +30,9 @@ export const planets = bodies.map(({ name, scatter }, index) => {
 	}
 })
 
-export const planetIntervalMs = 400
-export const riseMs = 480
-export const exitMs = 300
-
-export const scatterAtMs = (planets.length - 1) * planetIntervalMs + riseMs + 300
+export const showDelayMs = 150
+export const planetIntervalMs = 200
+export const riseMs = 420
+export const exitMs = 260
+// Slow feedback depends on total wait time, independently of the entry cadence.
+export const scatterAtMs = 3500

@@ -39,4 +39,19 @@ describe('LAN connection diagnostics privacy and parsing', () => {
     expect(redacted.circular.self).toBe('[circular]')
     expect(JSON.stringify(redacted)).toContain('[max-depth]')
   })
+
+  it('redacts credentials and shortens identifiers before persistence', () => {
+    const redacted = redactDiagnosticDetails({
+      launchToken: '0123456789abcdef0123456789abcdef',
+      nonce: 'abcdefabcdefabcdefabcdefabcdefab',
+      deviceId: 'device-1234567890',
+      error: 'certificate 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef failed',
+      nested: { roomId: 'room-secret' },
+    })
+    expect(redacted.launchToken).toBe('[redacted]')
+    expect(redacted.nonce).toBe('[redacted]')
+    expect(redacted.deviceId).toBe('device-1')
+    expect(String(redacted.error)).toMatch(/\[redacted-hex\]/)
+    expect(redacted.nested).toEqual({ roomId: '[redacted]' })
+  })
 })

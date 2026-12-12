@@ -121,10 +121,12 @@ The development server starts on **[http://localhost:2025](http://localhost:2025
 | `pnpm dev`           | Generate word cloud and start Next.js dev server with Turbopack on port `2025`                              |
 | `pnpm build`         | Generate word cloud and run production build (TypeScript errors fail the build)                             |
 | `pnpm start`         | Start the built Next.js server on port `2025`                                                               |
-| `pnpm test`          | Run Vitest unit & contract test suites (`tests/**/*.test.*`, `packages/markdown-editor/tests/**/*.test.ts`) |
+| `pnpm test`          | Run Vitest unit & contract test suites (`tests/**/*.test.*`)                                                |
 | `pnpm test:coverage` | Run Vitest with V8 coverage output                                                                          |
 | `pnpm format`        | Format source, tests, and config files with Prettier                                                        |
 | `pnpm svg`           | Regenerate the `/svgs` icon index (`scripts/gen-svgs-index.js`)                                             |
+
+Keep all tests, browser regression scripts, mocks, and fixtures under the root `tests/<module>/` directory, including tests for workspace packages. Run `node tests/lan-transfer/check-native-file-fixture.mjs` to compare the protocol fixture with the adjacent `2025-blog-tools` checkout.
 
 ---
 

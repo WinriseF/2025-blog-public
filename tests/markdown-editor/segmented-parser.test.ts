@@ -3,7 +3,7 @@ import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { Text } from '@codemirror/state'
 import { TreeFragment, type Tree } from '@lezer/common'
 import { describe, expect, it, vi } from 'vitest'
-import { segmentedMarkdown } from '../src/segmented-parser'
+import { segmentedMarkdown } from '../../packages/markdown-editor/src/segmented-parser'
 
 const native = markdown({ base: markdownLanguage })
 const parser = segmentedMarkdown(native).language.parser

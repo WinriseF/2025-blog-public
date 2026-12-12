@@ -73,6 +73,17 @@
 	offset-path: circle(var(--orbit-radius) at calc(var(--sun-x) + var(--slot-offset) - var(--orbit-radius)) 50%);
 	offset-rotate: 0deg;
 	offset-distance: 0%;
+	/* The orbit scales with the stage, but the label has a minimum font size. */
+	--label-gap: max(0px, 16px - 1.5cqw);
+	transition: translate var(--planet-motion-duration) cubic-bezier(0.22, 0.58, 0.28, 1);
+}
+
+.stage[data-spread='true'] .slot:nth-child(odd) {
+	translate: 0 calc(-1 * var(--label-gap));
+}
+
+.stage[data-spread='true'] .slot:nth-child(even) {
+	translate: 0 var(--label-gap);
 }
 
 .planet,
@@ -111,11 +122,13 @@
 	font-size: clamp(12px, 1vw, 15px);
 	white-space: nowrap;
 	text-shadow: 0 0 8px var(--color-bg);
-	animation: appear 240ms ease-out var(--planet-motion-duration) both;
+	opacity: 0;
+	transition: opacity var(--exit-duration) ease-out;
 }
 
-.stage[data-active='false'] .message {
-	animation: disappear var(--exit-duration) ease-out both;
+.stage[data-active='true'][data-spread='true'] .message {
+	opacity: 1;
+	transition: opacity 240ms ease-out var(--planet-motion-duration);
 }
 
 @keyframes glint {
@@ -140,11 +153,6 @@
 		opacity: 1;
 	}
 }
-@keyframes disappear {
-	to {
-		opacity: 0;
-	}
-}
 
 @media (max-width: 640px) {
 	.stage {
@@ -154,21 +162,19 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.planet::after,
-	.stage::before,
-	.message {
+	.planet,
+	.planet::after {
 		animation: none;
+	}
+	.stage[data-active][data-spread] .message {
+		transition: none;
 	}
 	.planet::after {
 		opacity: 0;
 	}
 	.stage .slot {
 		offset-distance: 0% !important;
-	}
-	.stage[data-spread='true'] .slot:nth-child(odd) {
-		translate: 0 max(-8cqw, -64px);
-	}
-	.stage[data-spread='true'] .slot:nth-child(even) {
-		translate: 0 min(8cqw, 64px);
+		--label-gap: calc(5.05cqw + 16px);
+		transition: none;
 	}
 }

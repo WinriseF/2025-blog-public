@@ -121,10 +121,12 @@ pnpm dev
 | `pnpm dev`           | 生成词云并在 `2025` 端口启动 Next.js Turbopack 开发服务                                            |
 | `pnpm build`         | 生成词云并执行生产构建（`next.config.ts` 开启严格类型检查，TS 错误会阻断构建）                     |
 | `pnpm start`         | 在 `2025` 端口启动已构建的 Next.js 服务                                                            |
-| `pnpm test`          | 运行 Vitest 单元与契约测试（`tests/**/*.test.*` 与 `packages/markdown-editor/tests/**/*.test.ts`） |
+| `pnpm test`          | 运行 Vitest 单元与契约测试（`tests/**/*.test.*`）                                                  |
 | `pnpm test:coverage` | 运行测试并输出 V8 覆盖率报告                                                                       |
 | `pnpm format`        | 使用 Prettier 格式化源码、测试与配置文件                                                           |
 | `pnpm svg`           | 重新生成 `/svgs` 图标索引（`scripts/gen-svgs-index.js`）                                           |
+
+所有测试、浏览器回归脚本、Mock 和测试夹具都按模块放在根目录的 `tests/<模块>/` 下，工作区子包的测试也遵循此约定。可运行 `node tests/lan-transfer/check-native-file-fixture.mjs` 与同级目录的 `2025-blog-tools` 仓库核对协议夹具。
 
 ---
 
