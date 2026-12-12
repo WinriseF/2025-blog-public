@@ -1,11 +1,10 @@
 'use client'
 
-import { useEffect, useRef, type ComponentProps, type ReactNode } from 'react'
+import { useRef, type ComponentProps, type ReactNode } from 'react'
 import { FilePlus2, FileText, FolderOpen, HardDrive, Link2Off, RefreshCw, X, type LucideIcon } from 'lucide-react'
 import type { LocalAccess } from '@/hooks/use-local-files'
 import { allowsKind, type EntryKind } from '@/lib/local-files/policy'
 import { supportsPicker } from '@/lib/local-files/source'
-import { SelectMenu } from './select-menu'
 import { cn } from '@/lib/utils'
 
 const buttonClass =
@@ -41,6 +40,42 @@ export function RecentList({ items, busy, compact }: { items: RecentItem[]; busy
 	)
 }
 
+type PickerProps = {
+	access: LocalAccess
+	kind: EntryKind
+	inputLabel: string
+	accept?: string
+	className: string
+	children: ReactNode
+}
+
+export function LocalPicker({ access, kind, inputLabel, accept, className, children }: PickerProps) {
+	const input = useRef<HTMLInputElement>(null)
+	function choose() {
+		if (supportsPicker(kind)) void access.pick(kind)
+		else input.current?.click()
+	}
+	return (
+		<>
+			<input
+				ref={input}
+				type='file'
+				hidden
+				aria-label={inputLabel}
+				multiple={access.input === 'mixed'}
+				{...(kind === 'directory' ? { webkitdirectory: '' } : { accept })}
+				onChange={({ currentTarget }) => {
+					void access.importFiles(Array.from(currentTarget.files ?? []))
+					currentTarget.value = ''
+				}}
+			/>
+			<button type='button' className={className} disabled={access.busy} onClick={choose}>
+				{children}
+			</button>
+		</>
+	)
+}
+
 type Props = {
 	children?: ReactNode
 	access: LocalAccess
@@ -48,79 +83,31 @@ type Props = {
 	fileLabel?: string
 	layout?: 'panel' | 'launch' | 'menu'
 	refresh?: boolean
-	combinedPicker?: boolean
-	browse?: { expanded: boolean; controls: string; setOpen: (open: boolean) => void; content: ReactNode }
 }
 
-export function LocalFileActions({ access, children, accept, fileLabel = '选择文件', layout = 'panel', refresh = true, combinedPicker, browse }: Props) {
-	const browseRef = useRef<HTMLDivElement>(null)
-	const inputs = useRef<Partial<Record<EntryKind, HTMLInputElement | null>>>({})
-	useEffect(() => {
-		if (!browse?.expanded) return
-		const closeOutside = (event: PointerEvent) => {
-			if (!browseRef.current?.contains(event.target as Node)) browse.setOpen(false)
-		}
-		const closeOnEscape = (event: KeyboardEvent) => {
-			if (event.key === 'Escape') browse.setOpen(false)
-		}
-		document.addEventListener('pointerdown', closeOutside)
-		document.addEventListener('keydown', closeOnEscape)
-		return () => {
-			document.removeEventListener('pointerdown', closeOutside)
-			document.removeEventListener('keydown', closeOnEscape)
-		}
-	}, [browse])
+export function LocalFileActions({ access, children, accept, fileLabel = '选择文件', layout = 'panel', refresh = true }: Props) {
 	const compact = layout === 'menu'
 	const folderLabel = access.input === 'directory' ? '选择文件夹' : '选择目录'
 	const refreshLabel = access.input === 'file' ? '重新打开文件' : '刷新'
 	const remembered = access.saved
 	const bound = remembered && access.current?.savedId === remembered.id
-	const pickers = (['file', 'directory'] as const).filter(kind => allowsKind(access.input, kind)).map(kind => {
-		const label = kind === 'file' ? fileLabel : folderLabel
-		const reselect = access.current?.source.reselect
-		return {
-			kind, inputLabel: label, label: reselect && allowsKind(reselect, kind) ? '重新' + label : label,
-			icon: kind === 'file' ? FilePlus2 : FolderOpen,
-			onSelect() {
-				if (supportsPicker(kind)) void access.pick(kind)
-				else inputs.current[kind]?.click()
-			}
-		}
-	})
+	const kinds = (['file', 'directory'] as const).filter(kind => allowsKind(access.input, kind))
 	const actions = (
 		<>
-			{pickers.map(({ kind, inputLabel }) => (
-				<input key={kind} ref={input => { inputs.current[kind] = input }} type='file' hidden aria-label={inputLabel} multiple={access.input === 'mixed'}
-					{...(kind === 'directory' ? { webkitdirectory: '' } : { accept })}
-					onChange={({ currentTarget }) => {
-						void access.importFiles(Array.from(currentTarget.files || []))
-						currentTarget.value = ''
-					}} />
-			))}
-			<div className={cn(layout === 'launch' ? 'grid gap-2' : 'flex flex-wrap items-center gap-2', browse && 'relative')}>
-				{combinedPicker ? (
-					<SelectMenu ariaLabel='选择' label='选择' leading={<FilePlus2 size={14} />} disabled={access.busy}
-						triggerClassName='min-h-8 border-brand bg-brand text-white' actions={[
-							...pickers,
-							...(remembered ? [
-								{ label: '恢复访问', icon: RefreshCw, onSelect: access.restore },
-								{ label: '解绑', icon: Link2Off, title: '取消记住位置，不删除本地文件', onSelect: access.forget }
-							] : [])
-						]} />
-				) : pickers.map(({ kind, label, icon: Icon, onSelect }) => (
-					<LocalButton key={kind} disabled={access.busy} onClick={onSelect}
-						className={layout === 'launch' ? 'bg-background/45 text-primary min-h-12 gap-2 px-5 text-sm font-semibold' : kind === 'file' && layout === 'panel' ? 'bg-brand border-brand text-white' : undefined}>
-						<Icon size={layout === 'launch' ? 18 : 14} /> {label}
-					</LocalButton>
-				))}
-				{browse && (
-					<div ref={browseRef} className='shrink-0 sm:relative'>
-						<LocalButton disabled={access.busy} aria-expanded={browse.expanded} aria-controls={browse.controls} className='aria-expanded:border-brand/50 aria-expanded:bg-brand/10' onClick={() => browse.setOpen(!browse.expanded)}>
-							<FolderOpen size={14} /> 浏览文件
-						</LocalButton>
-						{browse.content}
-					</div>
-				)}
+			<div className={layout === 'launch' ? 'grid gap-2' : 'flex flex-wrap items-center gap-2'}>
+				{kinds.map(kind => {
+					const label = kind === 'file' ? fileLabel : folderLabel
+					const Icon = kind === 'file' ? FilePlus2 : FolderOpen
+					const reselect = access.current?.source.reselect
+					const style = layout === 'launch' ? 'bg-background/45 text-primary min-h-12 gap-2 px-5 text-sm font-semibold'
+						: kind === 'file' && layout === 'panel' ? 'bg-brand border-brand text-white' : undefined
+					return (
+						<LocalPicker key={kind} access={access} kind={kind} accept={accept} inputLabel={label} className={cn(buttonClass, style)}>
+							<Icon size={layout === 'launch' ? 18 : 14} />
+							{reselect && allowsKind(reselect, kind) ? '重新' + label : label}
+						</LocalPicker>
+					)
+				})}
 				{refresh && access.current && !access.current.source.reselect && (
 					<LocalButton disabled={access.busy} title='重新读取当前来源' onClick={() => void access.refresh()}>
 						<RefreshCw size={14} aria-hidden='true' /> {refreshLabel}
@@ -128,7 +115,7 @@ export function LocalFileActions({ access, children, accept, fileLabel = '选择
 				)}
 				{children}
 			</div>
-			{!combinedPicker && access.memory !== 'recent' && access.current && !bound && (
+			{access.memory !== 'recent' && access.current && !bound && (
 				<p className='text-secondary max-w-64 truncate text-xs' title={access.current.source.name}>
 					本次打开：{access.current.source.name}
 				</p>
@@ -139,7 +126,7 @@ export function LocalFileActions({ access, children, accept, fileLabel = '选择
 					open: () => void access.openRecent(file), remove: () => void access.removeRecent(file.id)
 				}))} />
 			)}
-			{!combinedPicker && remembered && (
+			{remembered && (
 				<div className='text-secondary flex min-w-0 flex-wrap items-center gap-2 text-xs'>
 					<span className='max-w-56 truncate' title={remembered.handle.name}>
 						已记住：{remembered.handle.name}
@@ -159,7 +146,7 @@ export function LocalFileActions({ access, children, accept, fileLabel = '选择
 			)}
 		</>
 	)
-	if (!compact) return <div className={cn('flex min-w-0 flex-col gap-2', combinedPicker && 'ms-auto')}>{actions}</div>
+	if (!compact) return <div className='flex min-w-0 flex-col gap-2'>{actions}</div>
 	return (
 		<details
 			className='text-primary relative shrink-0'

@@ -11,7 +11,7 @@ try {
 		const page = await context.newPage()
 		page.on('dialog', d => d.accept())
 		await page.goto(baseUrl + '/toolbox/markdown')
-		await page.locator('.cm-content').waitFor()
+		await page.getByRole('button', { name: '打开文件', exact: true }).waitFor()
 		await page.waitForFunction(() => navigator.locks.query().then(({ held }) => held.some(l => l.name.startsWith('markdown-slot:'))))
 		return page
 	}
@@ -25,14 +25,18 @@ try {
 	const names = async page => (await readDrafts(page)).map(row => row.name).sort()
 	const active = await open()
 	await write(active, 'active.md')
-	// Seed pre-upgrade rows to exercise expiration separately from size and count.
+	// Seed draft rows to exercise expiration separately from size and count.
 	const seed = (names, bytes, time) => active.evaluate(([names, bytes, time]) => new Promise((resolve, reject) => {
 		const req = indexedDB.open('markdown-recovery')
 		req.onerror = () => reject(req.error)
 		req.onsuccess = () => {
-			const db = req.result, tx = db.transaction('drafts', 'readwrite')
+			const db = req.result, tx = db.transaction(['drafts', 'summaries'], 'readwrite')
 			const original = new Blob([new Uint8Array(bytes)])
-			names.forEach((name, i) => tx.objectStore('drafts').put({ id: name, name, time: time + i, original, content: new Blob(['text']) }))
+			names.forEach((name, i) => {
+				const info = { id: name, name, time: time + i }
+				tx.objectStore('drafts').put({ ...info, original, content: new Blob(['text']) })
+				tx.objectStore('summaries').put({ ...info, size: 4, bytes: bytes + 4 })
+			})
 			tx.oncomplete = () => { db.close(); resolve() }
 			tx.onabort = () => { db.close(); reject(tx.error) }
 		}
@@ -66,7 +70,7 @@ try {
 	await discard.click()
 	await offers.waitFor({ state: 'detached' })
 	await page.reload()
-	await page.locator('.cm-content').waitFor()
+	await page.getByRole('button', { name: '打开文件', exact: true }).waitFor()
 	assert.deepEqual(await names(page), ['active.md'])
 	await page.close()
 	await active.close()
@@ -75,6 +79,7 @@ try {
 	await context.addInitScript(failDraftWrites)
 	for (let i = 0; i < 12; i++) {
 		const tab = await open()
+		await tab.getByRole('button', {name: '新建文档'}).click()
 		await tab.locator('.cm-content').click()
 		await tab.keyboard.type(' recovered ' + i)
 		await tab.evaluate(() => window.dispatchEvent(new Event('pagehide')))

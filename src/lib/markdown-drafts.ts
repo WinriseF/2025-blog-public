@@ -1,9 +1,11 @@
+import { documentId } from './markdown-id'
 import type { DocumentLocation } from '@/hooks/use-local-document'
 import { fromHandle, type LocalFile } from './local-files/source'
 import { markdownBlob, readMarkdown, Text, type MarkdownFormat } from '@winrisef/markdown-editor/document'
 import type { PendingBlock } from '@winrisef/markdown-editor/block-edit'
 
 export type MarkdownDraft = {
+	bookId?: string
 	id: string
 	time: number
 	name: string
@@ -17,19 +19,27 @@ export type MarkdownDraft = {
 	pending?: PendingBlock
 }
 
+export type DraftSummary = Pick<MarkdownDraft, 'id' | 'name' | 'path' | 'time' | 'bookId'> & { bytes: number; size: number }
+
+function summary(draft: MarkdownDraft): DraftSummary {
+	const {id, name, path, time, bookId} = draft
+	return { id, name, path, time, bookId, bytes: draftBytes(draft), size: draft.content.size }
+}
+
 const maxDrafts = 10
 const maxDraftBytes = 64 * 1024 * 1024
 const maxAge = 30 * 24 * 60 * 60 * 1000
 const retentionLock = 'markdown-draft-retention'
 
 export function watchRemovedDrafts(remove: (ids: string[]) => void) {
+	if (typeof BroadcastChannel === 'undefined') return () => {}
 	const channel = new BroadcastChannel(retentionLock)
 	channel.onmessage = event => remove(event.data)
 	return () => channel.close()
 }
 
 function notifyRemoved(ids: string[]) {
-	if (!ids.length) return
+	if (!ids.length || typeof BroadcastChannel === 'undefined') return
 	const channel = new BroadcastChannel(retentionLock)
 	channel.postMessage(ids)
 	channel.close()
@@ -65,7 +75,7 @@ let session: { id: string; ready: Promise<void> } | undefined
 
 export function draftSession() {
 	if (!session) {
-		const id = crypto.randomUUID()
+		const id = documentId()
 		const ready = holdTabLock(lockPrefix + id).then(() => reserveExitSlot().catch(() => {}))
 		session = { id, ready }
 	}
@@ -82,14 +92,27 @@ function result<T>(request: IDBRequest<T>) {
 let database: Promise<IDBDatabase> | undefined
 function open() {
 	if (!database) {
-		const request = indexedDB.open('markdown-recovery', 1)
-		request.onupgradeneeded = () => request.result.createObjectStore('drafts', { keyPath: 'id' })
+		const request = indexedDB.open('markdown-recovery', 2)
+		request.onupgradeneeded = event => {
+			const db = request.result
+			const summaries = db.createObjectStore('summaries', { keyPath: 'id' })
+			if (!event.oldVersion) db.createObjectStore('drafts', { keyPath: 'id' })
+			else {
+				// Index existing unsaved work without decoding the blobs.
+				const cursor = request.transaction!.objectStore('drafts').openCursor()
+				cursor.onsuccess = () => {
+					if (!cursor.result) return
+					summaries.put(summary(cursor.result.value))
+					cursor.result.continue()
+				}
+			}
+		}
 		database = result(request).catch(error => { database = undefined; throw error })
 	}
 	return database
 }
 
-type ExitDraft = Pick<MarkdownDraft, 'id' | 'time' | 'name' | 'path' | 'sourceId' | 'pending'> & {
+type ExitDraft = Pick<MarkdownDraft, 'id' | 'time' | 'name' | 'path' | 'sourceId' | 'pending' | 'bookId'> & {
 	baseTime?: number
 	from: number
 	to: number
@@ -141,7 +164,7 @@ async function recoverExitBackups(onError: () => void) {
 					const text = base.slice(0, backup.from) + backup.insert + base.slice(backup.to)
 					const content = markdownBlob(Text.of(text.split('\n')), backup)
 					await putDraft({ ...(previous?.sourceId === backup.sourceId ? previous : undefined),
-						id, time: backup.time, sourceId: backup.sourceId, name: backup.name, path: backup.path, pending: backup.pending, content,
+						id, time: backup.time, bookId: backup.bookId, sourceId: backup.sourceId, name: backup.name, path: backup.path, pending: backup.pending, content,
 							format: { bom: backup.bom, newline: backup.newline } })
 				}
 			}
@@ -155,7 +178,7 @@ async function recoverExitBackups(onError: () => void) {
 	return unavailable
 }
 
-export async function listDrafts(onError = () => {}): Promise<MarkdownDraft[]> {
+export async function listDrafts(onError = () => {}): Promise<DraftSummary[]> {
 	await draftSession().ready
 	const unavailable = await recoverExitBackups(onError)
 	const available = await retainDrafts()
@@ -164,7 +187,7 @@ export async function listDrafts(onError = () => {}): Promise<MarkdownDraft[]> {
 
 // The callback may await requests on this transaction. Resolve only after commit.
 async function change<T>(write: (store: IDBObjectStore) => T | Promise<T>): Promise<T> {
-	const tx = (await open()).transaction('drafts', 'readwrite')
+	const tx = (await open()).transaction(['drafts', 'summaries'], 'readwrite')
 	const done = new Promise<void>((resolve, reject) => {
 		tx.oncomplete = () => resolve()
 		tx.onabort = () => reject(tx.error)
@@ -195,9 +218,9 @@ async function retainDrafts(incoming?: MarkdownDraft) {
 		const active = new Set(held?.map(lock => lock.name))
 		const removed: string[] = []
 		const available = await change(async store => {
-			const all: MarkdownDraft[] = await result(store.getAll())
+			const all: DraftSummary[] = await result(store.transaction.objectStore('summaries').getAll())
 			const rows = all.filter(row => row.id !== incoming?.id)
-			let bytes = rows.reduce((sum, row) => sum + draftBytes(row), incoming ? draftBytes(incoming) : 0)
+			let bytes = rows.reduce((sum, row) => sum + row.bytes, incoming ? draftBytes(incoming) : 0)
 			let count = rows.length + Number(!!incoming)
 			const cutoff = Date.now() - maxAge
 			const inactive = rows.filter(row => !active.has(lockPrefix + row.id)).sort((a, b) => b.time - a.time)
@@ -205,12 +228,12 @@ async function retainDrafts(incoming?: MarkdownDraft) {
 				if (oldest.time >= cutoff && count <= maxDrafts && bytes <= maxDraftBytes) break
 				inactive.pop()
 				removed.push(oldest.id)
-				bytes -= draftBytes(oldest)
+				bytes -= oldest.bytes
 				count--
 			}
 			if (incoming && (count > maxDrafts || bytes > maxDraftBytes)) throw new Error('正在编辑的草稿已占满备份空间')
-			for (const id of removed) store.delete(id)
-			if (incoming) store.put(incoming)
+			for (const id of removed) erase(store, id)
+			if (incoming) writeDraft(store, incoming)
 			return inactive
 		})
 		notifyRemoved(removed)
@@ -218,18 +241,43 @@ async function retainDrafts(incoming?: MarkdownDraft) {
 	})
 }
 
+function erase(store: IDBObjectStore, id: string) {
+	store.delete(id)
+	store.transaction.objectStore('summaries').delete(id)
+}
+
+function writeDraft(store: IDBObjectStore, draft: MarkdownDraft) {
+	store.put(draft)
+	store.transaction.objectStore('summaries').put(summary(draft))
+}
+
+export async function loadDraft(item: DraftSummary): Promise<MarkdownDraft> {
+	const store = (await open()).transaction('drafts').objectStore('drafts')
+	const draft: MarkdownDraft | undefined = await result(store.get(item.id))
+	if (!draft || draft.time !== item.time) throw new Error('草稿已被处理，请刷新书架')
+	return draft
+}
+
+// Release the working copy as an independent recovery point before reusing the tab.
+export function parkDraft(draft: MarkdownDraft) {
+	return change(store => {
+		writeDraft(store, { ...draft, id: documentId() })
+		erase(store, draft.id)
+	})
+}
+
 export const putDraft = (draft: MarkdownDraft) => retainDrafts(draft)
-export const removeDraft = (id: string) => change(store => { store.delete(id) })
+export const removeDraft = (id: string) => change(store => erase(store, id))
 
 // Recheck ownership and consume this exact version. Two recovery panels can show the same orphan.
-export function consumeDraft(draft: MarkdownDraft, copy?: MarkdownDraft) {
+export function consumeDraft(draft: DraftSummary | MarkdownDraft, copy?: MarkdownDraft) {
 	return navigator.locks.request(lockPrefix + draft.id, { ifAvailable: true }, async lock => {
 		if (!lock) throw new Error('该草稿正在其他标签页编辑')
 		await navigator.locks.request(retentionLock, () => change(async store => {
 			const previous: MarkdownDraft | undefined = await result(store.get(draft.id))
 			if (previous?.time !== draft.time) throw new Error('该草稿已被处理，请刷新页面')
-			if (copy) store.put(copy)
-			store.delete(draft.id)
+			if (copy) writeDraft(store, copy)
+			erase(store, draft.id)
 		}))
 		notifyRemoved([draft.id])
 	})

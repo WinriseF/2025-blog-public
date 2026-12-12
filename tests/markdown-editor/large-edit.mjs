@@ -10,7 +10,7 @@ try {
 	const page = await browser.newPage({ viewport: { width: 1510, height: 922 } })
 	await page.goto(baseUrl + '/toolbox/markdown')
 	const editor = page.getByRole('textbox', { name: 'Markdown 正文' })
-	await editor.waitFor()
+	await page.getByRole('button', { name: '打开文件', exact: true }).waitFor()
 	await page.getByLabel('选择文件', { exact: true }).setInputFiles(file)
 	await page.waitForFunction(n => document.querySelector('.cm-content')?.cmTile.root.view.state.doc.lines >= n, number)
 	const original = await editor.evaluate((root, n) => {

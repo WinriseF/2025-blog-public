@@ -1,6 +1,6 @@
 // Real structured-cloned handles, using OPFS fixtures instead of automating OS pickers.
 import assert from 'node:assert/strict'
-import { chooseMarkdownAction } from '../markdown-editor/toolbar.mjs'
+import { chooseMarkdownAction, selectMarkdownFile, dropMarkdown } from '../markdown-editor/toolbar.mjs'
 import { readFileSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -46,15 +46,13 @@ async function replaceMarkdown(source) {
 }
 const errors = []
 page.on('pageerror', error => errors.push(error.message))
-const go = async (tool, label = tool === 'markdown' ? '选择' : '选择目录') => {
+const go = async (tool, label = tool === 'markdown' ? '打开文件' : '选择目录') => {
 	await page.goto(baseUrl + '/toolbox/' + tool)
 	await page.getByRole('button', { name: label, exact: true }).waitFor()
 	await page.waitForFunction(label => Array.from(document.querySelectorAll('button')).some(button => button.textContent.trim() === label && !button.disabled), label)
 }
 const pickFolder = () => page.getByRole('button', { name: '选择目录', exact: true }).click()
 const pickerButton = page.getByRole('button', { name: '选择', exact: true })
-const chooseMarkdown = name => chooseMarkdownAction(page, name, '选择')
-const waitPicker = () => page.waitForFunction(() => [...document.querySelectorAll('button')].some(button => button.textContent.trim() === '选择' && !button.disabled))
 const saved = tool =>
 	page.evaluate(
 		tool =>
@@ -94,7 +92,7 @@ try {
 	await write('markdown/docs/binary.md', [0])
 	await write('markdown/docs/second.md', '# Second\n\n[[first]]')
 	await write('temporary.md', '# Temporary\n')
-	await chooseMarkdown('选择目录')
+	await page.getByRole('button', { name: '打开文件夹' }).click()
 	await fileBrowser.getByRole('button', { name: 'docs', exact: true }).click()
 	await fileBrowser.getByRole('button', { name: 'binary.md', exact: true }).click()
 	const fileError = page.locator('[data-sonner-toast][data-type="error"]')
@@ -107,9 +105,9 @@ try {
 	await markdownEditor.locator('[data-wiki="first"]').click({ modifiers: ['ControlOrMeta'] })
 	await markdownHeading('First').waitFor()
 	assert.equal(await page.evaluate(() => getComputedStyle(document.scrollingElement).scrollBehavior), 'auto', 'editor scroll anchor corrections must be immediate')
-	const markdownSource = await saved('markdown')
-	assert.equal(markdownSource.path, 'docs/first.md')
+	const firstBook = page.getByRole('button', { name: '继续阅读 first.md' })
 	await page.reload()
+	await firstBook.click()
 	await markdownHeading('First').waitFor()
 	await replaceMarkdown('# Saved\n')
 	await chooseMarkdownAction(page, '保存原文件')
@@ -122,35 +120,30 @@ try {
 	assert.equal(raw, '\uFEFF# Saved\r\n')
 	await replaceMarkdown('# Unsaved')
 	page.once('dialog', dialog => dialog.dismiss())
-	await chooseMarkdown('选择文件')
-	await waitPicker()
+	await selectMarkdownFile(page, 'temporary.md', '# Temporary')
 	await markdownHeading('Unsaved').waitFor()
-	assert.equal((await saved('markdown')).id, markdownSource.id)
+	assert.equal(await markdownHeading('Unsaved').count(), 1)
 	page.once('dialog', dialog => dialog.accept())
 	await chooseMarkdownAction(page, '刷新')
 	await markdownHeading('Saved').waitFor()
 	await page.evaluate(() => sessionStorage.setItem('test-permission', 'prompt'))
 	await page.reload()
-	await markdownHeading('Markdown 查看器').waitFor()
-	await chooseMarkdown('恢复访问')
+	await firstBook.waitFor()
+	assert.equal(await markdownEditor.count(), 0)
+	await firstBook.click()
 	await markdownHeading('Saved').waitFor()
-	await chooseMarkdown('解绑')
-	await waitPicker()
-	assert.equal(await saved('markdown'), null)
-	await markdownHeading('Saved').waitFor()
+	assert.equal(await page.evaluate(() => sessionStorage.getItem('test-permission')), 'granted')
 	await page.getByRole('button', { name: '浏览文件' }).click()
 	await fileBrowser.getByRole('button', { name: 'docs', exact: true }).click()
 	await fileBrowser.getByRole('button', { name: 'second.md', exact: true }).click()
+	await markdownHeading('Second').waitFor()
 	await write('other/docs/first.md', '# 同名文件')
-	await page.evaluate(() => window.folderFixture = 'other')
-	await chooseMarkdown('选择目录')
+	await dropMarkdown(page, { directory: 'other' })
+	await fileBrowser.waitFor()
 	await page.getByRole('button', { name: '浏览文件', exact: true }).click()
 	await markdownEditor.locator('[data-wiki="first"]').click({ modifiers: ['ControlOrMeta'] })
 	await markdownHeading('Saved').waitFor()
-	await chooseMarkdown('解绑')
-	await waitPicker()
-	assert.equal(await saved('markdown'), null)
-	console.log('Markdown: saved handle, last path, restore permission, BOM/CRLF save, draft guard, forget')
+	console.log('Markdown: saved handle, last path, restore permission, BOM/CRLF save, draft guard, shelf')
 
 	await go('codex-session')
 	await write('codex-session/2026/a.jsonl', log)
@@ -390,9 +383,7 @@ try {
 	await fileBrowser.getByRole('button', { name: 'file-2047.md', exact: true }).click()
 	await markdownHeading('Fallback').waitFor()
 	assert.equal(await saved('markdown'), null)
-	await pickerButton.click()
-	await page.getByRole('menuitem', { name: '重新选择目录', exact: true }).waitFor()
-	await pickerButton.click()
+	assert.equal(await pickerButton.count(), 0)
 	await page.getByRole('button', { name: '更多操作' }).click()
 	assert.equal(await page.getByRole('menuitem', { name: '刷新', exact: true }).count(), 0)
 	await page.keyboard.press('Escape')
@@ -404,9 +395,10 @@ try {
 	})
 	await markdownHeading('Dropped').waitFor()
 	await page.evaluate(() => { window.showOpenFilePicker = undefined })
+	await page.getByRole('button', { name: '返回书架' }).click()
 	const [chooser] = await Promise.all([
 		page.waitForEvent('filechooser'),
-		chooseMarkdown('重新选择文件')
+		page.getByRole('button', { name: '打开文件', exact: true }).click()
 	])
 	await chooser.setFiles({ name: 'dragged.md', mimeType: 'text/markdown', buffer: Buffer.from('# 新内容\n') })
 	await markdownHeading('新内容').waitFor()
@@ -414,16 +406,14 @@ try {
 	assert.equal(download.suggestedFilename(), 'dragged.md')
 	assert.equal(readFileSync(await download.path(), 'utf8'), '# 新内容\n')
 	await page.reload()
-	await chooseMarkdown('选择文件')
+	await page.getByRole('button', { name: '打开文件', exact: true }).click()
 	await markdownHeading('Temporary').waitFor()
-	assert.equal((await saved('markdown')).name, 'temporary.md')
 	await page.reload()
+	await page.getByRole('button', { name: '继续阅读 temporary.md' }).click()
 	await markdownHeading('Temporary').waitFor()
-	await write('invalid.md', [0])
-	await page.evaluate(() => { window.fixtureName = 'invalid.md' })
-	await chooseMarkdown('选择文件')
+	await selectMarkdownFile(page, 'invalid.md', '\0')
 	await page.locator('[data-sonner-toast][data-type="error"]').filter({ hasText: '二进制文件无法在线编辑' }).waitFor()
-	assert.equal((await saved('markdown')).name, 'temporary.md')
+	assert.equal(await page.getByRole('heading', { name: 'temporary.md' }).count(), 1)
 	await markdownHeading('Temporary').waitFor()
 	console.log('File drops and direct single-file handle persistence')
 
@@ -492,8 +482,12 @@ try {
 	const letter = '> 来信\n>\n> > 信中夹着另一封信\n>\n> — 海边的读者\n\n> 清单\n>\n> - [x] 收到回信\n> - [ ] 寄出书签'
 	const checklist = '## 表格\n\n| 甲 | 乙 |\n|---|---|\n|1|2|\n\n' + letter + '\n\n## 出发前\n\n- [x] 上一项\n- [ ] 目标行\n- [ ] 下一项\n\n## 记录\n\n> 引用'
 	await replaceMarkdown(checklist)
+	// Do not measure click targets through transient menus or the previous error toast.
+	await page.getByRole('menu').waitFor({ state: 'hidden' })
+	await page.locator('[data-sonner-toast][data-type="error"]').waitFor({ state: 'hidden' })
 	for (const width of [1280, 390]) {
 		await page.setViewportSize({width, height:840})
+		await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
 		for (const text of ['信中夹着另一封信', '— 海边的读者', '收到回信', '寄出书签', '目标行']) {
 			const row = markdownEditor.locator('.cm-line').filter({hasText:text})
 			await row.evaluate(el => el.scrollIntoView({block:'center', behavior:'instant'}))
@@ -568,7 +562,7 @@ try {
 	const imageUrl = 'data:image/svg+xml;base64,' + Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"/>').toString('base64')
 	const imageSource = `![内联](${imageUrl})\n\n[![引用][图]](#tables)\n\n[图]:\n  <${imageUrl}>\n  "图片标题"\n\n后文\n\n## 数据 {#tables}`
 	page.once('dialog', dialog => dialog.accept())
-	await page.getByLabel('选择文件', { exact: true }).setInputFiles({ name: 'images.md', mimeType: 'text/markdown', buffer: Buffer.from(imageSource) })
+	await selectMarkdownFile(page, 'images.md', imageSource)
 	const pictures = markdownEditor.locator('img[alt="内联"], img[alt="引用"]')
 	await pictures.nth(1).waitFor()
 	assert.deepEqual(await pictures.evaluateAll(nodes => nodes.map(node => node.getAttribute('src'))), [imageUrl, imageUrl])
@@ -595,7 +589,7 @@ try {
 	const alerts = titles.map(type => `> [!${type.toUpperCase()}]\n> **正文**`).join('\n\n')
 	const quotes = alerts + '\n\n> 普通引用\n> [!TIP]\n\n> [!OTHER]\n\n~~~text\n> [!NOTE]\n~~~'
 	page.once('dialog', dialog => dialog.accept())
-	await page.getByLabel('选择文件', { exact: true }).setInputFiles({ name: 'alerts.md', mimeType: 'text/markdown', buffer: Buffer.from(quotes) })
+	await selectMarkdownFile(page, 'alerts.md', quotes)
 	const labels = markdownEditor.locator('.md-alert-label')
 	await labels.last().waitFor()
 	assert.deepEqual(await labels.allTextContents(), titles)
@@ -612,7 +606,7 @@ try {
 	const chart = '~~~mermaid\nsequenceDiagram\n读者->>书屋: 借阅\n~~~'
 	const note = '# 记录\n\n<details>\n<summary>便签</summary>\n\n**晚潮过后**\n\n~~~html\n</details>\n~~~\n\n- 蓝书签\n- 白书签\n\n<details open><summary>附言</summary>记得关窗</details>\n\n</details>\n\n后文\n\n' + chart + '\n\n远处的段落'.repeat(200)
 	page.once('dialog', dialog => dialog.accept())
-	await page.getByLabel('选择文件', { exact: true }).setInputFiles({ name: 'note.md', mimeType: 'text/markdown', buffer: Buffer.from(note) })
+	await selectMarkdownFile(page, 'note.md', note)
 	const disclosure = markdownEditor.locator('details').filter({ has: page.locator('summary', { hasText: '便签' }) })
 	await disclosure.waitFor()
 	assert.equal(await disclosure.locator('strong').isVisible(), false)
@@ -647,7 +641,7 @@ try {
 		await route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="280" height="100"/>' })
 	})
 	const content = `标记 ![灯](${baseUrl}/caret-test.svg) 结束\n\n普通行内代码 \`tide\`。\n\n带语言名的围栏\n\n~~~js\nfunction nextBook() {\n  return 1\n}\n~~~\n\n后文`
-	await page.getByLabel('选择文件', { exact: true }).setInputFiles({ name: 'caret.md', mimeType: 'text/markdown', buffer: Buffer.from(content) })
+	await selectMarkdownFile(page, 'caret.md', content)
 	const intro = markdownEditor.getByText('带语言名的围栏', { exact: true })
 	await intro.click()
 	const beforeImage = await intro.boundingBox()
@@ -669,7 +663,7 @@ try {
 
 	const dialects = '# 书架\n\n[TOC]\n\n潮线\n: 第一种解释\n: **第二种解释**\n\nEPUB 与 EPUB2\n\n*[EPUB]: Electronic Publication\n\n==高亮==，H~2~O、x^2^、~~旧~~、:books:、:unknown_emoji:。\n\n[[手册]]、[[手册|别名]]、#书屋/值班\n\n### 窗边的灯 {#lamp .quiet}\n\n~~~text\n[TOC] :books: ==字面量== EPUB\n~~~'
 	page.once('dialog', dialog => dialog.accept())
-	await page.getByLabel('选择文件', { exact: true }).setInputFiles({ name: 'dialects.md', mimeType: 'text/markdown', buffer: Buffer.from(dialects) })
+	await selectMarkdownFile(page, 'dialects.md', dialects)
 	const toc = markdownEditor.getByRole('navigation', { name: '文章目录' })
 	await toc.waitFor()
 	assert.deepEqual(await markdownEditor.locator('dt, dd').allTextContents(), ['潮线', '第一种解释', '第二种解释'])
@@ -712,7 +706,7 @@ try {
 	const chapters = Array.from({ length: 1499 }, (_, i) => '## 章节 ' + (i + 1) + '\n\n' + '观测记录。'.repeat(36))
 	const longNote = '# 全书\n\n[跳到文末][尾标]\n\n[TOC]\n\n' + chapters.join('\n\n') + '\n\n### 末节 {#附录}\n\n[尾标]: #%E9%99%84%E5%BD%95'
 	page.once('dialog', dialog => dialog.accept())
-	await page.getByLabel('选择文件', { exact: true }).setInputFiles({ name: '长目录.md', mimeType: 'text/markdown', buffer: Buffer.from(longNote) })
+	await selectMarkdownFile(page, '长目录.md', longNote)
 	await toc.getByRole('button', { name: '末节', exact: true }).waitFor({ state: 'attached' })
 	assert.equal(await toc.locator('li').count(), 1501)
 	const tabs = context.pages().length

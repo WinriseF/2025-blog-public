@@ -31,7 +31,7 @@ const tools = [
 	{
 		href: '/toolbox/markdown',
 		label: 'Markdown 查看器',
-		desc: '本地预览 .md 文件',
+		desc: '本地阅读与编辑',
 		tone: 'from-amber-300/20 via-lime-200/10 to-transparent',
 		icon: FileText
 	},

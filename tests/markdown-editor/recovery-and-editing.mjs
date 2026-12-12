@@ -2,7 +2,7 @@
 import { waitForDraft, failDraftWrites } from './draft-helpers.mjs'
 import assert from 'node:assert/strict'
 import { chromium, baseUrl } from '../database/browser-helpers.mjs'
-import { chooseMarkdownAction, selectMarkdownFile, downloadMarkdown } from './toolbar.mjs'
+import { openFromShelf, chooseMarkdownAction, selectMarkdownFile, downloadMarkdown } from './toolbar.mjs'
 
 const browser = await chromium.launch({ channel: 'chrome' })
 async function open(context) {
@@ -10,6 +10,7 @@ async function open(context) {
 	page.setDefaultTimeout(8000)
 	page.on('dialog', dialog => dialog.accept())
 	await page.goto(baseUrl + '/toolbox/markdown')
+	await page.getByRole('button', { name: '新建文档' }).click()
 	await page.locator('.cm-content').waitFor()
 	return page
 }
@@ -63,7 +64,7 @@ try {
 			await writer.write(text)
 			await writer.close()
 		}, diskText)
-		await chooseMarkdownAction(page, '选择文件', '选择')
+		await openFromShelf(page)
 		await page.getByText('END', { exact: true }).click()
 		await page.keyboard.press('End')
 		if (previous) {

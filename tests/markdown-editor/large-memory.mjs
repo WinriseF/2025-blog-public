@@ -9,9 +9,9 @@ try {
 	const page = await browser.newPage({ viewport: { width: 1250, height: 800 } })
 	const cdp = await page.context().newCDPSession(page)
 	await page.goto(baseUrl + '/toolbox/markdown')
-	await page.locator('.cm-content').waitFor()
+	await page.getByRole('button', { name: '打开文件', exact: true }).waitFor()
 	await page.getByLabel('选择文件', { exact: true }).setInputFiles(file)
-	await page.waitForFunction(() => document.querySelector('.cm-content').cmTile.root.view.viewState.scaler.scale < 1)
+	await page.waitForFunction(() => document.querySelector('.cm-content')?.cmTile.root.view.viewState.scaler.scale < 1)
 	const total = await page.locator('.cm-content').evaluate(root => root.cmTile.root.view.state.doc.lines)
 	const targets = [Math.min(680000, Math.floor(total / 2)), Math.min(1200000, total), 1]
 	const samples = []

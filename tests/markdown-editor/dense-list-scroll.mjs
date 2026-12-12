@@ -9,7 +9,7 @@ const watchdog = setTimeout(() => browser.close(), 45000)
 try {
 	const page = await browser.newPage({ viewport: { width: 1682, height: 896 } })
 	await page.goto(baseUrl + '/toolbox/markdown')
-	await page.locator('.cm-content').waitFor()
+	await page.getByRole('button', { name: '打开文件', exact: true }).waitFor()
 	await page.getByLabel('选择文件', { exact: true }).setInputFiles(file)
 	await page.waitForFunction(() => document.querySelector('.cm-content')?.cmTile.root.view.state.doc.lines > 10000)
 	for (const fraction of [0.012, 0.017, 0.98, 0.012, 0.55]) {

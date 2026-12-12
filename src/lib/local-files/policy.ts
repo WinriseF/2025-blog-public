@@ -1,10 +1,10 @@
 export type InputMode = 'file' | 'directory' | 'mixed'
-type MemoryMode = 'recent' | 'directory' | 'prefer-directory'
+type MemoryMode = 'recent' | 'directory' | 'library'
 
 export const localTools = {
 	database: { input: 'file', memory: 'recent' },
 	'version-control': { input: 'directory', memory: 'recent' },
-	markdown: { input: 'mixed', memory: 'prefer-directory' },
+	markdown: { input: 'mixed', memory: 'library' },
 	'codex-session': { input: 'mixed', memory: 'directory' }
 } as const satisfies Record<string, { input: InputMode; memory: MemoryMode }>
 
@@ -20,6 +20,6 @@ export function requireInput(input: InputMode, kind: EntryKind, count = 1) {
 	throw new Error(input === 'directory' ? '请选择或拖入一个文件夹。' : '请一次选择或拖入一个文件，不支持目录。')
 }
 
-export function bindsHandle(memory: MemoryMode, kind: EntryKind, previous?: EntryKind) {
-	return memory !== 'recent' && (kind === 'directory' || (memory === 'prefer-directory' && previous !== 'directory'))
+export function bindsHandle(memory: MemoryMode, kind: EntryKind) {
+	return memory === 'directory' && kind === 'directory'
 }

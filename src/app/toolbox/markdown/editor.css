@@ -67,9 +67,33 @@ html[data-time-theme='night'] .md-live.prose hr {
 	padding-right: max(.25rem, env(safe-area-inset-right));
 	padding-bottom: env(safe-area-inset-bottom);
 }
-.md-status > button, .md-status [aria-label="编辑模式"] button { min-height: 32px; }
+.md-status > button, .md-mode button { min-height: 36px; }
 @media (pointer: coarse) {
-	.md-status > button, .md-status [aria-label="编辑模式"] button { min-height: 40px; }
+	.md-status > button, .md-mode button { min-height: 44px; }
+}
+
+.md-mode {
+	--mode-width: 2.75rem;
+	position: relative;
+	display: grid;
+	grid-template-columns: repeat(2, var(--mode-width));
+}
+.md-mode::after {
+	content: '';
+	position: absolute;
+	bottom: 5px;
+	left: calc(var(--mode-width) / 4);
+	width: calc(var(--mode-width) / 2);
+	border-radius: 1px;
+	height: 2px;
+	background: var(--color-brand);
+	pointer-events: none;
+}
+.md-mode[data-source='true']::after {
+	transform: translateX(var(--mode-width));
+}
+@media (prefers-reduced-motion: no-preference) {
+	.md-mode::after { transition: transform .16s ease-out; }
 }
 
 .md-status-panel {

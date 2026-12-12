@@ -1,7 +1,7 @@
 // Exercise the public editor through browser keyboard, clipboard, and file APIs.
 import { waitForDraft } from './draft-helpers.mjs'
 import assert from 'node:assert/strict'
-import { chooseMarkdownAction, selectMarkdownFile, downloadMarkdown } from './toolbar.mjs'
+import { openFromShelf, chooseMarkdownAction, selectMarkdownFile, downloadMarkdown } from './toolbar.mjs'
 import { chromium, baseUrl } from '../database/browser-helpers.mjs'
 
 const browser = await chromium.launch({channel: 'chrome'})
@@ -21,7 +21,7 @@ async function load(source) {
 const download = () => downloadMarkdown(page)
 try {
 	await page.goto(baseUrl + '/toolbox/markdown')
-	await body.waitFor()
+	await page.getByRole('button', { name: '打开文件', exact: true }).waitFor()
 	await load('格式\n\n选中文字')
 	await body.getByText('选中文字').click()
 	await press('End')
@@ -128,7 +128,7 @@ try {
 		await writer.close()
 		window.showOpenFilePicker = async () => [handle]
 	})
-	await chooseMarkdownAction(page, '重新选择文件', '选择')
+	await openFromShelf(page)
 	await body.getByText('恢复测试', {exact:true}).waitFor()
 	await button('编辑公式').click()
 	await tex.fill('x+1')
@@ -173,6 +173,7 @@ try {
 	await chooseMarkdownAction(page, '保存原文件')
 	await page.getByText('已保存到原文件', {exact:true}).waitFor()
 	await page.reload()
+	await button('继续阅读 draft.md').click()
 	await body.getByText('恢复测试', {exact:true}).waitFor()
 	assert.equal(await disk(), '恢复测试\n\n$$\nx+1\n$$')
 	assert.equal(await button('恢复').count(), 0)

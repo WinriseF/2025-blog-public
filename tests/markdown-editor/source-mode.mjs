@@ -13,6 +13,8 @@ try {
 	const toggle = async source => {
 		const button = page.getByRole('button', { name: source ? '原文' : '排版', exact: true })
 		await button.click()
+		assert.equal(await button.getAttribute('aria-pressed'), 'true')
+		assert.equal(await page.getByRole('group', { name: '编辑模式' }).getByRole('button', { pressed: true }).count(), 1)
 		await page.waitForFunction(source => document.querySelector('.md-live').dataset.mode === (source ? 'source' : 'formatted'), source)
 		await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
 	}
@@ -30,7 +32,7 @@ try {
 		assert.deepEqual([s.anchor, s.head], [anchor, head])
 	}
 	await page.goto(baseUrl + '/toolbox/markdown')
-	await body.waitFor()
+	await page.getByRole('button', { name: '打开文件', exact: true }).waitFor()
 	const metadata = '---\nagent:\n  method: GET\ntitle: Example\n---\n\n# Body'
 	await selectMarkdownFile(page, 'metadata.md', metadata)
 	await body.getByRole('heading', { name: 'Body' }).waitFor()

@@ -9,8 +9,9 @@ try {
 	const page = await browser.newPage({ viewport: { width: 1250, height: 800 } })
 	const errors = []
 	page.on('pageerror', error => errors.push(error.message))
+	await page.addInitScript(() => { window.showOpenFilePicker = undefined })
 	await page.goto(baseUrl + '/toolbox/markdown')
-	await page.locator('.cm-content').waitFor()
+	await page.getByRole('button', { name: '打开文件', exact: true }).waitFor()
 	await page.getByLabel('选择文件', { exact: true }).setInputFiles(file)
 	await page.waitForFunction(() => document.querySelector('.cm-content')?.cmTile.root.view.viewState.scaler.scale < 1)
 
@@ -81,6 +82,22 @@ try {
 	}
 	assert.ok(frames.filter(frame => frame.range).length > 30, 'Expected samples of visible editor content')
 	assert.ok(worst < 10, `Content jumped ${worst} source lines at a stationary scroll offset`)
+	const currentLine = () => page.locator('.cm-content').evaluate(el => {
+		const view = el.cmTile.root.view
+		return view.state.doc.lineAt(view.posAtCoords({x:el.getBoundingClientRect().left + 2, y:1}, false)).number
+	})
+	const before = await currentLine()
+	await page.getByRole('button', {name:'回到书架'}).click()
+	const [picker] = await Promise.all([
+		page.waitForEvent('filechooser'),
+		page.getByRole('button', {name:/^继续阅读 /}).click()
+	])
+	await picker.setFiles(file)
+	await page.waitForFunction(() => document.querySelector('.cm-content')?.cmTile.root.view.viewState.scaler.scale < 1)
+	await page.waitForTimeout(1200)
+	const after = await currentLine()
+	console.log('Restored compressed source line', before, '->', after)
+	assert.ok(Math.abs(after-before) < 10)
 	assert.deepEqual(errors, [])
 	console.log(`Checked ${frames.length} frames. Largest stationary jump was ${worst} source lines.`)
 } finally {

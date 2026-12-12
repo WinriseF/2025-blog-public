@@ -63,7 +63,7 @@ export function useLocalFiles<T extends LocalTool>(
 		if (source.kind === 'directory' && source.handle) for await (const _ of source.entries()) break
 
 		let binding: SavedSource | undefined
-		if (reason === 'select' && handle && bindsHandle(memory, handle.kind, saved?.handle.kind)) {
+		if (reason === 'select' && handle && bindsHandle(memory, handle.kind)) {
 			const same = saved && await handle.isSameEntry(saved.handle).catch(() => false)
 			binding = same ? { ...saved, handle } : { id: crypto.randomUUID(), handle }
 			workspace = { source, savedId: binding.id, path: binding.path }
@@ -96,6 +96,7 @@ export function useLocalFiles<T extends LocalTool>(
 
 	useEffect(() => {
 		void run(async signal => {
+			if (memory === 'library') return
 			let last: SavedSource | undefined
 			if (memory === 'recent') {
 				const files = await loadRecentFiles(tool)

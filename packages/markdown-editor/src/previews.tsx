@@ -1,3 +1,4 @@
+import type { Text } from '@codemirror/state'
 import { Decoration } from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
 import { InlineHtml, sanitizeMarkdownHtml } from './safe-html'
@@ -50,14 +51,26 @@ type Renderers = {
 	markdown: (source: string) => ReactNode
 }
 export function renderedMarkdown(render: Renderers): MarkdownFeature {
+	// Virtual scrolling replaces widgets. Keep disclosure state with its immutable
+	// source document, without retaining old documents or ordinary HTML blocks.
+	const disclosures = new WeakMap<Text, Map<number, ReactNode>>()
 	const article: NodeRule = (node, d, to) => {
 		const range = { from: node.from, to }
 		const raw = d.text(range)
 		const refs = Object.entries(d.links)
 			.map(([id, ref]) => '[' + id + ']: <' + ref.href + '>')
 			.join('\n')
+		const doc = d.state.doc
 		let content: ReactNode
-		preview(range, d, () => (content ??= render.markdown(raw + (refs ? '\n\n' + refs : ''))), { rawOnFocus: true, key: raw + '\n' + refs })
+		function renderBlock() {
+			const source = raw + (refs ? '\n\n' + refs : '')
+			if (!/<details[\s>]/i.test(raw)) return content ??= render.markdown(source)
+			let blocks = disclosures.get(doc)
+			if (!blocks) disclosures.set(doc, blocks = new Map())
+			if (!blocks.has(range.from)) blocks.set(range.from, render.markdown(source))
+			return blocks.get(range.from)
+		}
+		preview(range, d, renderBlock, { rawOnFocus: true, key: raw + '\n' + refs })
 		return false
 	}
 	return {

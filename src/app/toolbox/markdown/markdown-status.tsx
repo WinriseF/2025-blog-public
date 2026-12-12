@@ -1,8 +1,10 @@
 'use client'
 
 import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useReadingProgress } from '@/hooks/use-reading-progress'
+import type { Book } from '@/lib/markdown-library'
 import { createPortal } from 'react-dom'
-import { ChevronRight, Info, ListTree } from 'lucide-react'
+import { ChevronRight, Info, Library, ListTree } from 'lucide-react'
 import { markdownStatistics, type Text } from '@winrisef/markdown-editor/document'
 import { goToHeading, loadDocumentOutline, type OutlineEntry, type EditorView } from '@winrisef/markdown-editor/outline'
 
@@ -104,28 +106,62 @@ function OutlineList({ view, doc, close }: { view: EditorView; doc: Text; close:
 	</>
 }
 
-type StatusProps = { markdown: Text; bom?: boolean; cursorLine: number; source: boolean; switchMode: (source: boolean) => void; getView: () => EditorView | null }
+const editorModes = [
+	{ label: '排版', source: false },
+	{ label: '原文', source: true }
+]
+
+type StatusProps = {
+	progress: React.RefObject<(() => void) | null>
+	onBack: () => void
+	book?: Book
+	anchor?: string
+	markdown: Text
+	bom?: boolean
+	cursorLine: number
+	source: boolean
+	switchMode: (source: boolean) => void
+	getView: () => EditorView | null
+}
 
 type Panel = { name: '目录'; view: EditorView } | { name: '文档信息' }
 
-export function MarkdownStatus({ markdown, bom, cursorLine, source, switchMode, getView }: StatusProps) {
+export function MarkdownStatus({ progress, onBack, book, anchor, markdown, bom, cursorLine, source, switchMode, getView }: StatusProps) {
+	useReadingProgress(progress, book, getView, anchor)
 	const [panel, setPanel] = useState<Panel | null>(null)
 	const root = useRef<HTMLElement>(null)
 	const trigger = useRef<HTMLButtonElement | null>(null)
 	useEffect(() => {
 		if (!panel) return
-		const dismiss = (e: PointerEvent) => { if (!root.current?.contains(e.target as Node)) setPanel(null) }
-		const escape = (e: KeyboardEvent) => { if (e.key === 'Escape') { setPanel(null); trigger.current?.focus({ preventScroll: true }) } }
+		const dismiss = (e: PointerEvent) => {
+			if (!root.current?.contains(e.target as Node)) setPanel(null)
+		}
+		const escape = (e: KeyboardEvent) => {
+			if (e.key === 'Escape') {
+				setPanel(null)
+				trigger.current?.focus({ preventScroll: true })
+			}
+		}
 		document.addEventListener('pointerdown', dismiss)
 		document.addEventListener('keydown', escape)
-		return () => { document.removeEventListener('pointerdown', dismiss); document.removeEventListener('keydown', escape) }
+		return () => {
+			document.removeEventListener('pointerdown', dismiss)
+			document.removeEventListener('keydown', escape)
+		}
 	}, [panel])
 	const deferred = useDeferredValue(markdown)
 	const { words, characters } = useMemo(() => markdownStatistics(deferred), [deferred])
-	const details = <>
-		<span title="光标位置 / 总行数">行数 {cursorLine.toLocaleString('zh-CN')}/{markdown.lines.toLocaleString('zh-CN')}</span>
-		<span>字数 {words.toLocaleString('zh-CN')}</span><span>字符数 {characters.toLocaleString('zh-CN')}</span><span>{bom ? 'UTF-8 BOM' : 'UTF-8'}</span>
-	</>
+	const line = cursorLine.toLocaleString('zh-CN')
+	const details = (
+		<>
+			<span title='光标位置 / 总行数'>
+				行数 {line}/{markdown.lines.toLocaleString('zh-CN')}
+			</span>
+			<span>字数 {words.toLocaleString('zh-CN')}</span>
+			<span>字符数 {characters.toLocaleString('zh-CN')}</span>
+			<span>{bom ? 'UTF-8 BOM' : 'UTF-8'}</span>
+		</>
+	)
 	function toggle(name: Panel['name'], button: HTMLButtonElement) {
 		trigger.current = button
 		if (panel?.name === name) setPanel(null)
@@ -135,18 +171,61 @@ export function MarkdownStatus({ markdown, bom, cursorLine, source, switchMode, 
 			if (view) setPanel({ name, view })
 		}
 	}
-	return createPortal(<footer ref={root} aria-label="文档统计" className="md-status border-border bg-article text-secondary fixed right-0 bottom-0 z-40 flex max-w-full items-center gap-1 whitespace-nowrap rounded-tl-lg border-t border-l px-1 text-xs tabular-nums backdrop-blur-md">
-		{panel && <section aria-label={panel.name} className="md-status-panel border-border text-primary absolute right-0 bottom-full mb-1 w-[min(16rem,calc(100vw-1rem))] whitespace-normal rounded-lg border p-1 text-sm">
-			{panel.name === '目录' ? <OutlineList view={panel.view} doc={markdown} close={() => setPanel(null)} /> : <div className="grid gap-1 px-1 pb-1">{details}</div>}
-		</section>}
-		<button type="button" aria-label="目录" aria-expanded={panel?.name === '目录'} title="目录" className="grid w-9 shrink-0 place-items-center rounded aria-expanded:bg-brand/10 aria-expanded:text-brand" onClick={e => toggle('目录', e.currentTarget)}><ListTree aria-hidden size={17} /></button>
-		<div role="group" aria-label="编辑模式" className="flex rounded border border-border">
-			{(['排版', '原文'] as const).map((label, i) => <button key={label} aria-pressed={source === (i === 1)} className="rounded px-2 aria-pressed:bg-brand/15 aria-pressed:text-brand"
-				onPointerDown={e => e.preventDefault()} onClick={() => { setPanel(null); switchMode(i === 1) }}>{label}</button>)}
-		</div>
-		<div className="hidden items-center gap-2 px-1 min-[900px]:flex">{details}</div>
-		<button type="button" aria-label="文档信息" aria-expanded={panel?.name === '文档信息'} className="flex items-center gap-1 px-1.5 min-[900px]:hidden" onClick={e => toggle('文档信息', e.currentTarget)}>
-			<span className="max-[360px]:hidden">第 {cursorLine.toLocaleString('zh-CN')} 行</span><Info size={14} />
-		</button>
-	</footer>, document.body)
+	return createPortal(
+		<footer
+			ref={root}
+			aria-label='文档统计'
+			className='md-status border-border bg-article text-secondary fixed right-0 bottom-0 z-40 flex max-w-full items-center gap-1 rounded-tl-lg border-t border-l px-1 text-xs whitespace-nowrap tabular-nums backdrop-blur-md'>
+			{panel && (
+				<section
+					aria-label={panel.name}
+					className='md-status-panel border-border text-primary absolute right-0 bottom-full mb-1 w-[min(16rem,calc(100vw-1rem))] rounded-lg border p-1 text-sm whitespace-normal'>
+					{panel.name === '目录' ? (
+						<OutlineList view={panel.view} doc={markdown} close={() => setPanel(null)} />
+					) : (
+						<div className='grid gap-1 px-1 pb-1'>{details}</div>
+					)}
+				</section>
+			)}
+			<button type='button' aria-label='回到书架' title='回到书架' className='hover:text-brand grid w-9 shrink-0 place-items-center rounded' onClick={onBack}>
+				<Library aria-hidden size={17} />
+			</button>
+			<button
+				type='button'
+				aria-label='目录'
+				aria-expanded={panel?.name === '目录'}
+				title='目录'
+				className='aria-expanded:bg-brand/10 aria-expanded:text-brand grid w-9 shrink-0 place-items-center rounded'
+				onClick={e => toggle('目录', e.currentTarget)}>
+				<ListTree aria-hidden size={17} />
+			</button>
+			<div role='group' aria-label='编辑模式' className='md-mode' data-source={source}>
+				{editorModes.map(mode => (
+					<button
+						key={mode.label}
+						type='button'
+						aria-pressed={source === mode.source}
+						className='hover:text-primary aria-pressed:text-brand rounded font-medium transition-colors motion-reduce:transition-none'
+						onPointerDown={event => event.preventDefault()}
+						onClick={() => {
+							setPanel(null)
+							switchMode(mode.source)
+						}}>
+						{mode.label}
+					</button>
+				))}
+			</div>
+			<div className='hidden items-center gap-2 px-1 min-[900px]:flex'>{details}</div>
+			<button
+				type='button'
+				aria-label='文档信息'
+				aria-expanded={panel?.name === '文档信息'}
+				className='flex items-center gap-1 px-1.5 min-[900px]:hidden'
+				onClick={e => toggle('文档信息', e.currentTarget)}>
+				<span className='max-[360px]:hidden'>第 {line} 行</span>
+				<Info size={14} />
+			</button>
+		</footer>,
+		document.body
+	)
 }

@@ -5,22 +5,22 @@ import { useState } from 'react'
 import { useLocalFiles, type LocalWorkspace, type SourceGuard } from './use-local-files'
 import { canRenameFile, fileAt, renameLocalFile, supportsPicker, type LocalFile } from '@/lib/local-files/source'
 
-type Selection = { workspace: LocalWorkspace; path: string; entry: LocalFile }
+export type DocumentSelection = { workspace: LocalWorkspace; path: string; entry: LocalFile }
 
-export type DocumentLocation = { selected: Selection | null; current: LocalWorkspace | null }
+export type DocumentLocation = { selected: DocumentSelection | null; current: LocalWorkspace | null }
 
 export function useLocalDocument(
-	onFile: (file: File, entry: LocalFile, signal: AbortSignal, anchor?: string) => Promise<void>,
+	onFile: (file: File, selection: DocumentSelection, signal: AbortSignal, anchor?: string) => Promise<void>,
 	guard: SourceGuard,
 	resume?: DocumentLocation
 ) {
-	const [selected, setSelected] = useState<Selection | null>(resume?.selected ?? null)
+	const [selected, setSelected] = useState<DocumentSelection | null>(resume?.selected ?? null)
 	const [browsing, setBrowsing] = useState(false)
 
 	async function read(workspace: LocalWorkspace, path: string, entry: LocalFile, signal: AbortSignal, anchor?: string) {
 		const file = await entry.getFile()
 		signal.throwIfAborted()
-		await onFile(file, entry, signal, anchor)
+		await onFile(file, { workspace, path, entry }, signal, anchor)
 		signal.throwIfAborted()
 		setSelected({ workspace, path, entry })
 		setBrowsing(false)

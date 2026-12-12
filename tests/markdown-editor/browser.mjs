@@ -1,6 +1,6 @@
 // Run against next dev or next start. All writable files live in an isolated browser context.
 import assert from 'node:assert/strict'
-import { chooseMarkdownAction, selectMarkdownFile, downloadMarkdown } from './toolbar.mjs'
+import { dropMarkdown, openFromShelf, chooseMarkdownAction, selectMarkdownFile, downloadMarkdown } from './toolbar.mjs'
 import { readFileSync } from 'node:fs'
 import { chromium, webkit, baseUrl } from '../database/browser-helpers.mjs'
 
@@ -17,7 +17,6 @@ const errors = []
 context.on('weberror', event => errors.push(event.error().message))
 const editor = page.getByRole('textbox', { name: 'Markdown 正文', exact: true })
 const button = (name, p = page) => p.getByRole('button', { name, exact: true })
-const choose = (name, p = page) => chooseMarkdownAction(p, name, '选择')
 async function load(name, content, p = page) {
 	await selectMarkdownFile(p, name + '.md', content)
 	await p.getByRole('textbox', { name: 'Markdown 正文', exact: true }).getByText(name, { exact: true }).first().waitFor()
@@ -26,8 +25,9 @@ const download = (p = page) => downloadMarkdown(p)
 try {
 	await page.goto(baseUrl + '/toolbox')
 	await page.locator('a[href="/toolbox/markdown"]').first().click()
+	await button('新建文档').click()
 	await editor.waitFor()
-	await page.waitForFunction(() => [...document.querySelectorAll('button')].some(b => !b.disabled && b.textContent.trim() === '选择'))
+	assert.equal(await button('选择').count(), 0)
 	page.on('dialog', d => d.accept())
 	const picture = '![x](tiny.svg)'
 	await page.route('**/tiny.svg', route => route.fulfill({
@@ -205,6 +205,7 @@ try {
 		await p.goto(baseUrl + '/toolbox/markdown')
 		const body = p.getByRole('textbox', { name: 'Markdown 正文', exact: true })
 		const blocks = body.locator('.md-formula math')
+		await button('新建文档', p).click()
 		await body.waitFor()
 		const lastLineMath = '# 末行未闭合\n\n普通正文\n\n$$'
 		await load('末行未闭合', lastLineMath, p)
@@ -338,8 +339,11 @@ try {
 	const edited = html.replace('备注', '甲备注')
 	assert.equal(await download(), edited)
 	await page.goBack()
+	await button('恢复').waitFor()
+	await page.goBack()
 	await page.waitForURL('**/toolbox')
 	await page.goForward()
+	await button('恢复').click()
 	await editor.getByText('混排', { exact: true }).waitFor()
 	assert.equal(await download(), edited)
 	await page.getByText('未保存', { exact: true }).waitFor()
@@ -448,7 +452,7 @@ try {
 				await w.write(content); await w.close()
 			}
 		})
-		await choose('选择目录')
+		await openFromShelf(page, '打开文件夹')
 		await fileBrowser.waitFor()
 		assert.equal(await button('浏览文件').getAttribute('aria-expanded'), 'true')
 		assert.equal(await page.locator('dialog:modal').count(), 0)
@@ -491,7 +495,7 @@ try {
 			return (await (await (await dir.getFileHandle('index.md')).getFile()).text()).includes('快捷保存')
 		}))
 		const rename = async (from, to) => {
-			await page.getByRole('heading', { name: from, exact: true }).dblclick()
+			await button(from).click()
 			const input = page.getByRole('textbox', { name: '文件名', exact: true })
 			await input.fill(to)
 			await input.press('Enter')
@@ -501,6 +505,7 @@ try {
 		await rename('index.md', '重命名.md')
 		await page.getByRole('heading', { name: '重命名.md', exact: true }).waitFor()
 		await page.reload()
+		await button('继续阅读 重命名.md').click()
 		await editor.getByText('入口快捷保存', { exact: true }).waitFor()
 		await rename('重命名.md', 'index.md')
 		await page.getByRole('heading', { name: 'index.md', exact: true }).waitFor()
@@ -524,8 +529,8 @@ try {
 			const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('A')
 			return (await (await (await dir.getFileHandle('index.md')).getFile()).text()).includes('$$\n中文\n$$')
 		})
-		await page.evaluate(() => window.fixtureFolder = 'B')
-		await choose('选择目录')
+		await dropMarkdown(page, { directory: 'B' })
+		await fileBrowser.waitFor()
 		await button('浏览文件').click()
 		await fileBrowser.waitFor({ state: 'hidden' })
 		await editor.locator('[data-link="chapter2.md#end"]').click({ modifiers:['ControlOrMeta'] })
@@ -540,14 +545,12 @@ try {
 		await editor.getByText('磁盘新版本', { exact:true }).waitFor()
 
 		assert.equal(await page.getByText('已记住：B', { exact: true }).count(), 0)
-		await choose('解绑')
-		await button('选择').click()
-		assert.equal(await page.getByRole('menuitem', { name: '解绑' }).count(), 0)
-		await button('选择').click()
+		assert.equal(await button('选择').count(), 0)
 		const other = await context.newPage()
 		await other.goto(baseUrl + '/toolbox/markdown')
+		await button('新建文档', other).click()
 		for (const [p, mark] of [[page,'甲'],[other,'乙']]) {
-			await choose('选择文件', p)
+			await openFromShelf(p)
 			await p.getByRole('textbox', { name:'Markdown 正文', exact:true }).getByText('入口快捷保存', { exact:true }).click()
 			await p.keyboard.insertText(mark)
 			await p.getByText('未保存', { exact:true }).waitFor()
