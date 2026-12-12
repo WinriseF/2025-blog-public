@@ -2,6 +2,21 @@ import type { ChangelogEntry } from '../types'
 
 // Commit references stay in source; tagged releases also display their Git tag.
 export const entries2026H2: ChangelogEntry[] = [
+	// c074b13 a176361 c92cac9 e1d9aa0 f2da45d b508ae8 4fa85f6
+	{
+		date: '2026-12-12',
+		tag: 'v0.1.3',
+		title: 'Markdown 新增本地书架和阅读进度，站点支持固定主题',
+		changes: [
+			{ type: '新增', text: 'Markdown 查看器打开后先显示书架。可以搜索、置顶最近读过的文档，继续上次阅读或从头开始。电脑上显示卡片，手机上显示紧凑列表。' },
+			{ type: '改进', text: '点击文档名即可为草稿命名。浏览器不支持原文件改名时，可单独修改书架显示名称和下载文件名。未保存的修改可从书架恢复。' },
+			{ type: '新增', text: '在首页或导航栏的外观设置中，可固定清晨、正午、日落或夜晚主题，也可恢复按当地时间自动切换。' },
+			{ type: '优化', text: '页面切换加入行星过渡动画，缩短行星之间的停顿，修复切换时的闪烁和动画重播。导航栏和主题图标也加入了动效。' },
+			{ type: '改进', text: '媒体压缩可通过下拉菜单切换图片、视频和 Office 文档，手机和电脑上的压缩选项排列更紧凑。' },
+			{ type: '改进', text: '版本控制器按需加载分支筛选菜单，本地 Git 打包文件的大小提醒阈值提高到 256 MiB。' },
+			{ type: '修复', text: '快传页面的返回按钮现在直接回到工具箱。' }
+		]
+	},
 	{
 		date: '2026-12-09',
 		anchor: '2026-12-09-v0.1.2',
