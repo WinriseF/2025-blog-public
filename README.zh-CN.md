@@ -24,7 +24,7 @@
 - **四时辰动态视觉与沉浸体验** — 内置 `dawn / noon / sunset / night` 四套时辰主题与 View Transition 平滑切换、全局点击反馈动效、跨路由悬浮音乐播放器、3D 行星观测站（Orbitalis）、多语言交互式世界时钟、农历节气日历、悬挂式画廊墙与站点更新日志。
 - **Git 驱动的博客与阅读体系** — 仓库内 Markdown 与 JSON 驱动内容更新，支持构建期词云生成、Shiki / KaTeX / Mermaid 渲染、阅读进度条、每日热点与英文阅读页面，以及可选的 Supabase 点赞与日统计。
 - **InkStack 墨栈 (`/home`)** — 端到端加密私人 Markdown 工作台，基于浏览器端 **Argon2id + AES-GCM** 密码学与独立 PocketBase 后端实现，明文、口令与恢复密钥均不经过 Next.js 或数据库服务端。
-- **双模加密快传 (`/t`)** — 同时提供 **EdgeOne 公网加密中转**（4 MiB 分片加密、最高 800 MiB、大文件 OPFS 流式落盘、阅后即焚回执）与 **局域网 V14 互传**（WebRTC DataChannel + Supabase Realtime 信令 + OPFS/IndexedDB 断点续传 + 可选本地 Agent 加速）。
+- **双模加密快传 (`/t`)** — EdgeOne 公网中转支持发送最多 9 张原图和文字（合计 8 MiB），也可发送单个最大 800 MiB 的文件。局域网 V14 互传使用 WebRTC DataChannel 和 Supabase Realtime，支持断点续传和可选的本地 Agent 加速。
 - **本地优先的 13 项客户端工具箱 (`/toolbox`)** — 依托 Web Worker、WebAssembly、WebGPU、Canvas、OPFS 与 File System Access API，核心数据与文件全程在本地浏览器完成处理，不上传服务器。
 
 ---
@@ -49,7 +49,9 @@
 
 ### 3. 加密文件快传 (`/t`)
 
-- **公网中转 (`/t`、`/t/[code]`、`/t/status`)**：浏览器本地 AES-GCM 分片加解密（4 MiB 分片，文件上限 800 MiB，文本/粘贴图片上限 4 MiB），大于 200 MiB 自动启用 OPFS 磁盘流式写入，取件完成后凭一次性回执立即清理密文分片，并由 EdgeOne 定时任务兜底清理。
+- 在公网中转页选择**「发送图文」**，可以只发文字、只发图片，也可以一起发送。连续粘贴、拖入或多选图片都能追加原图，最多 9 张。文字、图片和封装信息合计上限为 8 MiB。
+- **接收图文**时，使用一个提取码和密码即可接收整条消息。可以复制文字、放大预览、逐张下载原图，或将多张图片打包为 ZIP 下载。
+- **公网中转**（`/t`、`/t/[code]`、`/t/status`）在浏览器内按 4 MiB 分片进行 AES-GCM 加解密。单个文件上限为 800 MiB，超过 200 MiB 时使用 OPFS 流式写入。提取码在验证成功并打开时失效。接收完成后浏览器提交回执清理密文，清理失败时由 EdgeOne 定时任务处理。
 - **局域网 V14 (`/t/lan/[roomId]`)**：Host/Guest 架构的 WebRTC DataChannel 点对点聊天与传输、Supabase Realtime Presence 与加密信令、持久化分片断点恢复，并支持连接可选本地 Agent。
 
 ### 4. 客户端工具箱 (`/toolbox` 与 `/toolbox/agent`)

@@ -24,7 +24,7 @@ A personal digital garden, zero-knowledge encrypted workspace, encrypted file tr
 - **Time-of-Day Dynamic Aesthetic** — Four built-in visual atmospheres (`dawn`, `noon`, `sunset`, `night`) with smooth View Transitions, custom click effects, persistent cross-route music playback, a 3D Orbitalis observatory, an interactive World Clock, a Chinese lunar & solar-term calendar, an exhibition picture wall, and a repository-backed changelog.
 - **Git-Driven Blog & Reading** — Markdown articles, auto-generated word cloud, Shiki/KaTeX/Mermaid rendering, reading progress, daily news digests & English reading pages, and optional Supabase likes/page-view analytics.
 - **InkStack (`/home`)** — End-to-end encrypted private Markdown workspace powered by browser-side **Argon2id + AES-GCM** cryptography and an external PocketBase backend; plaintext, passphrases, and recovery keys never leave the browser.
-- **Dual-Mode Encrypted Transfer (`/t`)** — Zero-knowledge **EdgeOne public relay** (4 MiB encrypted chunks, up to 800 MiB, OPFS disk streaming for > 200 MiB files, consume-once receipts) alongside a **WebRTC LAN V14 workbench** with Supabase Realtime signaling, OPFS/IndexedDB resume recovery, and optional native Agent acceleration.
+- **Dual-Mode Encrypted Transfer (`/t`)** — Send text and up to nine original images together (8 MiB total) or a single file up to 800 MiB through the EdgeOne public relay. LAN V14 uses WebRTC DataChannel and Supabase Realtime, with resumable transfers and optional native Agent acceleration.
 - **Local-First Browser Toolbox (`/toolbox`)** — 13 client-side utilities powered by Web Workers, WebAssembly, WebGPU, Canvas, OPFS, and the File System Access API so files and secrets stay on your device.
 
 ---
@@ -49,7 +49,9 @@ A personal digital garden, zero-knowledge encrypted workspace, encrypted file tr
 
 ### 3. Encrypted File Transfer (`/t`)
 
-- **Public Relay (`/t`, `/t/[code]`, `/t/status`)**: Browser-derived AES-GCM encryption, 4-slot chunked upload/download (`4 MiB` chunks, up to `800 MiB` files or `4 MiB` text/pasted images), OPFS streaming writer for large files, consume-once deletion receipts, and scheduled EdgeOne cleanup.
+- **Send a message** by choosing “发送图文” on the public relay page. Send text, images, or both. Paste, drop, or select up to nine images, including in separate batches. The 8 MiB limit covers UTF-8 text, original image bytes, and the message header.
+- **Receive a message** with one code and password. Copy the text, preview images, save individual originals, or download multiple images together as a ZIP.
+- **Public relay** (`/t`, `/t/[code]`, `/t/status`) uses browser-side AES-GCM encryption in 4 MiB chunks with up to four chunks in flight. Files can be up to 800 MiB. Files over 200 MiB stream to OPFS. A successful open consumes the code. After receiving the complete payload, the browser submits a receipt to delete the ciphertext. EdgeOne schedules cleanup for any remaining chunks.
 - **LAN V14 (`/t/lan/[roomId]`)**: Host/Guest WebRTC DataChannel transport, Supabase Realtime Presence & encrypted signaling, persistent receiver range recovery, plus optional native Agent transfer.
 
 ### 4. Client-Side Toolbox (`/toolbox` & `/toolbox/agent`)

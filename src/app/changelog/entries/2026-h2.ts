@@ -2,6 +2,16 @@ import type { ChangelogEntry } from '../types'
 
 // Commit references stay in source; tagged releases also display their Git tag.
 export const entries2026H2: ChangelogEntry[] = [
+	{
+		date: '2026-12-12',
+		anchor: '2026-12-12-transfer',
+		title: '快传支持文字和多张原图一起发送',
+		changes: [
+			{ type: '新增', text: '公网中转可将文字和最多 9 张原图一起发送，单条消息上限从 4 MB 提升到 8 MB。支持连续粘贴、拖入或批量选择图片。' },
+			{ type: '改进', text: '用一个提取码和密码即可接收整条消息。可以单独复制文字、逐张预览和下载原图，也可以将全部图片打包下载。' },
+			{ type: '修复', text: '修复工具箱下拉菜单在窄屏上显示不全、滚动后点击立即收起的问题。用键盘切换操作时会跳过禁用项。' }
+		]
+	},
 	// c074b13 a176361 c92cac9 e1d9aa0 f2da45d b508ae8 4fa85f6
 	{
 		date: '2026-12-12',

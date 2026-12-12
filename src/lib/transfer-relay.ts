@@ -7,9 +7,10 @@ import {
 	decodeTextPayload,
 	decryptTransferChunk,
 	deriveTransferProof,
-	encodeTextPayload,
 	encryptTransferChunk
 } from './transfer-crypto'
+import { downloadUrl } from './download-blob'
+import { decodeMessage, messageFile } from './transfer-message'
 import { requestTransferChunk, runTransferChunks } from './transfer-chunks'
 import { createRelayDownloadStorage, type RelayDownloadStorage } from './transfer-download-storage'
 import {
@@ -25,7 +26,6 @@ import {
 	type TransferPublicMeta
 } from './transfer-types'
 
-const contentLimitLabel = '4MB'
 const AES_GCM_TAG_BYTES = 16
 
 const errorText: Record<string, string> = {
@@ -51,8 +51,7 @@ type CreateRelayOptions = {
 	password: string
 	createUrl: string
 	completeUrl: string
-	fileLimitBytes?: number
-	fileTooLargeMessage?: string
+	images?: File[]
 	signal?: AbortSignal
 	onStatus?: StatusSink
 }
@@ -67,15 +66,6 @@ type OpenRelayOptions = {
 	onStatus?: StatusSink
 }
 
-type PreparedPayload = {
-	kind: TransferKind
-	name: string
-	contentType: string
-	size: number
-	plain?: Uint8Array
-	file?: File
-}
-
 export type OpenedRelayFile = {
 	name: string
 	contentType: string
@@ -85,7 +75,7 @@ export type OpenedRelayFile = {
 	dispose: () => Promise<void>
 }
 
-export type OpenedRelayTransfer = { text: string; file?: never } | { text?: never; file: OpenedRelayFile }
+export type OpenedRelayTransfer = { text: string; images?: File[]; file?: never } | { text?: never; images?: never; file: OpenedRelayFile }
 
 export async function readTransferApiError(response: Response) {
 	const body = (await response.json().catch(() => null)) as TransferErrorBody | null
@@ -137,15 +127,6 @@ function concatBytes(chunks: Uint8Array[]) {
 	return output
 }
 
-function downloadObjectUrl(filename: string, url: string) {
-	const link = document.createElement('a')
-	link.href = url
-	link.download = filename || 'transfer-file'
-	document.body.appendChild(link)
-	link.click()
-	link.remove()
-}
-
 async function uploadCipher(url: string, cipher: Uint8Array, signal: AbortSignal, message: string) {
 	await requestTransferChunk(url, {
 		method: 'PUT',
@@ -163,47 +144,19 @@ async function completeTransfer(completeUrl: string, code: string, signal?: Abor
 	})
 }
 
-function preparePayload(options: CreateRelayOptions): PreparedPayload {
-	if (options.kind === 'text') {
-		const plain = encodeTextPayload(options.text)
-		if (!plain.length) throw new Error('请先输入要中转的文本')
-		if (plain.length > TRANSFER_LIMITS.maxTextBytes) throw new Error(`内容最多 ${contentLimitLabel}`)
-		return {
-			kind: 'text',
-			name: 'message.txt',
-			contentType: 'text/plain;charset=utf-8',
-			size: plain.length,
-			plain
-		}
-	}
-
-	const file = options.file
-	if (!file) throw new Error('请先选择文件')
-	if (file.size <= 0) throw new Error('请选择非空文件')
-	const fileLimitBytes = options.fileLimitBytes ?? TRANSFER_LIMITS.maxFileBytes
-	if (file.size > fileLimitBytes) throw new Error(options.fileTooLargeMessage || `公网中转最多支持 ${TRANSFER_FILE_LIMIT_LABEL}，大文件请使用局域网互传`)
-	return {
-		kind: 'file',
-		name: file.name || 'transfer-file',
-		contentType: file.type || 'application/octet-stream',
-		size: file.size,
-		file
-	}
-}
-
-async function readPlainChunk(payload: PreparedPayload, chunk: TransferChunkMeta) {
-	if (payload.plain) return payload.plain.subarray(chunk.index * TRANSFER_LIMITS.publicRelayChunkBytes, chunk.index * TRANSFER_LIMITS.publicRelayChunkBytes + chunk.plainSize)
-	if (!payload.file) throw new Error('请先选择文件')
-	const start = chunk.index * TRANSFER_LIMITS.publicRelayChunkBytes
-	return new Uint8Array(await payload.file.slice(start, start + chunk.plainSize).arrayBuffer())
+function preparePayload({ kind, file, text, images = [] }: CreateRelayOptions) {
+	if (kind !== 'file') return { kind: images.length ? 'message' : 'text', file: messageFile(text, images) }
+	if (!file?.size) throw new Error('请选择非空文件')
+	if (file.size > TRANSFER_LIMITS.maxFileBytes) throw new Error(`公网中转最多支持 ${TRANSFER_FILE_LIMIT_LABEL}，大文件请使用局域网互传`)
+	return { kind, file }
 }
 
 export async function createRelayTransfer(options: CreateRelayOptions) {
 	options.signal?.throwIfAborted()
 	assertPassword(options.password)
 	options.onStatus?.('正在准备分片...')
-	const payload = preparePayload(options)
-	const chunks = createChunkManifest(payload.size)
+	const { kind, file } = preparePayload(options)
+	const chunks = createChunkManifest(file.size)
 	const chunkSize = TRANSFER_LIMITS.publicRelayChunkBytes
 	const context = await createTransferEncryptionContext(options.password)
 	options.signal?.throwIfAborted()
@@ -214,10 +167,10 @@ export async function createRelayTransfer(options: CreateRelayOptions) {
 		signal: options.signal,
 		headers: { 'Content-Type': 'application/json' },
 		body: JSON.stringify({
-			kind: payload.kind,
-			name: payload.name,
-			contentType: payload.contentType,
-			size: payload.size,
+			kind,
+			name: file.name || 'transfer-file',
+			contentType: file.type || TRANSFER_UPLOAD_CONTENT_TYPE,
+			size: file.size,
 			salt: context.salt,
 			proof: context.proof,
 			chunked: true,
@@ -238,7 +191,8 @@ export async function createRelayTransfer(options: CreateRelayOptions) {
 		const uploadUrl = uploadUrls.get(chunk.index)
 		if (!uploadUrl) throw new Error(`第 ${displayIndex} 个分片上传失败，请重试`)
 
-		const plain = await readPlainChunk(payload, chunk)
+		const start = chunk.index * chunkSize
+		const plain = new Uint8Array(await file.slice(start, start + chunk.plainSize).arrayBuffer())
 		signal.throwIfAborted()
 		const encrypted = await encryptTransferChunk(plain, context.key, chunk.iv)
 		signal.throwIfAborted()
@@ -246,7 +200,7 @@ export async function createRelayTransfer(options: CreateRelayOptions) {
 		signal.throwIfAborted()
 		uploadedBytes += chunk.plainSize
 		uploadedChunks++
-		options.onStatus?.(`正在加密并上传 ${Math.floor(uploadedBytes / payload.size * 100)}%（${uploadedChunks} / ${chunks.length} 片）`)
+		options.onStatus?.(`正在加密并上传 ${Math.floor(uploadedBytes / file.size * 100)}%（${uploadedChunks} / ${chunks.length} 片）`)
 	}, { signal: options.signal })
 
 	options.signal?.throwIfAborted()
@@ -257,6 +211,9 @@ export async function createRelayTransfer(options: CreateRelayOptions) {
 }
 
 function sortOpenChunks(opened: TransferOpenResponse) {
+	if (opened.kind !== 'file' && (opened.size > TRANSFER_LIMITS.maxMessageBytes || opened.chunkCount !== Math.ceil(opened.size / TRANSFER_LIMITS.publicRelayChunkBytes))) {
+		throw new Error('图文消息大小或分片数量异常')
+	}
 	const chunks = [...opened.chunks].sort((a, b) => a.index - b.index)
 	if (chunks.length !== opened.chunkCount) throw new Error('分片清单不完整，请重新读取')
 	for (let index = 0; index < chunks.length; index++) {
@@ -288,6 +245,7 @@ async function openChunkManifest(opened: TransferOpenResponse, key: CryptoKey, s
 	}, {
 		signal,
 		async consume(plain, chunk, chunkSignal) {
+			if (opened.kind !== 'file' && plain.length !== chunk.plainSize) throw new Error('图文消息分片大小异常')
 			if (storage) await storage.write(plain)
 			else parts.push(plain)
 			chunkSignal.throwIfAborted()
@@ -298,9 +256,13 @@ async function openChunkManifest(opened: TransferOpenResponse, key: CryptoKey, s
 	})
 
 	signal?.throwIfAborted()
+	if (opened.kind !== 'file') {
+		if (savedBytes !== opened.size) throw new Error('图文消息大小异常')
+		const bytes = concatBytes(parts)
+		return opened.kind === 'message' ? decodeMessage(bytes) : { text: decodeTextPayload(bytes) }
+	}
 	onStatus?.('正在准备下载文件')
-	if (opened.kind === 'text') return { text: decodeTextPayload(concatBytes(parts)) }
-	const contentType = opened.contentType || 'application/octet-stream'
+	const contentType = opened.contentType || TRANSFER_UPLOAD_CONTENT_TYPE
 	const blob = storage ? await storage.finish(contentType) : new Blob(parts.map(bytesToArrayBuffer), { type: contentType })
 	signal?.throwIfAborted()
 	const url = URL.createObjectURL(blob)
@@ -315,7 +277,7 @@ async function openChunkManifest(opened: TransferOpenResponse, key: CryptoKey, s
 			await storage?.dispose()
 		}
 	}
-	if (!file.isImage) downloadObjectUrl(file.name, file.url)
+	if (!file.isImage) downloadUrl(file.name, file.url)
 	return { file }
 }
 

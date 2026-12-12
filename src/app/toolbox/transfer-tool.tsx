@@ -1,19 +1,21 @@
 'use client'
 
 import { copyToClipboard } from '@/lib/copy-to-clipboard'
-import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type DragEvent, type SubmitEvent } from 'react'
 import Link from 'next/link'
-import { ArrowDown, ArrowUp, ArrowUpRight, Check, Clipboard, Copy, Download, Eye, EyeOff, File as FileIcon, FolderUp, Globe2, Image as ImageIcon, Link as LinkIcon, LockKeyhole, Network, QrCode, RotateCcw, Send, Settings, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, ArrowUpRight, Check, Clipboard, Copy, Download, Eye, EyeOff, File as FileIcon, FolderUp, Globe2, Link as LinkIcon, LockKeyhole, Network, QrCode, RotateCcw, Send, Settings, X } from 'lucide-react'
 import * as QRCode from 'qrcode'
 import { toast } from 'sonner'
+import { ImageStrip, MessageComposer } from './transfer-message'
+import { downloadUrl } from '@/lib/download-blob'
+import { messageSize, type MessageDraft } from '@/lib/transfer-message'
 import { LanTransferTool } from './lan-transfer-tool'
-import { createRelayTransfer, openRelayTransfer, type OpenedRelayFile } from '@/lib/transfer-relay'
+import { createRelayTransfer, openRelayTransfer, type OpenedRelayTransfer } from '@/lib/transfer-relay'
 import {
 	TRANSFER_CODE_PATTERN,
 	TRANSFER_FILE_LIMIT_LABEL,
 	TRANSFER_LIMITS,
-	type TransferCreateResponse,
-	type TransferKind
+	type TransferCreateResponse
 } from '@/lib/transfer-types'
 
 type TransferToolProps = {
@@ -29,8 +31,7 @@ const expireFormatter = new Intl.DateTimeFormat('zh-CN', {
 	hour12: false
 })
 const transferApiBase = (process.env.NEXT_PUBLIC_TRANSFER_API_BASE || '').replace(/\/+$/, '')
-const contentLimitLabel = '4MB'
-const fileLimitLabel = TRANSFER_FILE_LIMIT_LABEL
+const emptyDraft: MessageDraft = { text: '', images: [] }
 const primaryButtonClass = 'inline-flex min-h-12 shrink-0 items-center justify-center gap-2 rounded-xl bg-brand px-6 text-sm font-semibold text-bg transition-colors hover:bg-brand/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50'
 const secondaryButtonClass = 'inline-flex items-center justify-center gap-2 rounded-xl border border-brand/20 px-3 py-2 text-sm transition-colors hover:border-brand/40 hover:text-brand disabled:opacity-50'
 
@@ -59,61 +60,28 @@ function transferApiUrl(action: string) {
 	return `${transferApiBase}/api/transfer/${action}`
 }
 
-function downloadDataUrl(filename: string, url: string) {
-	const link = document.createElement('a')
-	link.href = url
-	link.download = filename
-	document.body.appendChild(link)
-	link.click()
-	link.remove()
-}
-
-function formatExpireAt(value?: number) {
-	if (!value) return ''
-	return expireFormatter.format(value)
-}
-
 function formatBytes(value: number) {
 	if (value >= 1024 * 1024) return `${(value / 1024 / 1024).toFixed(1)}MB`
 	if (value >= 1024) return `${Math.ceil(value / 1024)}KB`
 	return `${value}B`
 }
 
-function getClipboardImage(data: DataTransfer) {
-	for (const file of Array.from(data.files)) {
-		if (file.type.startsWith('image/')) return file
-	}
-	for (const item of Array.from(data.items)) {
-		if (item.kind !== 'file' || !item.type.startsWith('image/')) continue
-		const file = item.getAsFile()
-		if (file) return file
-	}
-	return null
-}
-
-function namePastedImage(file: File) {
-	if (file.name) return file
-	const suffix = file.type.split('/')[1]?.split(';')[0] || 'png'
-	return new File([file], `pasted-image.${suffix}`, { type: file.type || 'image/png', lastModified: Date.now() })
-}
-
 export function TransferTool({ initialCode = '' }: TransferToolProps) {
 	const [mode, setMode] = useState<Mode>('relay')
 	const [direction, setDirection] = useState<Direction>(initialCode ? 'receive' : 'send')
-	const [kind, setKind] = useState<TransferKind>('file')
-	const [text, setText] = useState('')
-	const [contentImage, setContentImage] = useState<File | null>(null)
-	const [contentImagePreview, setContentImagePreview] = useState('')
+	const [kind, setKind] = useState<'file' | 'message'>('file')
+	const [draft, setDraft] = useState(emptyDraft)
+	const bytes = useMemo(() => messageSize(draft), [draft])
 	const [file, setFile] = useState<File | null>(null)
 	const [password, setPassword] = useState('')
 	const [openCode, setOpenCode] = useState(normalizeCode(initialCode))
 	const [openPassword, setOpenPassword] = useState('')
 	const [result, setResult] = useState<TransferCreateResponse | null>(null)
-	const [resultPassword, setResultPassword] = useState('')
 	const [qrDataUrl, setQrDataUrl] = useState('')
 	const [qrError, setQrError] = useState('')
-	const [openedText, setOpenedText] = useState('')
-	const [openedFile, setOpenedFile] = useState<OpenedRelayFile | null>(null)
+	const [received, setReceived] = useState<OpenedRelayTransfer | null>(null)
+	const openedFile = received?.file
+	const openedText = received?.text
 	const [status, setStatus] = useState('')
 	const [busy, setBusy] = useState(false)
 	const activeTransfer = useRef<AbortController | null>(null)
@@ -129,8 +97,7 @@ export function TransferTool({ initialCode = '' }: TransferToolProps) {
 		activeTransfer.current?.abort()
 		activeTransfer.current = null
 		setBusy(false)
-		setOpenedText('')
-		setOpenedFile(null)
+		setReceived(null)
 		setStatus('')
 		setMode('relay')
 		setDirection('receive')
@@ -150,34 +117,19 @@ export function TransferTool({ initialCode = '' }: TransferToolProps) {
 	}, [initialCode])
 
 	useEffect(() => {
-		if (!contentImage) {
-			setContentImagePreview('')
-			return
-		}
-		const url = URL.createObjectURL(contentImage)
-		setContentImagePreview(url)
-		return () => URL.revokeObjectURL(url)
-	}, [contentImage])
-
-	useEffect(() => {
 		return () => {
 			void openedFile?.dispose()
 		}
 	}, [openedFile])
 
 	const resultLink = result && typeof window !== 'undefined' ? `${window.location.origin}/t/${result.code}` : ''
-	const privateResultLink = resultLink && resultPassword ? `${resultLink}#p=${encodeURIComponent(resultPassword)}` : ''
+	const privateResultLink = resultLink && password ? `${resultLink}#p=${encodeURIComponent(password)}` : ''
 
 	useEffect(() => {
-		if (!privateResultLink) {
-			setQrDataUrl('')
-			setQrError('')
-			return
-		}
-
-		let cancelled = false
 		setQrDataUrl('')
 		setQrError('')
+		if (!privateResultLink) return
+		let cancelled = false
 		QRCode.toDataURL(privateResultLink, {
 			errorCorrectionLevel: 'M',
 			margin: 2,
@@ -199,88 +151,48 @@ export function TransferTool({ initialCode = '' }: TransferToolProps) {
 		}
 	}, [privateResultLink])
 
-	const reportStatus = (controller: AbortController, message: string) => {
-		if (activeTransfer.current === controller && !controller.signal.aborted) setStatus(message)
-	}
-
-	const handleCreate = async () => {
+	async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
+		event.preventDefault()
 		if (activeTransfer.current) return
+		const sending = direction === 'send'
+		if (!sending && !TRANSFER_CODE_PATTERN.test(openCode)) return setStatus('请输入 6 位提取码')
+		if (!sending && openPassword.length < TRANSFER_LIMITS.minPasswordLength) return setStatus(`密码至少 ${TRANSFER_LIMITS.minPasswordLength} 位`)
+
 		const controller = new AbortController()
+		const { signal } = controller
 		activeTransfer.current = controller
 		setBusy(true)
 		setStatus('')
-		setResult(null)
-		setResultPassword('')
+		toast.dismiss('relay-transfer')
+		const onStatus = (message: string) => {
+			if (!signal.aborted) setStatus(message)
+		}
 		try {
-			const createPassword = password
-			const createUrl = transferApiUrl('create')
-			const completeUrl = transferApiUrl('complete')
-			const pastedImage = kind === 'text' ? contentImage : null
-			const created = await createRelayTransfer({
-				kind: pastedImage ? 'file' : kind,
-				text,
-				file: pastedImage || file,
-				password: createPassword,
-				createUrl,
-				completeUrl,
-				fileLimitBytes: pastedImage ? TRANSFER_LIMITS.publicRelayChunkBytes : undefined,
-				fileTooLargeMessage: pastedImage ? `粘贴图片最多 ${contentLimitLabel}，请用文件上传或局域网互传` : undefined,
-				signal: controller.signal,
-				onStatus: message => reportStatus(controller, message)
-			})
-			if (controller.signal.aborted || activeTransfer.current !== controller) return
-			setResult(created)
-			setResultPassword(createPassword)
-			setOpenCode(created.code)
+			if (sending) {
+				const created = await createRelayTransfer({
+					kind, ...draft, file, password, signal, onStatus,
+					createUrl: transferApiUrl('create'),
+					completeUrl: transferApiUrl('complete')
+				})
+				if (signal.aborted) return
+				setResult(created)
+				setOpenCode(created.code)
+				setStatus('')
+			} else {
+				const opened = await openRelayTransfer({
+					code: openCode, password: openPassword, signal, onStatus,
+					metaUrl: `${transferApiUrl('meta')}?code=${encodeURIComponent(openCode)}`,
+					openUrl: transferApiUrl('open'),
+					receivedUrl: transferApiUrl('received')
+				})
+				if (signal.aborted) await opened.file?.dispose()
+				else setReceived(opened)
+			}
+		} catch (error) {
+			if (activeTransfer.current !== controller) return
 			setStatus('')
-		} catch (error) {
-			if (activeTransfer.current === controller) {
-				setStatus('')
-				if (controller.signal.aborted) toast.info('传输已取消')
-				else toast.error(error instanceof Error ? error.message : '创建失败')
-			}
-		} finally {
-			if (activeTransfer.current === controller) {
-				activeTransfer.current = null
-				setBusy(false)
-			}
-		}
-	}
-
-	const handleOpen = async () => {
-		if (activeTransfer.current) return
-		const code = normalizeCode(openCode)
-		if (!TRANSFER_CODE_PATTERN.test(code)) {
-			setStatus('请输入 6 位提取码')
-			return
-		}
-		if (openPassword.length < TRANSFER_LIMITS.minPasswordLength) {
-			setStatus(`密码至少 ${TRANSFER_LIMITS.minPasswordLength} 位`)
-			return
-		}
-
-		setBusy(true)
-		setOpenedText('')
-		setOpenedFile(null)
-		const controller = new AbortController()
-		activeTransfer.current = controller
-		try {
-			const metaUrl = `${transferApiUrl('meta')}?code=${encodeURIComponent(code)}`
-			const openUrl = transferApiUrl('open')
-			const receivedUrl = transferApiUrl('received')
-			const opened = await openRelayTransfer({ code, password: openPassword, metaUrl, openUrl, receivedUrl, signal: controller.signal, onStatus: message => reportStatus(controller, message) })
-			if (controller.signal.aborted || activeTransfer.current !== controller) {
-				await opened.file?.dispose()
-				return
-			}
-			if ('file' in opened && opened.file) setOpenedFile(opened.file)
-			else if ('text' in opened) setOpenedText(opened.text)
-		} catch (error) {
-			if (activeTransfer.current === controller) {
-				setStatus('')
-				if (controller.signal.aborted) toast.info('传输已取消，已销毁的提取入口无法恢复')
-				else toast.error(error instanceof Error ? error.message : '读取失败')
-			}
+			if (signal.aborted) toast.info(sending ? '传输已取消' : '传输已取消，已销毁的提取入口无法恢复', { id: 'relay-transfer' })
+			else toast.error(error instanceof Error ? error.message : sending ? '创建失败' : '读取失败', { id: 'relay-transfer' })
 		} finally {
 			if (activeTransfer.current === controller) {
 				activeTransfer.current = null
@@ -292,7 +204,7 @@ export function TransferTool({ initialCode = '' }: TransferToolProps) {
 	const selectFile = (nextFile: File) => {
 		if (!nextFile.size || nextFile.size > TRANSFER_LIMITS.maxFileBytes) {
 			setFile(null)
-			toast.error(nextFile.size ? `公网中转最多支持 ${fileLimitLabel}` : '请选择非空文件')
+			toast.error(nextFile.size ? `公网中转最多支持 ${TRANSFER_FILE_LIMIT_LABEL}` : '请选择非空文件')
 			return
 		}
 		setFile(nextFile)
@@ -312,26 +224,18 @@ export function TransferTool({ initialCode = '' }: TransferToolProps) {
 		if (nextFile) selectFile(nextFile)
 	}
 
-	const handleContentPaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
-		const image = getClipboardImage(event.clipboardData)
-		if (!image) return
-		event.preventDefault()
-		const pastedImage = namePastedImage(image)
-		if (pastedImage.size > TRANSFER_LIMITS.publicRelayChunkBytes) {
-			setContentImage(null)
-			toast.error(`粘贴图片最多 ${contentLimitLabel}，请用文件上传或局域网互传`)
-			return
-		}
-		setKind('text')
-		setText('')
-		setContentImage(pastedImage)
-		setStatus('')
-	}
-
 	const downloadQrCode = () => {
 		if (!qrDataUrl || !result) return
-		downloadDataUrl(`transfer-${result.code}.png`, qrDataUrl)
+		downloadUrl(`transfer-${result.code}.png`, qrDataUrl)
 	}
+
+	const canSend = kind === 'file' ? !!file : bytes > 0 && bytes <= TRANSFER_LIMITS.maxMessageBytes
+	const switchContent = (
+		<button type='button' onClick={() => { setKind(kind === 'file' ? 'message' : 'file'); setStatus('') }} className='inline-flex min-h-10 items-center gap-2 rounded-lg text-sm font-medium text-brand hover:underline'>
+			{kind === 'file' ? <Clipboard size={18} /> : <FolderUp size={18} />}
+			{kind === 'file' ? '发送图文' : '改为发送文件'}
+		</button>
+	)
 
 	const sendSection = (
 		<section aria-label='发送内容'>
@@ -352,7 +256,7 @@ export function TransferTool({ initialCode = '' }: TransferToolProps) {
 								<button type='button' onClick={() => void copyToClipboard(resultLink, '链接已复制')} className={secondaryButtonClass}><LinkIcon size={15} />复制链接</button>
 								<button type='button' onClick={() => void copyToClipboard(privateResultLink, '含密码链接已复制')} className={secondaryButtonClass}><Copy size={15} />复制含密码链接</button>
 							</div>
-							<p className='text-secondary text-xs'>最晚清理时间：{formatExpireAt(result.expireAt)}</p>
+							<p className='text-secondary text-xs'>最晚清理时间：{expireFormatter.format(result.expireAt)}</p>
 						</div>
 						<div className='flex flex-col items-center gap-2'>
 							<div className='flex size-[150px] items-center justify-center rounded-xl bg-white p-2'>
@@ -370,17 +274,15 @@ export function TransferTool({ initialCode = '' }: TransferToolProps) {
 					</div>
 					<button type='button' onClick={() => {
 						setResult(null)
-						setResultPassword('')
 						setFile(null)
-						setText('')
-						setContentImage(null)
+						setDraft(emptyDraft)
 						setPassword('')
 						setKind('file')
 						setStatus('')
 					}} className='inline-flex items-center gap-2 text-sm font-medium text-brand'><RotateCcw size={16} />再次发送</button>
 				</div>
 			) : (
-				<form onSubmit={event => { event.preventDefault(); void handleCreate() }}>
+				<form onSubmit={handleSubmit}>
 					<fieldset disabled={busy} className='min-w-0 space-y-6'>
 						<div className='space-y-4'>
 							{kind === 'file' ? (
@@ -391,7 +293,7 @@ export function TransferTool({ initialCode = '' }: TransferToolProps) {
 									{file ? <FileIcon size={44} aria-hidden='true' className='shrink-0 text-brand' /> : <FolderUp size={48} aria-hidden='true' className='shrink-0 text-brand' />}
 									<div className='min-w-0 w-full text-center sm:w-auto sm:flex-1 sm:border-l sm:border-brand/20 sm:pl-6 sm:text-left'>
 										<p title={file?.name} className='truncate text-lg font-semibold sm:text-xl'>{file ? file.name : '拖放文件到这里'}</p>
-										<p className='text-secondary mt-2 text-sm'>{file ? formatBytes(file.size) : '单个文件最大 ' + fileLimitLabel}</p>
+										<p className='text-secondary mt-2 text-sm'>{file ? formatBytes(file.size) : '单个文件最大 ' + TRANSFER_FILE_LIMIT_LABEL}</p>
 									</div>
 									<input ref={fileInput} type='file' aria-label='选择要发送的文件' className='hidden' onChange={event => {
 										const nextFile = event.target.files?.[0]
@@ -404,43 +306,13 @@ export function TransferTool({ initialCode = '' }: TransferToolProps) {
 									</div>
 								</div>
 							) : (
-								<div className='space-y-3'>
-									<label htmlFor='relay-content' className='flex items-center justify-between gap-3 text-sm font-medium'>文字或图片<span className='text-secondary text-xs font-normal'>最多 {contentLimitLabel}</span></label>
-									{contentImage && (
-										<div className='flex items-center gap-4 rounded-xl border border-brand/20 p-3'>
-											<div className='flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-bg/40'>
-												{contentImagePreview ? <img src={contentImagePreview} alt='粘贴的图片预览' className='size-full object-contain' /> : <ImageIcon size={26} />}
-											</div>
-											<div className='min-w-0 flex-1 space-y-1'>
-												<p className='truncate text-sm font-medium'>{contentImage.name}</p>
-												<p className='text-secondary text-xs'>{formatBytes(contentImage.size)} · 输入文字会替换图片</p>
-											</div>
-											<button type='button' onClick={() => setContentImage(null)} aria-label='移除图片' className='text-secondary flex size-10 shrink-0 items-center justify-center rounded-lg hover:text-brand'><X size={18} /></button>
-										</div>
-									)}
-									<textarea
-										id='relay-content'
-										autoFocus
-										value={text}
-										required={!contentImage}
-										onPaste={handleContentPaste}
-										onChange={event => {
-											setText(event.target.value)
-											if (contentImage) setContentImage(null)
-										}}
-										placeholder='输入文字，或在这里粘贴图片'
-										className={'w-full resize-y rounded-2xl border border-brand/20 bg-bg/30 p-4 text-sm leading-6 outline-none focus:border-brand focus:ring-2 focus:ring-brand/10 ' + (contentImage ? 'min-h-24' : 'min-h-[200px]')}
-									/>
-								</div>
+								<MessageComposer draft={draft} setDraft={setDraft} bytes={bytes} busy={busy}>{switchContent}</MessageComposer>
 							)}
-							<button type='button' onClick={() => { setKind(kind === 'file' ? 'text' : 'file'); setStatus('') }} className='inline-flex items-center gap-2 rounded-lg py-1 text-sm font-medium text-brand hover:underline'>
-								{kind === 'file' ? <Clipboard size={18} /> : <FolderUp size={18} />}
-								{kind === 'file' ? '粘贴文字或图片' : '改为发送文件'}
-							</button>
+							{kind === 'file' && switchContent}
 						</div>
 						<div className='flex flex-col gap-3 border-t border-brand/20 pt-5 sm:flex-row sm:items-end'>
 							<TransferPasswordField id='relay-send-password' value={password} onChange={setPassword} placeholder='设置密码，至少 6 位' />
-							<button type='submit' disabled={kind === 'file' ? !file : !text && !contentImage} className={primaryButtonClass + ' sm:min-w-32'}>{busy ? '发送中…' : '发送'}<ArrowUpRight size={18} /></button>
+							<button type='submit' disabled={!canSend} className={primaryButtonClass + ' sm:min-w-32'}>{busy ? '发送中…' : '发送'}<ArrowUpRight size={18} /></button>
 						</div>
 					</fieldset>
 				</form>
@@ -450,15 +322,16 @@ export function TransferTool({ initialCode = '' }: TransferToolProps) {
 
 	const receiveSection = (
 		<section aria-label='接收内容'>
-			{openedText || openedFile ? (
+			{received ? (
 				<div className='space-y-5'>
 					<div className='flex items-center gap-2 font-medium text-brand'><Check size={20} />接收完成</div>
 					{openedText && (
 						<>
-							<textarea aria-label='接收到的文字' readOnly value={openedText} className='min-h-[200px] w-full resize-y rounded-2xl border border-brand/20 bg-bg/30 p-4 text-sm leading-6' />
+							<textarea aria-label='接收到的文字' readOnly value={openedText} rows={3} className='field-sizing-content min-h-20 max-h-72 w-full resize-y rounded-2xl border border-brand/20 bg-bg/30 p-4 text-sm leading-6' />
 							<button type='button' onClick={() => void copyToClipboard(openedText, '内容已复制')} className={secondaryButtonClass}><Copy size={15} />复制内容</button>
 						</>
 					)}
+					{received.images && <ImageStrip images={received.images} />}
 					{openedFile && (
 						<div className='space-y-4'>
 							{openedFile.isImage && <img src={openedFile.url} alt={openedFile.name} className='max-h-[320px] w-full rounded-xl bg-bg/30 object-contain' />}
@@ -468,14 +341,13 @@ export function TransferTool({ initialCode = '' }: TransferToolProps) {
 									<p title={openedFile.name} className='truncate font-medium'>{openedFile.name}</p>
 									<p className='text-secondary mt-1 text-sm'>{formatBytes(openedFile.size)}</p>
 								</div>
-								<button type='button' onClick={() => downloadDataUrl(openedFile.name, openedFile.url)} className={primaryButtonClass}><Download size={16} />下载</button>
+								<button type='button' onClick={() => downloadUrl(openedFile.name, openedFile.url)} className={primaryButtonClass}><Download size={16} />下载</button>
 							</div>
 						</div>
 					)}
 					<div className='border-t border-brand/20 pt-5'>
 						<button type='button' onClick={() => {
-							setOpenedText('')
-							setOpenedFile(null)
+							setReceived(null)
 							setOpenCode('')
 							setOpenPassword('')
 							setStatus('')
@@ -483,7 +355,7 @@ export function TransferTool({ initialCode = '' }: TransferToolProps) {
 					</div>
 				</div>
 			) : (
-				<form onSubmit={event => { event.preventDefault(); void handleOpen() }}>
+				<form onSubmit={handleSubmit}>
 					<fieldset disabled={busy} className='min-w-0 space-y-6'>
 						<div>
 							<label htmlFor='relay-open-code' className='mb-2 block text-sm font-medium'>提取码</label>

@@ -4,7 +4,8 @@ export const TRANSFER_UPLOAD_CONTENT_TYPE = 'application/octet-stream'
 export const TRANSFER_LIMITS = {
 	minPasswordLength: 6,
 	publicRelayChunkBytes: 4 * 1024 * 1024,
-	maxTextBytes: 4 * 1024 * 1024,
+	maxMessageBytes: 8 * 1024 * 1024,
+	maxImages: 9,
 	maxFileBytes: 800 * 1024 * 1024,
 	memoryFileBytes: 200 * 1024 * 1024,
 	maxCreatePerIpPerDay: 20,
@@ -13,7 +14,7 @@ export const TRANSFER_LIMITS = {
 
 export const TRANSFER_FILE_LIMIT_LABEL = `${TRANSFER_LIMITS.maxFileBytes / 1024 / 1024}MB`
 
-export type TransferKind = 'text' | 'file'
+export type TransferKind = 'text' | 'message' | 'file'
 export type TransferStatus = 'pending' | 'ready'
 
 export type TransferChunkMeta = {

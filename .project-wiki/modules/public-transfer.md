@@ -11,6 +11,8 @@ Owns the password-protected EdgeOne relay at `/t`, including encrypted chunk lif
 | `src/app/t/` | Public create/read/status UI. |
 | `src/app/t/transfer-page-client.tsx` | Compact, theme-aware relay page shell shared by `/t` and `/t/[code]`. |
 | `src/app/toolbox/transfer-tool.tsx` | Shared public relay UI and LAN mode switch. |
+| `src/app/toolbox/transfer-message.tsx` | Compose, preview and download message images. |
+| `src/lib/transfer-message.ts` | Encode and validate the encrypted message payload. |
 | `src/lib/transfer-crypto.ts` | Browser encryption/key derivation. |
 | `src/lib/transfer-relay.ts` | Relay client flow. |
 | `src/lib/transfer-chunks.ts` | Four-slot chunk scheduling, ordered receive backpressure, cancellation and bounded direct-request retries. |
@@ -23,16 +25,23 @@ Owns the password-protected EdgeOne relay at `/t`, including encrypted chunk lif
 
 ## Main Flow
 
-Browser derives an AES-GCM key from the password, creates the chunk manifest and obtains upload URLs. Four browser workers each read, encrypt and upload a chunk directly to Blob; only a fully successful upload calls `complete`. Recipient sends only a derived proof; `open` returns one-time direct download URLs and a transfer-scoped receipt. The browser downloads/decrypts a window of four chunks and consumes them in manifest order. After decoding text or preparing a complete local file (closing OPFS when used), it submits the receipt to `received` across bounded requests to remove that transfer's ciphertext.
+Browser derives an AES-GCM key from the password, creates the chunk manifest and obtains upload URLs. Four browser workers each read, encrypt and upload a chunk directly to Blob; only a fully successful upload calls `complete`. Recipient sends only a derived proof; `open` returns one-time direct download URLs and a transfer-scoped receipt. The browser downloads/decrypts a window of four chunks and consumes them in manifest order. After decoding and validating the message or preparing a complete local file (closing OPFS when used), it submits the receipt to `received` across bounded requests to remove that transfer's ciphertext.
+
+## Rollout and verification
+
+Deploy the EdgeOne transfer handler before or alongside the web client. The older handler rejects the `message` kind and text spanning two chunks. Refresh both sender and receiver pages after deployment.
+
+- Run `pnpm test tests/security/transfer-message.test.ts` to exercise the Edge handler against in-memory storage, including the 8 MiB boundary and single-use codes.
+- For a local browser check, start Next with `NEXT_PUBLIC_TRANSFER_API_BASE=http://localhost:2025 pnpm dev`. With Chrome and Playwright available, run `node tests/toolbox/transfer-message.browser.mjs` in another terminal. The script intercepts transfer requests. Set `TRANSFER_TEST_URL` to the same local origin if using a different port.
 
 ## Pay Attention
 
-- `/t` uses a single compact composer with Send/Receive controls; code links and password fragments open Receive directly. File selection is the default, with a single-file drop target and an explicit switch to the text/pasted-image editor. Drafts and completed results survive switching directions; starting another receive disposes the previous local file. A new code prop cancels prior work and clears the old received result. Keep cancellation outside disabled form fields.
+- `/t` uses a single compact composer with Send/Receive controls; code links and password fragments open Receive directly. File selection is the default, with a single-file drop target and an explicit switch to the text and image editor. Drafts and completed results survive switching directions; starting another receive disposes the previous local file. A new code prop cancels prior work and clears the old received result. Keep cancellation outside disabled form fields.
 - The header reuses the toolbox entry's existing `Send` icon. Public relay and LAN are both visible choices, followed by a separate, always-visible `/t/status` settings link with prefetch disabled. Busy operations disable direction/LAN switching and input edits. The LAN workbench still mounts through its existing full-screen portal; the covered relay UI is inert.
 - The relay page has its own narrow shell rather than nesting inside the generic toolbox glass card. Reuse the existing time-theme colors and atmosphere; do not force a fixed light theme or introduce new image/logo assets. Successful sends replace the composer with the code, ordinary link, password-bearing link and QR actions, plus an explicit new-send action. Keep the password-bearing link and QR labeled accordingly.
 - Never send plaintext/password through the server; Blob bytes do not pass through Edge Function responses.
 - Creation is limited to 100 transfers per client IP per Beijing calendar day. The counter increments before upload URL allocation; failed or cancelled uploads do not refund it. Devices sharing a public IP share this quota.
-- Text/pasted images are capped at 4 MiB; regular files at 800 MiB with 4 MiB plaintext chunks (at most 200). Upload/download URLs last one hour; the daily transfer expiry still applies. Keep the browser and Edge Function size limits synchronized.
+- Text and mixed messages have an 8 MiB total limit including the header, with at most nine images. Plain text retains the `text` kind. The `message` kind stores a versioned JSON header line followed by the original image bytes in order and UTF-8 text, all encrypted together in up to two 4 MiB chunks. Decode and validate before acknowledging receipt. Regular files retain their 800 MiB limit (up to 200 chunks). Upload/download URLs last one hour; the daily transfer expiry still applies. Keep the browser and Edge Function size limits synchronized.
 - Files above 200 MiB require OPFS writable storage. Check available browser quota and prepare the writer before calling the consume-on-open endpoint. Download/decrypt at most four unconsumed chunks; one consumer appends them in order and refills a slot only after its write completes. Slow early chunks or disk writes must not accumulate the entire file in memory. The plaintext window is at most 16 MiB, plus ciphertext/browser buffers. Smaller files still retain the completed file in memory.
 - Chunk GET/PUT requests retry transient network/body-read errors and HTTP 408/429/5xx at most twice, with exponential backoff, jitter and Retry-After. A server cooldown above 30 seconds stops the transfer instead of retrying early. Retries reuse the same URL and upload ciphertext/IV; crypto/authentication failures and other 4xx responses are terminal. Never retry create/open or reopen a consumed code automatically.
 - Both transfer directions share a UI operation guard, byte-weighted completed-chunk progress and explicit cancellation. A failed chunk aborts its peers; wait for all started reads/crypto/network work and any current write to settle before returning or disposing local storage. Leaving the UI aborts uploads as well as downloads, and prevents stale status/results from updating a later operation.

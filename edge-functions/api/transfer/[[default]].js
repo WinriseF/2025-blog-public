@@ -9,7 +9,7 @@ const UPLOAD_CONTENT_TYPE = 'application/octet-stream'
 const BEIJING_OFFSET_MS = 8 * 60 * 60 * 1000
 const LIMITS = {
 	publicRelayChunkBytes: 4 * 1024 * 1024,
-	maxTextBytes: 4 * 1024 * 1024,
+	maxMessageBytes: 8 * 1024 * 1024,
 	maxFileBytes: 800 * 1024 * 1024,
 	maxCreatePerIpPerDay: 100,
 	uploadUrlSeconds: 60 * 60,
@@ -182,8 +182,7 @@ function assertBase64Url(value, field) {
 function assertChunkManifest(input) {
 	if (input.chunkSize !== LIMITS.publicRelayChunkBytes) throw new TransferError(400, 'invalid_payload', 'Invalid chunk size')
 	if (!Number.isInteger(input.chunkCount) || input.chunkCount <= 0) throw new TransferError(400, 'invalid_payload', 'Invalid chunk count')
-	if (input.kind === 'text' && input.chunkCount !== 1) throw new TransferError(400, 'invalid_payload', 'Invalid text chunk count')
-	if (input.kind === 'file' && input.chunkCount !== Math.ceil(input.size / LIMITS.publicRelayChunkBytes)) throw new TransferError(400, 'invalid_payload', 'Invalid file chunk count')
+	if (input.chunkCount !== Math.ceil(input.size / LIMITS.publicRelayChunkBytes)) throw new TransferError(400, 'invalid_payload', 'Invalid chunk count')
 	if (!Array.isArray(input.chunks) || input.chunks.length !== input.chunkCount) throw new TransferError(400, 'invalid_payload', 'Invalid chunk manifest')
 	let total = 0
 	const ivs = new Set()
@@ -201,11 +200,11 @@ function assertChunkManifest(input) {
 }
 
 function assertCreateRequest(input) {
-	if (input.kind !== 'text' && input.kind !== 'file') throw new TransferError(400, 'invalid_payload', 'Invalid content type')
+	if (!['text', 'message', 'file'].includes(input.kind)) throw new TransferError(400, 'invalid_payload', 'Invalid content type')
 	if (!input.name || input.name.length > 160) throw new TransferError(400, 'invalid_payload', 'Invalid file name')
 	if (!Number.isFinite(input.size) || input.size <= 0) throw new TransferError(400, 'invalid_payload', 'Invalid size')
 	if (input.chunked !== true) throw new TransferError(400, 'invalid_payload', 'Chunk manifest is required')
-	if (input.kind === 'text' && input.size > LIMITS.maxTextBytes) throw new TransferError(413, 'too_large', 'Text is too large')
+	if (input.kind !== 'file' && input.size > LIMITS.maxMessageBytes) throw new TransferError(413, 'too_large', 'Message is too large')
 	if (input.kind === 'file' && input.size > LIMITS.maxFileBytes) throw new TransferError(413, 'too_large', 'File is too large')
 	assertBase64Url(input.salt, 'salt')
 	assertBase64Url(input.proof, 'proof')
