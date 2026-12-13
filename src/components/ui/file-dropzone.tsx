@@ -3,8 +3,11 @@ import { LoaderCircle, type LucideIcon } from 'lucide-react'
 import { useFileDrop } from '@/hooks/use-file-drop'
 import { cn } from '@/lib/utils'
 
+export const fileDropHighlight = 'border-brand bg-brand/10 ring-2 ring-brand/20'
+
 type FileInputProps = {
-	accept: string
+	accept?: string
+	'aria-label'?: string
 	multiple?: boolean
 	disabled?: boolean
 	onFiles: (files: File[]) => void
@@ -15,7 +18,8 @@ export function FileInput({ onFiles, ...input }: FileInputProps & { ref?: Ref<HT
 	function choose({ currentTarget }: ChangeEvent<HTMLInputElement>) {
 		const files = Array.from(currentTarget.files ?? [])
 		currentTarget.value = ''
-		if (files.length) onFiles(files)
+		// The tool may have become busy or disconnected while the picker was open.
+		if (files.length && !currentTarget.matches(':disabled')) onFiles(files)
 	}
 	return <input {...input} type='file' hidden onChange={choose} />
 }
@@ -31,7 +35,7 @@ type FileDropzoneProps = FileInputProps & {
 export function FileDropzone({ icon, title, hint, compact, loading, ...picker }: FileDropzoneProps) {
 	const input = useRef<HTMLInputElement>(null)
 	const hintId = useId()
-	const { dragging, dropProps } = useFileDrop(picker.onFiles, picker.disabled)
+	const { dragging, dropProps } = useFileDrop(picker)
 	const Icon = loading ? LoaderCircle : icon
 	return (
 		<div {...dropProps} className={cn('min-w-0', picker.disabled && 'cursor-wait')}>

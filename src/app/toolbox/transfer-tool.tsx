@@ -1,15 +1,16 @@
 'use client'
 
-import { copyToClipboard } from '@/lib/copy-to-clipboard'
-import { useEffect, useMemo, useRef, useState, type DragEvent, type SubmitEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type SubmitEvent } from 'react'
 import Link from 'next/link'
 import { ArrowDown, ArrowUp, ArrowUpRight, Check, Clipboard, Copy, Download, Eye, EyeOff, File as FileIcon, FolderUp, Globe2, Link as LinkIcon, LockKeyhole, Network, QrCode, RotateCcw, Send, Settings, X } from 'lucide-react'
 import * as QRCode from 'qrcode'
 import { toast } from 'sonner'
-import { ImageStrip, MessageComposer } from './transfer-message'
+import { FileInput, fileDropHighlight } from '@/components/ui/file-dropzone'
+import { useFileDrop } from '@/hooks/use-file-drop'
+import { copyToClipboard } from '@/lib/copy-to-clipboard'
+import { cn } from '@/lib/utils'
 import { downloadUrl } from '@/lib/download-blob'
 import { messageSize, type MessageDraft } from '@/lib/transfer-message'
-import { LanTransferTool } from './lan-transfer-tool'
 import { createRelayTransfer, openRelayTransfer, type OpenedRelayTransfer } from '@/lib/transfer-relay'
 import {
 	TRANSFER_CODE_PATTERN,
@@ -17,6 +18,8 @@ import {
 	TRANSFER_LIMITS,
 	type TransferCreateResponse
 } from '@/lib/transfer-types'
+import { LanTransferTool } from './lan-transfer-tool'
+import { ImageStrip, MessageComposer } from './transfer-message'
 
 type TransferToolProps = {
 	initialCode?: string
@@ -66,6 +69,58 @@ function formatBytes(value: number) {
 	return `${value}B`
 }
 
+function fileSelectionError(files: File[]) {
+	if (files.length > 1) return '每次只能发送一个文件'
+	if (!files[0]?.size) return '请选择非空文件'
+	if (files[0].size > TRANSFER_LIMITS.maxFileBytes) return `公网中转最多支持 ${TRANSFER_FILE_LIMIT_LABEL}`
+}
+
+function FileComposer({ file, busy, onChange }: { file: File | null; busy: boolean; onChange: (file: File | null) => void }) {
+	const input = useRef<HTMLInputElement>(null)
+
+	function selectFiles(files: File[]) {
+		const error = fileSelectionError(files)
+		if (error) toast.error(error)
+		onChange(error ? null : files[0])
+	}
+
+	const picker = { onFiles: selectFiles, disabled: busy }
+	const { dragging, dropProps } = useFileDrop(picker)
+	const Icon = file ? FileIcon : FolderUp
+	return (
+		<div
+			{...dropProps}
+			data-dragging={dragging || undefined}
+			className={cn(
+				'flex min-h-[200px] flex-col items-center justify-center gap-5 rounded-2xl border border-dashed p-6 transition-colors sm:flex-row sm:gap-6 sm:px-8',
+				dragging ? fileDropHighlight : 'border-brand/30 bg-brand/5'
+			)}>
+			<Icon size={file ? 44 : 48} aria-hidden className='shrink-0 text-brand' />
+			<div className='min-w-0 w-full text-center sm:w-auto sm:flex-1 sm:border-l sm:border-brand/20 sm:pl-6 sm:text-left'>
+				<p title={file?.name} className='truncate text-lg font-semibold sm:text-xl'>
+					{dragging ? '松开以选择文件' : file?.name ?? '拖放文件到这里'}
+				</p>
+				<p className='text-secondary mt-2 text-sm'>{file && !dragging ? formatBytes(file.size) : '单个文件最大 ' + TRANSFER_FILE_LIMIT_LABEL}</p>
+			</div>
+			<FileInput ref={input} aria-label='选择要发送的文件' {...picker} />
+			<div className='flex shrink-0 items-center gap-2'>
+				<button type='button' onClick={() => input.current?.click()} className={primaryButtonClass}>
+					{file ? '更换文件' : '选择文件'}
+				</button>
+				{file && (
+					<button
+						type='button'
+						onClick={() => onChange(null)}
+						aria-label='移除文件'
+						className='text-secondary flex size-10 items-center justify-center rounded-xl hover:bg-brand/10 hover:text-brand'>
+						<X size={18} />
+					</button>
+				)}
+			</div>
+		</div>
+	)
+}
+
 export function TransferTool({ initialCode = '' }: TransferToolProps) {
 	const [mode, setMode] = useState<Mode>('relay')
 	const [direction, setDirection] = useState<Direction>(initialCode ? 'receive' : 'send')
@@ -85,7 +140,6 @@ export function TransferTool({ initialCode = '' }: TransferToolProps) {
 	const [status, setStatus] = useState('')
 	const [busy, setBusy] = useState(false)
 	const activeTransfer = useRef<AbortController | null>(null)
-	const fileInput = useRef<HTMLInputElement | null>(null)
 	useEffect(() => () => {
 		activeTransfer.current?.abort()
 		activeTransfer.current = null
@@ -201,29 +255,6 @@ export function TransferTool({ initialCode = '' }: TransferToolProps) {
 		}
 	}
 
-	const selectFile = (nextFile: File) => {
-		if (!nextFile.size || nextFile.size > TRANSFER_LIMITS.maxFileBytes) {
-			setFile(null)
-			toast.error(nextFile.size ? `公网中转最多支持 ${TRANSFER_FILE_LIMIT_LABEL}` : '请选择非空文件')
-			return
-		}
-		setFile(nextFile)
-		setKind('file')
-		setStatus('')
-	}
-
-	const handleFileDrop = (event: DragEvent<HTMLDivElement>) => {
-		event.preventDefault()
-		if (busy) return
-		if (event.dataTransfer.files.length > 1) {
-			setFile(null)
-			toast.error('每次只能发送一个文件')
-			return
-		}
-		const nextFile = event.dataTransfer.files[0]
-		if (nextFile) selectFile(nextFile)
-	}
-
 	const downloadQrCode = () => {
 		if (!qrDataUrl || !result) return
 		downloadUrl(`transfer-${result.code}.png`, qrDataUrl)
@@ -286,25 +317,14 @@ export function TransferTool({ initialCode = '' }: TransferToolProps) {
 					<fieldset disabled={busy} className='min-w-0 space-y-6'>
 						<div className='space-y-4'>
 							{kind === 'file' ? (
-								<div onDrop={handleFileDrop} onDragOver={event => {
-									event.preventDefault()
-									event.dataTransfer.dropEffect = busy ? 'none' : 'copy'
-								}} className='flex min-h-[200px] flex-col items-center justify-center gap-5 rounded-2xl border border-dashed border-brand/30 bg-brand/5 p-6 sm:flex-row sm:gap-6 sm:px-8'>
-									{file ? <FileIcon size={44} aria-hidden='true' className='shrink-0 text-brand' /> : <FolderUp size={48} aria-hidden='true' className='shrink-0 text-brand' />}
-									<div className='min-w-0 w-full text-center sm:w-auto sm:flex-1 sm:border-l sm:border-brand/20 sm:pl-6 sm:text-left'>
-										<p title={file?.name} className='truncate text-lg font-semibold sm:text-xl'>{file ? file.name : '拖放文件到这里'}</p>
-										<p className='text-secondary mt-2 text-sm'>{file ? formatBytes(file.size) : '单个文件最大 ' + TRANSFER_FILE_LIMIT_LABEL}</p>
-									</div>
-									<input ref={fileInput} type='file' aria-label='选择要发送的文件' className='hidden' onChange={event => {
-										const nextFile = event.target.files?.[0]
-										if (nextFile) selectFile(nextFile)
-										event.target.value = ''
-									}} />
-									<div className='flex shrink-0 items-center gap-2'>
-										<button type='button' onClick={() => fileInput.current?.click()} className={primaryButtonClass}>{file ? '更换文件' : '选择文件'}</button>
-										{file && <button type='button' onClick={() => { setFile(null); setStatus('') }} aria-label='移除文件' className='text-secondary flex size-10 items-center justify-center rounded-xl hover:bg-brand/10 hover:text-brand'><X size={18} /></button>}
-									</div>
-								</div>
+								<FileComposer
+									file={file}
+									busy={busy}
+									onChange={next => {
+										setFile(next)
+										setStatus('')
+									}}
+								/>
 							) : (
 								<MessageComposer draft={draft} setDraft={setDraft} bytes={bytes} busy={busy}>{switchContent}</MessageComposer>
 							)}

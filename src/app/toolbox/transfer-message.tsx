@@ -2,6 +2,9 @@ import { useLayoutEffect, useRef, useState, type ClipboardEvent, type ReactNode 
 import { Download, ImagePlus, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { ImagePreviewDialog } from '@/components/image-preview-dialog'
+import { FileInput, fileDropHighlight } from '@/components/ui/file-dropzone'
+import { useFileDrop } from '@/hooks/use-file-drop'
+import { cn } from '@/lib/utils'
 import { downloadBlob, downloadUrl } from '@/lib/download-blob'
 import { messageError, messageLimitLabel, messageSize, type MessageDraft } from '@/lib/transfer-message'
 import { TRANSFER_LIMITS } from '@/lib/transfer-types'
@@ -36,6 +39,8 @@ export function MessageComposer({ draft, setDraft, bytes, busy, children }: Comp
 		setDraft(next)
 	}
 
+	const { dragging, dropProps } = useFileDrop({ onFiles: append, disabled: busy })
+
 	function paste(event: ClipboardEvent<HTMLDivElement>) {
 		const data = event.clipboardData
 		const files = data.files.length ? Array.from(data.files) : Array.from(data.items).flatMap(item => item.getAsFile() ?? [])
@@ -57,17 +62,12 @@ export function MessageComposer({ draft, setDraft, bytes, busy, children }: Comp
 				</span>
 			</div>
 			<div
-				onDragOver={event => {
-					if (!event.dataTransfer.types.includes('Files')) return
-					event.preventDefault()
-					event.dataTransfer.dropEffect = busy ? 'none' : 'copy'
-				}}
-				onDrop={event => {
-					if (!event.dataTransfer.files.length) return
-					event.preventDefault()
-					append(Array.from(event.dataTransfer.files))
-				}}
-				className='border-brand/20 bg-bg/30 focus-within:border-brand focus-within:ring-brand/10 rounded-2xl border focus-within:ring-2'>
+				{...dropProps}
+				data-dragging={dragging || undefined}
+				className={cn(
+					'rounded-2xl border transition-colors focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/10',
+					dragging ? fileDropHighlight : 'border-brand/20 bg-bg/30'
+				)}>
 				<textarea
 					id='relay-content'
 					autoFocus
@@ -83,18 +83,7 @@ export function MessageComposer({ draft, setDraft, bytes, busy, children }: Comp
 				{images.length > 0 && <ImageStrip images={images} remove={i => setDraft({ text, images: images.filter((_, index) => i !== index) })} />}
 			</div>
 			<div className='flex flex-wrap items-center justify-between gap-2'>
-				<input
-					ref={input}
-					type='file'
-					accept='image/*'
-					multiple
-					hidden
-					aria-label='选择要发送的图片'
-					onChange={({ currentTarget }) => {
-						append(Array.from(currentTarget.files ?? []))
-						currentTarget.value = ''
-					}}
-				/>
+				<FileInput ref={input} accept='image/*' multiple disabled={busy || full} aria-label='选择要发送的图片' onFiles={append} />
 				<button
 					type='button'
 					disabled={full}

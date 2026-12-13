@@ -1,17 +1,16 @@
 'use client'
 
-import { useEffect, useRef, useState, type ChangeEvent, type ClipboardEvent, type DragEvent } from 'react'
+import { useEffect, useRef, useState, type ClipboardEvent } from 'react'
 import WaveformPlayer from '@arraypress/waveform-player'
 import { Check, CheckCheck, Clock3, Download, FileArchive, Image as ImageIcon, Laptop, Mic, Monitor, Paperclip, Send, Smartphone, X } from 'lucide-react'
+import { ImagePreviewDialog } from '@/components/image-preview-dialog'
+import { FileInput, fileDropHighlight } from '@/components/ui/file-dropzone'
+import { useFileDrop } from '@/hooks/use-file-drop'
 import { formatBytes } from '@/lib/lan-transfer/file-transfer'
 import type { LanAttachment, LanChatMessage } from '@/lib/lan-transfer/types'
-import { ImagePreviewDialog } from '@/components/image-preview-dialog'
+import { cn } from '@/lib/utils'
 
 type AttachmentAction = 'file' | 'image'
-
-function cn(...classes: Array<string | false | null | undefined>) {
-	return classes.filter(Boolean).join(' ')
-}
 
 function dicebearAvatarUrl(seed: string) {
 	return `https://api.dicebear.com/10.x/bottts-neutral/svg?seed=${encodeURIComponent(seed)}`
@@ -279,6 +278,9 @@ export function MessageList({ messages, peerName, peerAvatarSeed, peerDeviceType
 	))}</>
 }
 
+const attachmentButtonClass =
+	'text-secondary flex size-9 shrink-0 items-center justify-center rounded-full border border-border bg-background/40 transition hover:border-brand/45 hover:text-primary disabled:cursor-not-allowed disabled:opacity-50'
+
 export function ChatComposer({ connected, recorderState, onSendText, onSendFiles, onSelectNativeFiles, onRecordStart, onRecordStop }: {
 	connected: boolean
 	recorderState: string
@@ -291,34 +293,47 @@ export function ChatComposer({ connected, recorderState, onSendText, onSendFiles
 	const [text, setText] = useState('')
 	const fileInputRef = useRef<HTMLInputElement | null>(null)
 	const imageInputRef = useRef<HTMLInputElement | null>(null)
+	const { dragging, dropProps } = useFileDrop({ onFiles: onSendFiles, disabled: !connected })
+
 	const submitText = () => {
 		if (!connected || !text.trim()) return
 		onSendText(text)
 		setText('')
 	}
-	const handleFiles = (event: ChangeEvent<HTMLInputElement>, mode?: AttachmentAction) => {
-		const files = Array.from(event.target.files || [])
-		if (files.length) onSendFiles(files, mode)
-		event.target.value = ''
-	}
 	const handlePaste = (event: ClipboardEvent<HTMLInputElement>) => {
+		if (!connected) return
 		const files = Array.from(event.clipboardData.files).filter(file => file.type.startsWith('image/'))
 		if (!files.length) return
 		event.preventDefault()
 		onSendFiles(files, 'image')
 	}
-	const handleDrop = (event: DragEvent<HTMLDivElement>) => {
-		event.preventDefault()
-		const files = Array.from(event.dataTransfer.files)
-		if (files.length) onSendFiles(files)
-	}
 	return (
-		<div onDragOver={event => event.preventDefault()} onDrop={handleDrop} className='rounded-2xl border border-border bg-article p-3 shadow-sm backdrop-blur sm:rounded-3xl'>
-			<input ref={fileInputRef} type='file' multiple className='hidden' onChange={event => handleFiles(event, 'file')} />
-			<input ref={imageInputRef} type='file' multiple accept='image/*' className='hidden' onChange={event => handleFiles(event, 'image')} />
+		<div
+			{...dropProps}
+			data-dragging={dragging || undefined}
+			className={cn(
+				'relative rounded-2xl border p-3 shadow-sm backdrop-blur transition-colors sm:rounded-3xl',
+				dragging ? fileDropHighlight : 'border-border bg-article'
+			)}>
+			<FileInput ref={fileInputRef} multiple disabled={!connected} aria-label='选择聊天文件' onFiles={files => onSendFiles(files, 'file')} />
+			<FileInput ref={imageInputRef} multiple disabled={!connected} accept='image/*' aria-label='选择聊天图片' onFiles={files => onSendFiles(files, 'image')} />
+			{dragging && (
+				<div className='bg-bg text-brand pointer-events-none absolute inset-1 z-10 flex items-center justify-center gap-2 rounded-[inherit] text-sm font-semibold'>
+					<Paperclip size={18} aria-hidden />松开发送文件
+				</div>
+			)}
 			<div className='flex items-center gap-2'>
-				<button onClick={() => onSelectNativeFiles ? onSelectNativeFiles() : fileInputRef.current?.click()} className='text-secondary flex size-9 shrink-0 items-center justify-center rounded-full border border-border bg-background/40 transition hover:border-brand/45 hover:text-primary'><Paperclip size={19} /></button>
-				<button onClick={() => imageInputRef.current?.click()} className='text-secondary flex size-9 shrink-0 items-center justify-center rounded-full border border-border bg-background/40 transition hover:border-brand/45 hover:text-primary'><ImageIcon size={19} /></button>
+				<button
+					type='button'
+					aria-label='发送文件'
+					disabled={!connected}
+					onClick={onSelectNativeFiles ?? (() => fileInputRef.current?.click())}
+					className={attachmentButtonClass}>
+					<Paperclip size={19} />
+				</button>
+				<button type='button' aria-label='发送图片' disabled={!connected} onClick={() => imageInputRef.current?.click()} className={attachmentButtonClass}>
+					<ImageIcon size={19} />
+				</button>
 				<button onClick={recorderState === 'recording' ? onRecordStop : onRecordStart} className={cn('flex size-9 shrink-0 items-center justify-center rounded-full border transition', recorderState === 'recording' ? 'border-red-500 bg-red-500 text-white' : 'border-border bg-background/40 text-secondary hover:border-brand/45 hover:text-primary')}><Mic size={18} /></button>
 				<input value={text} onPaste={handlePaste} onChange={event => setText(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); submitText() } }} placeholder={connected ? '输入消息' : '连接后可发送'} className='min-w-0 flex-1 bg-transparent px-2 text-sm text-primary placeholder:text-secondary' />
 				<button onClick={submitText} disabled={!connected || !text.trim()} className='bg-brand text-background flex shrink-0 items-center gap-2 rounded-2xl px-3 py-2.5 text-sm font-semibold disabled:opacity-50 sm:px-5'><Send size={15} />发送</button>

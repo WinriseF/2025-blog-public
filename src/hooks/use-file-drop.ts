@@ -1,16 +1,25 @@
-import { useEffect, useState, type DragEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react'
 
 const hasFiles = (event: DragEvent) => event.dataTransfer.types.includes('Files')
 
-// Directory-aware tools use readDrop to capture file system handles instead.
-export function useFileDrop(onFiles: (files: File[]) => void, disabled = false) {
-	// Entering a child fires another dragenter before the parent's dragleave.
-	const [depth, setDepth] = useState(0)
-	const dragging = depth > 0
+type FileDropOptions = {
+	onFiles: (files: File[]) => void
+	disabled?: boolean
+	onDirectoryDrop?: () => void
+}
+
+// Tools that need directory handles still use readDrop in the original drop event.
+export function useFileDrop({ onFiles, disabled, onDirectoryDrop }: FileDropOptions) {
+	// Crossing nested children changes depth without changing the highlight.
+	const depth = useRef(0)
+	const [dragging, setDragging] = useState(false)
+	const reset = useCallback(() => {
+		depth.current = 0
+		setDragging(false)
+	}, [])
 
 	useEffect(() => {
 		if (!dragging) return
-		const reset = () => setDepth(0)
 		if (disabled) return reset()
 		window.addEventListener('blur', reset)
 		window.addEventListener('drop', reset)
@@ -18,14 +27,18 @@ export function useFileDrop(onFiles: (files: File[]) => void, disabled = false) 
 			window.removeEventListener('blur', reset)
 			window.removeEventListener('drop', reset)
 		}
-	}, [dragging, disabled])
+	}, [dragging, disabled, reset])
 
 	const dropProps = {
 		onDragEnter(event: DragEvent) {
-			if (!disabled && hasFiles(event)) setDepth(value => value + 1)
+			if (disabled || !hasFiles(event)) return
+			depth.current += 1
+			if (depth.current === 1) setDragging(true)
 		},
 		onDragLeave() {
-			setDepth(value => Math.max(0, value - 1))
+			if (!depth.current) return
+			depth.current -= 1
+			if (!depth.current) setDragging(false)
 		},
 		onDragOver(event: DragEvent) {
 			if (!hasFiles(event)) return
@@ -33,10 +46,16 @@ export function useFileDrop(onFiles: (files: File[]) => void, disabled = false) 
 			event.dataTransfer.dropEffect = disabled ? 'none' : 'copy'
 		},
 		onDrop(event: DragEvent) {
-			setDepth(0)
+			reset()
 			if (!hasFiles(event)) return
 			event.preventDefault()
-			if (!disabled && event.dataTransfer.files.length) onFiles(Array.from(event.dataTransfer.files))
+			if (disabled) return
+			const { files, items } = event.dataTransfer
+			if (onDirectoryDrop && Array.from(items).some(item => item.webkitGetAsEntry?.()?.isDirectory)) {
+				onDirectoryDrop()
+				return
+			}
+			if (files.length) onFiles(Array.from(files))
 		}
 	}
 	return { dragging, dropProps }

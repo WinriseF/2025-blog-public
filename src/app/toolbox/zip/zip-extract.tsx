@@ -130,7 +130,7 @@ export function ZipExtract({ canPickDirectory, busy, setBusy, nested }: ExtractP
 	const message = feedback && <p role='status' className='break-words text-xs text-secondary'>{feedback.title}{feedback.state === 'working' && feedback.percent !== undefined && ` · ${Math.min(99, Math.floor(feedback.percent))}%`}</p>
 	return !archive ? (
 		<div className='space-y-3'>
-			<fieldset disabled={busy}><ZipInput unpack onFiles={open} /></fieldset>
+			<ZipInput unpack disabled={busy} onFiles={open} />
 			{message}{cancel}
 		</div>
 	) : (
