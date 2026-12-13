@@ -1,21 +1,22 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { LoaderCircle, RotateCw, ScanText, X } from 'lucide-react'
+import { FileUp, LoaderCircle, RotateCw, ScanText, X } from 'lucide-react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { toast } from 'sonner'
 import { ImagePreviewDialog } from '@/components/image-preview-dialog'
+import { FileDropzone, FileInput } from '@/components/ui/file-dropzone'
 import { SelectMenu } from '@/components/ui/select-menu'
 import { extractPdfText, joinPdfPages, type PdfExtractionProgress, type PdfExtractionResult } from '@/lib/pdf-text-extractor'
 import type { OcrModel, OcrResult } from '@/lib/ocr/types'
 import type { PDFDocumentProxy } from 'pdfjs-dist/types/src/display/api'
 import { OcrPreview, type OcrPreviewImage } from './ocr-preview'
 import { OcrResultPanel } from './ocr-result-panel'
-import { OcrUpload } from './ocr-upload'
 import { PdfSourcePanel } from './pdf-source-panel'
 import { useOcrWorker, type OcrPhase } from './use-ocr-worker'
 
 const SUPPORTED_IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/jpg', 'image/webp'])
+const OCR_ACCEPT = [...SUPPORTED_IMAGE_TYPES, 'application/pdf', '.pdf'].join(',')
 const SUPPORTED_IMAGE_NAME = /\.(png|jpe?g|webp)$/i
 const PDF_NAME = /\.pdf$/i
 const MODEL_OPTIONS: { value: OcrModel; label: string }[] = [
@@ -339,6 +340,7 @@ export function OcrTool() {
 		: pdfPageCount
 			? `第 ${pdfPageNumber} / ${pdfPageCount} 页`
 			: undefined
+	const picker = { accept: OCR_ACCEPT, onFiles: ([file]: File[]) => loadFile(file) }
 	const downloadText = source?.kind === 'pdf' && pdfState.result ? joinPdfPages(pdfState.result.pages) : undefined
 
 	return (
@@ -347,18 +349,6 @@ export function OcrTool() {
 			animate={{ opacity: 1, y: 0 }}
 			transition={transition}
 			className='mx-auto flex max-w-6xl flex-col gap-6'>
-			<input
-				ref={fileInputRef}
-				type='file'
-				accept='image/png,image/jpeg,image/jpg,image/webp,application/pdf,.pdf'
-				className='hidden'
-				onChange={event => {
-					const file = event.currentTarget.files?.[0]
-					if (file) void loadFile(file)
-					event.currentTarget.value = ''
-				}}
-			/>
-
 			<header className='flex flex-wrap items-start justify-between gap-4'>
 				<div>
 					<h1 className='text-primary text-2xl font-semibold tracking-normal'>文本提取</h1>
@@ -385,6 +375,7 @@ export function OcrTool() {
 						exit={{ opacity: 0 }}
 						transition={transition}
 						className='border-border bg-background/20 overflow-hidden rounded-lg border'>
+						<FileInput ref={fileInputRef} {...picker} />
 						<div className='grid min-w-0 xl:grid-cols-[minmax(0,1.08fr)_minmax(340px,0.92fr)]'>
 							<div className='flex min-w-0 flex-col'>
 								{source.kind === 'image' ? (
@@ -504,7 +495,7 @@ export function OcrTool() {
 						animate={{ opacity: 1, y: 0 }}
 						exit={{ opacity: 0 }}
 						transition={transition}>
-						<OcrUpload onFile={file => void loadFile(file)} />
+						<FileDropzone {...picker} icon={FileUp} title='点击或拖拽图片 / PDF' hint='可粘贴 PNG、JPG、JPEG、WebP 图片' />
 					</motion.div>
 				)}
 			</AnimatePresence>

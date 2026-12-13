@@ -234,12 +234,12 @@ export function useImageCompress() {
 
 	pumpRef.current = pump
 
-	const addFiles = useCallback(async (fileList: FileList | File[]) => {
-		const incoming = Array.from(fileList)
+	const addFiles = useCallback(async (incoming: readonly File[]) => {
 		const accepted: ImageCompressionItem[] = []
 		const rejected: string[] = []
 		for (const file of incoming) {
-			if (itemsRef.current.some(item => item.file.name === file.name && item.file.size === file.size && item.file.lastModified === file.lastModified) || accepted.some(item => item.file.name === file.name && item.file.size === file.size && item.file.lastModified === file.lastModified)) continue
+			const sameFile = ({ file: other }: ImageCompressionItem) => other.name === file.name && other.size === file.size && other.lastModified === file.lastModified
+			if (itemsRef.current.some(sameFile) || accepted.some(sameFile)) continue
 			try {
 				const info = await inspectFile(file)
 				accepted.push({

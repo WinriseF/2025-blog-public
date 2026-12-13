@@ -1,10 +1,11 @@
 'use client'
 
-import { useCallback, useEffect, useId, useReducer, useRef, useState } from 'react'
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
+import { ImageIcon } from 'lucide-react'
 import { toast } from 'sonner'
+import { FileDropzone, FileInput } from '@/components/ui/file-dropzone'
 import { FaceMaskControls } from './face-mask-controls'
 import { FaceMaskEditor } from './face-mask-editor'
-import { FaceMaskUpload } from './face-mask-upload'
 import { detectFaceRects } from '@/lib/face-mask/detector'
 import { copyMaskedImage, downloadMaskedImage } from '@/lib/face-mask/export-image'
 import { fontSize, isAnnotation, textBounds } from '@/lib/face-mask/annotations'
@@ -14,6 +15,7 @@ import type { EditorTool, LoadedImage, MaskItem, MaskStyle, Rect } from '@/lib/f
 
 const initialBrush: MaskStyle = { mode: 'mosaic', mosaicSize: 2, blurStrength: 2, emoji: DEFAULT_STICKER.emoji, color: '#000000' }
 const imageTypes = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp']
+const firstImage = (files: File[]) => files.find(file => file.type.startsWith('image/'))
 
 type Document = { masks: MaskItem[]; crop: Rect | null }
 type History = { past: Document[]; present: Document; future: Document[] }
@@ -149,15 +151,13 @@ function ImageWorkspace({ image, onReplace, hasEdits }: { image: LoadedImage; on
 
 export function FaceMaskTool() {
 	const [image, setImage] = useState<LoadedImage | null>(null)
-	const inputId = useId()
 	const fileInput = useRef<HTMLInputElement>(null)
 	const hasEdits = useRef(false)
 	const version = useRef(0)
 	useEffect(() => () => { version.current++ }, [])
 	useEffect(() => () => image?.bitmap.close(), [image])
 
-	const openFiles = useCallback(async (files: FileList | null) => {
-		const file = Array.from(files ?? []).find(item => item.type.startsWith('image/'))
+	const openImage = useCallback(async (file?: File) => {
 		if (!file) return
 		if (!imageTypes.includes(file.type)) { toast.error('支持 PNG、JPG 和 WEBP 图片'); return }
 		const request = ++version.current
@@ -177,15 +177,16 @@ export function FaceMaskTool() {
 	useEffect(() => {
 		function paste(event: ClipboardEvent) {
 			if (event.defaultPrevented || editableTarget(event.target)) return
-			const files = event.clipboardData?.files
-			if (!files || !Array.from(files).some(file => file.type.startsWith('image/'))) return
+			const file = firstImage(Array.from(event.clipboardData?.files ?? []))
+			if (!file) return
 			event.preventDefault()
-			void openFiles(files)
+			void openImage(file)
 		}
 		window.addEventListener('paste', paste)
 		return () => window.removeEventListener('paste', paste)
-	}, [openFiles])
+	}, [openImage])
 
+	const picker = { accept: imageTypes.join(','), onFiles: (files: File[]) => openImage(firstImage(files)) }
 	return <div className='mx-auto max-w-6xl'>
 		<header className='mb-3 flex flex-wrap items-baseline justify-between gap-x-3'>
 			<h1 className='text-xl font-semibold text-primary'>图片标注</h1>
@@ -194,11 +195,13 @@ export function FaceMaskTool() {
 				<span className='hidden pointer-coarse:inline'>单指编辑 · 双指缩放或平移</span>
 			</p>}
 		</header>
-		<input id={inputId} ref={fileInput} type='file' accept={imageTypes.join(',')} hidden onChange={event => {
-			void openFiles(event.currentTarget.files)
-			event.currentTarget.value = ''
-		}} />
-		{image ? <ImageWorkspace key={image.id} image={image} onReplace={() => fileInput.current?.click()} hasEdits={hasEdits} /> :
-			<FaceMaskUpload inputId={inputId} onFiles={openFiles} />}
+		{image ? (
+			<>
+				<FileInput ref={fileInput} {...picker} />
+				<ImageWorkspace key={image.id} image={image} onReplace={() => fileInput.current?.click()} hasEdits={hasEdits} />
+			</>
+		) : (
+			<FileDropzone {...picker} icon={ImageIcon} title='点击、拖拽或粘贴图片' hint='Ctrl+V / ⌘V 粘贴截图或图片，支持 PNG / JPG / WEBP' />
+		)}
 	</div>
 }

@@ -1,5 +1,5 @@
-import { useState, type ComponentProps, type ReactNode } from 'react'
-import { LoaderCircle, type LucideIcon } from 'lucide-react'
+import type { ComponentProps, ReactNode } from 'react'
+import type { LucideIcon } from 'lucide-react'
 import { SelectMenu, type SelectMenuOption } from '@/components/ui/select-menu'
 import { cn } from '@/lib/utils'
 
@@ -52,57 +52,5 @@ export function CompressionField<T extends string>({ title, hint, actions, ...me
 			{description && <p className='text-secondary col-start-1 mt-1.5 text-xs leading-5'>{description}</p>}
 			{actions && <div className='mt-3 flex flex-wrap items-center gap-3 sm:col-start-2 sm:row-start-2 sm:mt-0'>{actions}</div>}
 		</div>
-	)
-}
-
-type DropProps = {
-	icon: LucideIcon
-	title: string
-	hint: ReactNode
-	accept: string
-	multiple?: boolean
-	loading?: boolean
-	disabled?: boolean
-	onFiles: (files: FileList) => void
-}
-
-export function CompressionDropzone({ icon: Icon, title, hint, accept, multiple, disabled, loading, onFiles }: DropProps) {
-	const [dragging, setDragging] = useState(false)
-	return (
-		<label
-			onDragOver={event => {
-				event.preventDefault()
-				if (!disabled) setDragging(true)
-			}}
-			onDragLeave={() => setDragging(false)}
-			onDrop={event => {
-				event.preventDefault()
-				setDragging(false)
-				if (!disabled && event.dataTransfer.files.length) onFiles(event.dataTransfer.files)
-			}}
-			className={cn(
-				'border-brand/30 bg-brand/5 focus-within:ring-brand/50 flex min-h-36 flex-col items-center justify-center gap-2 rounded-2xl border border-dashed p-4 text-center transition-colors focus-within:ring-2 sm:min-h-44',
-				disabled ? 'cursor-wait opacity-60' : 'hover:border-brand/60 hover:bg-brand/10 cursor-pointer',
-				dragging && 'border-brand bg-brand/10'
-			)}>
-			<input
-				type='file'
-				className='sr-only'
-				accept={accept}
-				multiple={multiple}
-				disabled={disabled}
-				onChange={({ currentTarget }) => {
-					if (currentTarget.files?.length) onFiles(currentTarget.files)
-					currentTarget.value = ''
-				}}
-			/>
-			<span className='bg-brand/10 text-brand pointer-events-none grid size-11 place-items-center rounded-full sm:size-12'>
-				{loading ? <LoaderCircle size={23} className='motion-safe:animate-spin' /> : <Icon size={23} />}
-			</span>
-			<span className='text-primary pointer-events-none max-w-full truncate font-semibold' title={title}>
-				{title}
-			</span>
-			<span className='text-secondary pointer-events-none text-xs leading-5'>{hint}</span>
-		</label>
 	)
 }

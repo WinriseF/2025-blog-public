@@ -2,12 +2,13 @@
 
 import { useMemo, useState } from 'react'
 import { AlertTriangle, CheckCircle2, FileVideo, HardDriveDownload, LoaderCircle, Pause, Play, RotateCcw, ShieldCheck, Square, Trash2 } from 'lucide-react'
+import { FileDropzone } from '@/components/ui/file-dropzone'
 import type { SelectMenuOption } from '@/components/ui/select-menu'
 import { useScreenWakeLock } from '@/hooks/use-screen-wake-lock'
 import { estimateVideoOutputBytes, resolveVideoCompressionConfig, VIDEO_PRESETS, type CustomVideoPreset } from '@/lib/video-compress/presets'
 import type { VideoCompressionPhase, VideoPresetId, VideoWorkerMode } from '@/lib/video-compress/types'
 import { useVideoCompress } from './use-video-compress'
-import { CompressionButton, CompressionDropzone, CompressionField } from './compression-controls'
+import { CompressionButton, CompressionField } from './compression-controls'
 
 const presets = VIDEO_PRESETS.map(({ id, label, description }) => ({ value: id, label, description }))
 const GIB = 1024 ** 3
@@ -106,7 +107,8 @@ export function VideoCompressPanel() {
 				</div>
 			)}
 
-			<CompressionDropzone
+			<FileDropzone
+				compact
 				icon={FileVideo}
 				loading={controller.phase === 'inspecting'}
 				title={controller.file?.name ?? '点击或拖拽视频到这里'}

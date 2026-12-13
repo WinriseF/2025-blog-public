@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { Ban, Download, FileArchive, Play, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
-import { CompressionButton, CompressionDropzone, CompressionField, imagePresets } from './compression-controls'
+import { FileDropzone } from '@/components/ui/file-dropzone'
+import { CompressionButton, CompressionField, imagePresets } from './compression-controls'
 import type { ImageCompressionPreset } from '@/lib/image-compress/types'
 import { compressOffice, type OfficeProgress } from '@/lib/office-compress/pipeline'
 import { officeFormat } from '@/lib/office-compress/package'
@@ -36,7 +37,7 @@ export function OfficeCompressPanel() {
 			if (resultUrl.current) URL.revokeObjectURL(resultUrl.current)
 		}
 	}, [])
-	const selectFiles = (files: FileList | File[]) => {
+	const selectFiles = (files: File[]) => {
 		if (controller.current || !files.length) return
 		if (files.length > 1) {
 			toast.error('请一次选择一个 Office 文档')
@@ -84,7 +85,8 @@ export function OfficeCompressPanel() {
 	const progressPercent = Math.round(progress.progress * 100)
 	return (
 		<div className='flex flex-col gap-4 sm:gap-5'>
-			<CompressionDropzone
+			<FileDropzone
+				compact
 				icon={FileArchive}
 				title='点击或拖拽 Office 文档'
 				hint='PPTX · DOCX · XLSX'

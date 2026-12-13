@@ -3,11 +3,12 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Ban, Download, Image as ImageIcon, Play, ShieldCheck, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
+import { FileDropzone } from '@/components/ui/file-dropzone'
 import { downloadImageArchive } from '@/lib/image-compress/image-archive'
 import { DEFAULT_IMAGE_COMPRESSION_OPTIONS } from '@/lib/image-compress/presets'
 import type { ImageCompressionOptions } from '@/lib/image-compress/types'
 import { ImageCompareDialog } from './image-compare-dialog'
-import { CompressionButton, CompressionDropzone } from './compression-controls'
+import { CompressionButton } from './compression-controls'
 import { imageAccept, imageHint, ImageOptions } from './image-options'
 import { ImageResultList } from './image-result-list'
 import { useImageCompress } from './use-image-compress'
@@ -19,7 +20,7 @@ export function ImageCompressPanel({ active }: { active: boolean }) {
 	const compareItem = compareId ? controller.items.find(item => item.id === compareId) : undefined
 
 	const ingest = useCallback(
-		async (files: FileList | File[]) => {
+		async (files: File[]) => {
 			const result = await controller.addFiles(files)
 			if (result.accepted) toast.success(`已加入 ${result.accepted} 张图片`)
 			if (result.rejected.length)
@@ -58,7 +59,7 @@ export function ImageCompressPanel({ active }: { active: boolean }) {
 
 	return (
 		<div className='flex flex-col gap-4 sm:gap-5'>
-			<CompressionDropzone icon={ImageIcon} title='点击、拖拽或粘贴图片' hint={imageHint} multiple accept={imageAccept} onFiles={ingest} />
+			<FileDropzone compact icon={ImageIcon} title='点击、拖拽或粘贴图片' hint={imageHint} multiple accept={imageAccept} onFiles={ingest} />
 
 			<ImageOptions value={options} disabled={controller.isActive} onChange={setOptions} />
 
