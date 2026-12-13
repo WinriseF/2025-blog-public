@@ -107,7 +107,7 @@ export function DiffDetail({ onMobileBack, onMobileCompare }: { onMobileBack: ()
 						<ArrowLeft size={15} /> {pasted ? '返回' : '历史'}
 					</button>
 					<div className='min-w-0 flex-1'>
-						{pasted ? <h2 className='text-sm font-semibold'>粘贴的 Diff</h2> : <Header selection={selection} comparison={comparison} repositoryName={overview?.displayName || ''} />}
+						{pasted ? <h2 className='text-sm font-semibold'>粘贴的 Diff</h2> : <Header selection={selection} comparison={comparison} />}
 					</div>
 					{comparison ? (
 						<button type='button' onClick={() => void clearComparison()} className='border-border text-secondary hidden h-9 shrink-0 items-center gap-1 rounded-md border px-2 text-xs max-lg:flex'>
@@ -216,12 +216,10 @@ export function DiffDetail({ onMobileBack, onMobileCompare }: { onMobileBack: ()
 
 function Header({
 	selection,
-	comparison,
-	repositoryName
+	comparison
 }: {
 	selection: VersionSelection | null
 	comparison: { old: VersionSelection; current: VersionSelection } | null
-	repositoryName: string
 }) {
 	if (comparison)
 		return (
@@ -238,13 +236,10 @@ function Header({
 		)
 	if (selection?.kind === 'working-tree')
 		return (
-			<>
-				<h2 className='flex items-center gap-2 text-sm leading-snug font-semibold text-orange-400'>
-					<FolderOpen size={14} />
-					工作区
-				</h2>
-				<span className='text-secondary mt-1 block text-[11px]'>{repositoryName} · 当前工作文件</span>
-			</>
+			<h2 className='flex items-center gap-2 text-sm leading-snug font-semibold text-orange-400'>
+				<FolderOpen size={14} />
+				工作区
+			</h2>
 		)
 	if (selection?.kind === 'commit')
 		return (
