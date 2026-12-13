@@ -4,12 +4,12 @@ import { BlockEdits } from '@winrisef/markdown-editor/block-edit'
 import { copyToClipboard } from '@/lib/copy-to-clipboard'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { ToolPageShell } from './tool-page-shell'
-import { useShelfState } from './markdown/bookshelf'
+import { useShelfState } from '@/hooks/use-markdown-shelf'
 import { DocumentName } from './markdown/document-name'
 import { FolderBrowser } from './markdown/shelf-actions'
 import { LibraryPanel, type BookTarget } from './markdown/library-panel'
 import { documentId } from '@/lib/markdown-id'
-import { beginning, changeBook, findBook, listBooks, matchesBook, memoryOnly, resumePoint, sourceInfo, type Book } from '@/lib/markdown-library'
+import { beginning, bookForFile, changeBook, findBook, listBooks, matchesBook, memoryOnly, resumePoint, sourceInfo, type Book } from '@/lib/markdown-library'
 import { create } from 'zustand'
 import { ArrowLeft, Copy, Download, Eraser, RefreshCw, Save } from 'lucide-react'
 import { motion, useReducedMotion } from 'motion/react'
@@ -223,22 +223,13 @@ export function MarkdownTool() {
 		if (resume && (resume.size !== file.size || resume.modified !== file.lastModified)) {
 			toast.info(point === beginning ? '文件变化较大，已从头打开' : '文件有变化，已按阅读进度定位')
 		}
-		const book: Book = {
-			...sourceInfo(selection),
-			...point,
-			id: old?.id ?? documentId(),
-			pinned: old?.pinned ?? false,
-			alias: old?.alias,
-			size: file.size,
-			modified: file.lastModified,
-			opened: Date.now()
-		}
+		const book = bookForFile(selection, file, old, point)
 		await changeBook(book.id, book)
 		signal.throwIfAborted()
 		updateDocument(snapshot.doc, snapshot)
 		showReader(book, anchor)
 	}
-	const local = useLocalDocument(readFile, guard, locationOnReturn)
+	const local = useLocalDocument(readFile, shelf.addFiles, reading, guard, locationOnReturn)
 	const { access, selected } = local
 	const fileName = selected?.entry.name ?? draftName
 	const displayName = activeBook?.alias ?? downloadName ?? fileName
@@ -480,6 +471,7 @@ export function MarkdownTool() {
 			local.restoreLocation({ current: null, selected: null })
 			setDraftDirty(false)
 			reader.current = false
+			shelf.clearBooks()
 			setReading(false)
 			if (!popped && history.state?.markdownReader) history.back()
 		} catch {
@@ -576,10 +568,10 @@ export function MarkdownTool() {
 						{(dirty || draftDirty) && <span className='text-secondary shrink-0 text-xs'>未保存</span>}
 					</div>
 					<div className='text-secondary flex shrink-0 items-center gap-1'>
-						<FolderBrowser local={local} compact />
+						<FolderBrowser local={local} />
 						<ActionMenu
 							ariaLabel='更多操作'
-							className='rounded-full hover:text-brand aria-expanded:text-brand'
+							className='hover:text-brand aria-expanded:text-brand rounded-full'
 							actions={[
 								...(handle
 									? [{ label: saving ? '保存中…' : '保存原文件', icon: Save, disabled: !(dirty || draftDirty) || saving || access.busy, onSelect: save }]

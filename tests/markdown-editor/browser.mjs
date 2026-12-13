@@ -453,6 +453,13 @@ try {
 			}
 		})
 		await openFromShelf(page, '打开文件夹')
+		await button('继续阅读 chapter2.md').waitFor()
+		assert.equal(await button('浏览文件').count(), 0)
+		assert.equal(await button('继续阅读 notes.txt').count(), 0)
+		assert.equal(await button('继续阅读 image.png').count(), 0)
+		await button('继续阅读 index.md').click()
+		await editor.getByText('入口', { exact:true }).waitFor()
+		await button('浏览文件').click()
 		await fileBrowser.waitFor()
 		assert.equal(await button('浏览文件').getAttribute('aria-expanded'), 'true')
 		assert.equal(await page.locator('dialog:modal').count(), 0)
@@ -465,8 +472,7 @@ try {
 		assert.equal(await fileBrowser.getByRole('checkbox').count(), 0)
 		assert.equal(await fileBrowser.getByRole('button', { name:'notes.txt', exact:true }).count(), 0)
 		assert.equal(await fileBrowser.getByRole('button', { name:'image.png', exact:true }).count(), 0)
-		await fileBrowser.getByRole('button', { name:'index.md', exact:true }).click()
-		await editor.getByText('入口', { exact:true }).waitFor()
+		await button('浏览文件').click()
 		await fileBrowser.waitFor({ state: 'hidden' })
 		const localImages = editor.locator('img[alt$="图"]')
 		await page.waitForFunction(() => {

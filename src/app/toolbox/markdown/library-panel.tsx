@@ -7,7 +7,8 @@ import { downloadBlob } from '@/lib/download-blob'
 import { listBooks, matchesBook, resolveBook, type Book } from '@/lib/markdown-library'
 import { listDrafts, watchRemovedDrafts, consumeDraft, loadDraft, type DraftSummary } from '@/lib/markdown-drafts'
 import { fromFiles, pickSource, supportsPicker } from '@/lib/local-files/source'
-import { Bookshelf, type ShelfState } from './bookshelf'
+import type { ShelfState } from '@/hooks/use-markdown-shelf'
+import { Bookshelf } from './bookshelf'
 import { ShelfActions } from './shelf-actions'
 
 export type BookTarget = { book: Book; start: boolean }
@@ -22,7 +23,7 @@ type Props = {
 
 export function LibraryPanel({ local, state, onOpen, onNew, restoreDraft, resume }: Props) {
 	const { access } = local
-	const [books, setBooks] = useState<Book[] | null>(null)
+	const { books, showBooks } = state
 	const [available, setAvailable] = useState<DraftSummary[]>([])
 	const [draftFailed, setDraftFailed] = useState(false)
 	const [missing, setMissing] = useState<Book | null>(null)
@@ -30,7 +31,7 @@ export function LibraryPanel({ local, state, onOpen, onNew, restoreDraft, resume
 	const refreshBooks = async () => {
 		const items = await listBooks()
 		if (!items.some(book => matchesBook(book, state.query))) state.resetSearch()
-		setBooks(items)
+		showBooks(items)
 		setMissing(previous => items.find(book => book.id === previous?.id) ?? null)
 	}
 	useEffect(() => {
@@ -47,7 +48,7 @@ export function LibraryPanel({ local, state, onOpen, onNew, restoreDraft, resume
 			})
 		]).then(([items, drafts]) => {
 			if (!mounted) return
-			setBooks(items)
+			showBooks(items)
 			setAvailable(drafts)
 		})
 		return () => {
@@ -69,6 +70,7 @@ export function LibraryPanel({ local, state, onOpen, onNew, restoreDraft, resume
 			const { book } = target
 			if (entry.name !== book.name && !window.confirm(`将“${book.alias ?? book.name}”重新关联到“${entry.name}”？`)) return
 			await onOpen({ entry, path: entry.name, workspace: { source: entry } }, target, signal)
+			state.forgetSnapshot(book.id)
 		})
 	}
 	function relink(book: Book, start = false) {
@@ -79,10 +81,11 @@ export function LibraryPanel({ local, state, onOpen, onNew, restoreDraft, resume
 	function openBook(book: Book, start: boolean) {
 		const offer = available.find(d => d.bookId === book.id)
 		if (offer && !start && window.confirm('这篇文档有未保存的修改。确定恢复最新草稿？取消将打开原文件并保留草稿。')) return void restoreDraft(offer, book)
-		if (!book.file && !book.directory) return relink(book, start)
+		const snapshot = state.snapshotFor(book.id)
+		if (!snapshot && !book.file && !book.directory) return relink(book, start)
 		void access.run(async signal => {
 			try {
-				await onOpen(await resolveBook(book), { book, start }, signal)
+				await onOpen(snapshot ?? (await resolveBook(book)), { book, start }, signal)
 			} catch (error) {
 				if (!signal.aborted) setMissing(book)
 				throw error
@@ -161,7 +164,6 @@ export function LibraryPanel({ local, state, onOpen, onNew, restoreDraft, resume
 				}}
 			/>
 			<Bookshelf
-				books={books}
 				busy={access.busy}
 				state={state}
 				drafts={available}

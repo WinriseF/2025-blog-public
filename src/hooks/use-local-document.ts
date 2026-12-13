@@ -3,7 +3,7 @@
 import { toast } from 'sonner'
 import { useState } from 'react'
 import { useLocalFiles, type LocalWorkspace, type SourceGuard } from './use-local-files'
-import { canRenameFile, fileAt, renameLocalFile, supportsPicker, type LocalFile } from '@/lib/local-files/source'
+import { canRenameFile, fileAt, renameLocalFile, supportsPicker, type LocalDirectory, type LocalFile } from '@/lib/local-files/source'
 
 export type DocumentSelection = { workspace: LocalWorkspace; path: string; entry: LocalFile }
 
@@ -11,6 +11,8 @@ export type DocumentLocation = { selected: DocumentSelection | null; current: Lo
 
 export function useLocalDocument(
 	onFile: (file: File, selection: DocumentSelection, signal: AbortSignal, anchor?: string) => Promise<void>,
+	onImport: (source: LocalDirectory, signal: AbortSignal) => Promise<void>,
+	reading: boolean,
 	guard: SourceGuard,
 	resume?: DocumentLocation
 ) {
@@ -26,9 +28,16 @@ export function useLocalDocument(
 		setBrowsing(false)
 	}
 
-	const access = useLocalFiles('markdown', async (workspace, signal) => {
+	async function openWorkspace(workspace: LocalWorkspace, signal: AbortSignal) {
 		const { source, path } = workspace
 		if (source.kind === 'file') return read(workspace, source.name, source, signal)
+		// A folder dropped into the reader can be browsed without replacing the active document.
+		if (!path && (!reading || source.selectedFiles)) {
+			await onImport(source, signal)
+			setBrowsing(false)
+			// Importing books leaves the current document and its workspace intact.
+			return false
+		}
 		if (path) {
 			try {
 				await read(workspace, path, await fileAt(source, path), signal)
@@ -40,21 +49,26 @@ export function useLocalDocument(
 		}
 		// A remembered document can disappear while the folder itself is still usable.
 		setBrowsing(true)
-	}, guard, resume)
+	}
+
+	const access = useLocalFiles('markdown', openWorkspace, guard, resume)
 
 	function choose(workspace: LocalWorkspace | null | undefined, path: string, entry?: LocalFile, anchor?: string) {
 		if (!workspace) return
-		void access.run(signal => guard(async () => {
-			await read(workspace, path, entry ?? await fileAt(workspace.source, path), signal, anchor)
-			await access.rememberPath(workspace, path)
-		}))
+		void access.run(signal =>
+			guard(async () => {
+				await read(workspace, path, entry ?? (await fileAt(workspace.source, path)), signal, anchor)
+				await access.rememberPath(workspace, path)
+			})
+		)
 	}
 	function refresh() {
 		void access.refresh(selected?.path, selected?.workspace)
 	}
 
 	const handle = selected?.entry.handle
-	const canRename = canRenameFile(handle) && (selected?.workspace.source.kind === 'directory' ? !!selected.workspace.source.handle : supportsPicker('directory'))
+	const canRename =
+		canRenameFile(handle) && (selected?.workspace.source.kind === 'directory' ? !!selected.workspace.source.handle : supportsPicker('directory'))
 	function rename(name: string) {
 		if (!selected || !canRenameFile(handle) || name === selected.entry.name) return
 		return access.run(async signal => {
@@ -64,7 +78,7 @@ export function useLocalDocument(
 			const next = { ...workspace, source: workspace.source.kind === 'file' ? entry : workspace.source, path }
 			if (!signal.aborted) {
 				setSelected({ entry, path, workspace: next })
-				access.setCurrent(current => current?.source === workspace.source ? next : current)
+				access.setCurrent(current => (current?.source === workspace.source ? next : current))
 				setBrowsing(false)
 			}
 			await access.rememberPath(next, path)
@@ -72,7 +86,13 @@ export function useLocalDocument(
 	}
 
 	return {
-		access, selected, browsing, setBrowsing, refresh, canRename, rename,
+		access,
+		selected,
+		browsing,
+		setBrowsing,
+		refresh,
+		canRename,
+		rename,
 		restoreLocation(location: DocumentLocation) {
 			access.setCurrent(location.current)
 			setSelected(location.selected)

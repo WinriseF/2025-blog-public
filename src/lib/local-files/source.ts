@@ -11,6 +11,7 @@ export type LocalDirectory = {
 	kind: 'directory'
 	name: string
 	handle?: FileSystemDirectoryHandle
+	selectedFiles?: LocalFile[]
 	reselect?: InputMode
 	entries: () => AsyncIterable<LocalEntry>
 }
@@ -64,6 +65,7 @@ function groupEntries(entries: LocalEntry[], input: InputMode): LocalEntry {
 	const children = new Map<string, LocalEntry>()
 	for (const entry of entries) addUnique(children, entry)
 	const group = directory(`本地文件 · ${entries.length} 项`, children)
+	if (entries.every(entry => entry.kind === 'file')) group.selectedFiles = entries
 	if (entries.some(entry => entry.reselect)) {
 		group.reselect = entries.every(entry => entry.kind === entries[0].kind) ? entries[0].kind : 'mixed'
 	}

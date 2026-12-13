@@ -16,7 +16,11 @@ try {
 		})
 		page.on('dialog', d => d.accept())
 		await page.addInitScript(() => {
-			window.showOpenFilePicker = async () => [await (await navigator.storage.getDirectory()).getFileHandle('阅读示例.md')]
+			window.pickedNames = ['阅读示例.md']
+			window.showOpenFilePicker = async () => {
+				const root = await navigator.storage.getDirectory()
+				return Promise.all(window.pickedNames.map(name => root.getFileHandle(name)))
+			}
 			window.showDirectoryPicker = async () => await navigator.storage.getDirectory()
 			const get = FileSystemFileHandle.prototype.getFile
 			window.readCount = 0
@@ -78,13 +82,49 @@ try {
 		await button('管理 阅读示例.md').click()
 		await page.getByRole('menuitem', { name: '置顶', exact: true }).click()
 		await page.getByRole('heading', { name: '已置顶' }).waitFor()
-		for (const name of ['开发笔记.md', 'Markdown 使用指南和非常非常长的文件名称.md', 'README.md']) {
-			await button('打开文件夹').click()
-			await page.locator('#shelf-browser').getByText(name, { exact: true }).click()
-			await editor.waitFor()
-			await button('返回书架').click()
-			await read.waitFor()
-		}
+		await page.getByLabel('搜索文档').fill('示例')
+		await page.evaluate(() => {
+			window.pickedNames = ['阅读示例.md', '开发笔记.md', 'README.md']
+		})
+		await button('打开文件').click()
+		await button('继续阅读 开发笔记.md').waitFor()
+		await button('继续阅读 README.md').waitFor()
+		assert.equal(await button('浏览文件').count(), 0)
+		assert.equal(await editor.count(), 0)
+		assert.equal(await read.count(), 1)
+		await page.getByRole('heading', { name: '已置顶' }).waitFor()
+		await page
+			.getByText(/4[0-4]%/)
+			.first()
+			.waitFor()
+		await page.reload()
+		await button('继续阅读 开发笔记.md').click()
+		await editor.getByText('开发笔记.md', { exact: true }).waitFor()
+		await button('返回书架').click()
+		await read.waitFor()
+		await page.evaluate(async () => {
+			const root = await navigator.storage.getDirectory()
+			const docs = await root.getDirectoryHandle('docs', { create: true })
+			const nested = await docs.getDirectoryHandle('子目录', { create: true })
+			const file = await nested.getFileHandle('README.md', { create: true })
+			const writer = await file.createWritable()
+			await writer.write('# 子目录正文')
+			await writer.close()
+			await docs.getFileHandle('忽略.txt', { create: true })
+		})
+		await button('打开文件夹').click()
+		await button('继续阅读 Markdown 使用指南和非常非常长的文件名称.md').waitFor()
+		assert.equal(await button('继续阅读 README.md').count(), 2)
+		assert.equal(await button('继续阅读 忽略.txt').count(), 0)
+		assert.equal(await button('浏览文件').count(), 0)
+		assert.equal(await editor.count(), 0)
+		assert.equal(await read.count(), 1)
+		await page.reload()
+		await page.getByLabel('搜索文档').fill('docs/子目录')
+		await button('继续阅读 README.md').click()
+		await editor.getByText('子目录正文', { exact: true }).waitFor()
+		await button('浏览文件').waitFor()
+		await button('返回书架').click()
 		await page.getByLabel('搜索文档').fill('开发')
 		assert.equal(await read.count(), 0)
 		await button('清空搜索').click()
@@ -93,7 +133,8 @@ try {
 		await read.waitFor()
 		const cards = page.getByRole('button', { name: /^继续阅读 / })
 		const positions = await cards.evaluateAll(items => items.slice(1).map(item => item.getBoundingClientRect().left))
-		assert.equal(new Set(positions).size, width <= 640 ? 1 : 3)
+		assert.equal(positions.length, 4)
+		assert.equal(new Set(positions).size, width <= 640 ? 1 : 4)
 		await page.waitForTimeout(300)
 		if (process.env.SHELF_SCREENSHOTS) await page.screenshot({ path: process.env.SHELF_SCREENSHOTS + '/shelf' + width + '.png' })
 		assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))

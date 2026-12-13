@@ -5,23 +5,11 @@ import Link from 'next/link'
 import { ArrowLeft, BookOpen, Check, Clock3, FolderOpen, Library, Link2, Pin, PinOff, RotateCcw, Search, Trash2, X } from 'lucide-react'
 import { ActionMenu } from '@/components/ui/action-menu'
 import { changeBook, matchesBook, memoryOnly, splitDocumentName, type Book } from '@/lib/markdown-library'
+import type { ShelfState } from '@/hooks/use-markdown-shelf'
 import type { DraftSummary } from '@/lib/markdown-drafts'
 import styles from './bookshelf.module.css'
 
-export function useShelfState() {
-	const [search, setSearch] = useState('')
-	const query = search.trim().toLowerCase()
-	const scroll = useRef(0)
-	function resetSearch() {
-		setSearch('')
-		scroll.current = 0
-	}
-	return { search, setSearch, query, resetSearch, scroll }
-}
-
-export type ShelfState = ReturnType<typeof useShelfState>
 type Props = {
-	books: Book[] | null
 	busy: boolean
 	state: ShelfState
 	drafts: DraftSummary[]
@@ -157,7 +145,7 @@ function BookItem({ book, draft, busy, open, relink, refresh }: Pick<Props, 'bus
 				<ActionMenu
 					ariaLabel={'管理 ' + title}
 					disabled={busy}
-					className='text-secondary hover:bg-(--soft) hover:text-primary border border-transparent hover:border-brand/45 focus-visible:border-brand/60'
+					className='text-secondary hover:text-primary hover:border-brand/45 focus-visible:border-brand/60 border border-transparent hover:bg-(--soft)'
 					actions={[
 						{ label: book.pinned ? '取消置顶' : '置顶', icon: book.pinned ? PinOff : Pin, onSelect: () => update({ pinned: !book.pinned }) },
 						{ label: '从头阅读', icon: RotateCcw, onSelect: () => open(book, true) },
@@ -215,10 +203,10 @@ function ShelfToolbar({ state, count }: { state: ShelfState; count: number }) {
 	)
 }
 
-export function Bookshelf({ books: items, state, drafts, actions, recovery, ...commands }: Props) {
+export function Bookshelf({ state, drafts, actions, recovery, ...commands }: Props) {
+	const { books: items, query, scroll } = state
 	const ready = items !== null
 	const books = items ?? []
-	const { query, scroll } = state
 	const [dragging, setDragging] = useState(false)
 	useLayoutEffect(() => {
 		if (ready) window.scrollTo({ top: scroll.current, behavior: 'instant' })

@@ -37,6 +37,9 @@
 .browser {
 	position: relative;
 }
+.browser :global(#markdown-file-browser) {
+	background: linear-gradient(var(--color-article), var(--color-article)), var(--color-bg);
+}
 .create,
 .openFile,
 .action {
@@ -245,7 +248,6 @@
 		align-self: center;
 		margin: 0;
 	}
-	.browser :global(#shelf-browser),
 	.browser :global(#markdown-file-browser) {
 		position: fixed;
 		top: 20dvh;
