@@ -2,6 +2,30 @@ import type { ChangelogEntry } from '../types'
 
 // Commit references stay in source; tagged releases also display their Git tag.
 export const entries2026H2: ChangelogEntry[] = [
+	// abb846f
+	{
+		date: '2026-12-14',
+		tag: 'v0.1.4',
+		title: 'Codex 对话解析器新增执行轨迹、文件树和归档校验',
+		changes: [
+			{ type: '新增', text: '按回合浏览对话和工具调用，搜索消息、参数和输出。时间轴可切换事件顺序与耗时，拖选放大后可定位到原始记录。' },
+			{ type: '改进', text: '文件树按目录汇总读取次数和补丁增删行数。同一文件的读取与修改合并展示，点击文件名查看补丁，点击书本图标查看读取记录。' },
+			{ type: '新增', text: '归档时可按规则或逐条精简记录，预览并选择保留的图片。导出前会重新解析副本，审计归档发现对话、工具或用量等数据有变化时会暂停下载。' },
+			{ type: '新增', text: '支持打开 .jsonl.gz 日志，可将原始日志压缩为 Gzip，或将对话单独导出为 Markdown。' },
+			{ type: '修复', text: '修复时间轴辅助线跟不上鼠标的问题。读取命令中用花括号列出的多个文件也会分别统计。' }
+		]
+	},
+	// 8174dde 0098986 0613b35 50820e4
+	{
+		date: '2026-12-13',
+		title: 'Markdown 书架支持批量导入，统一工具箱的文件拖放操作',
+		changes: [
+			{ type: '新增', text: '可一次将多份 Markdown 文档或整个文件夹导入书架，子文件夹里的文档也会一并导入。' },
+			{ type: '改进', text: '图片标注、文字识别、媒体压缩、快传、局域网聊天和 ZIP 工具统一了文件拖放操作。' },
+			{ type: '优化', text: '版本控制器精简了工作区差异视图的标题，移除重复的仓库名称。' }
+		]
+	},
+	// 469d7f7 c41fdc8
 	{
 		date: '2026-12-12',
 		anchor: '2026-12-12-transfer',
