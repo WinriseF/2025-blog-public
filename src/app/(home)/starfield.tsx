@@ -97,7 +97,7 @@ export default function Starfield() {
 		const loop = theme.name === 'night' ? startAnimationLoop(({ deltaMs }) => {
 			elapsed += deltaMs
 			drawLights()
-		}, { element: base, active: () => !motion.matches, targetFps: 12 }) : null
+		}, { element: base, active: () => !motion.matches, targetFps: 10 }) : null
 		const syncMotion = () => {
 			drawLights()
 			loop?.wake()

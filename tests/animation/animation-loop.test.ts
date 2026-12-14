@@ -165,4 +165,39 @@ describe('animation loop frame pacing', () => {
     expect(draw.mock.calls.length).toBe(12)
     loop.destroy()
   })
+
+  it('switches immediately from 30 FPS idle to 60 FPS on input and idles when inactive', () => {
+    const clock = displayClock(120)
+    const timestamps: number[] = []
+    let active = true
+    let interactive = false
+    const loop = startAnimationLoop(
+      ({ timestamp }) => timestamps.push(timestamp),
+      { active: () => active, targetFps: () => (interactive ? 60 : 30) }
+    )
+    clock.advance(1000)
+    const idleCount = timestamps.length
+    expect(idleCount).toBeGreaterThanOrEqual(29)
+    expect(idleCount).toBeLessThanOrEqual(31)
+
+    // Pointer input mid-interval restores 60 FPS on the very next 60 Hz boundary.
+    const lastIdle = timestamps.at(-1)!
+    interactive = true
+    clock.advance(lastIdle + 1000 / 60 + 1)
+    expect(timestamps.at(-1)! - lastIdle).toBeLessThanOrEqual(1000 / 60 + 1000 / 120 + 0.5)
+
+    // Reduced-motion idle stops scheduling RAF until woken for a texture swap.
+    active = false
+    clock.advance(2000)
+    expect(clock.pending()).toBe(0)
+    const stoppedCount = timestamps.length
+    clock.advance(3000)
+    expect(timestamps.length).toBe(stoppedCount)
+
+    active = true
+    loop.wake()
+    clock.advance(3020)
+    expect(timestamps.length).toBeGreaterThan(stoppedCount)
+    loop.destroy()
+  })
 })

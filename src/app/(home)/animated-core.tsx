@@ -14,7 +14,7 @@ export default function AnimatedCore({ className }: AnimatedCoreProps) {
 	const router = useRouter()
 	const rapidClicks = useRef<number[]>([])
 	const containerRef = useRef<HTMLDivElement | null>(null)
-	const input = useRef<OrbitalisInput>({ hovered: false, pointer: { x: 0, y: 0 }, activation: 0 })
+	const input = useRef<OrbitalisInput>({ hovered: false, pointer: { x: 0, y: 0 }, activation: 0, lastInputAt: 0 })
 	const pointerBounds = useRef<DOMRect | null>(null)
 	const [ready, setReady] = useState(false)
 
@@ -23,11 +23,13 @@ export default function AnimatedCore({ className }: AnimatedCoreProps) {
 		if (!rect || event.pointerType === 'touch') return
 		input.current.pointer.x = ((event.clientX - rect.left) / rect.width - 0.5) * 2
 		input.current.pointer.y = ((event.clientY - rect.top) / rect.height - 0.5) * -2
+		input.current.lastInputAt = performance.now()
 	}, [])
 
 	const handlePointerLeave = useCallback(() => {
 		input.current.hovered = false
 		input.current.pointer = { x: 0, y: 0 }
+		input.current.lastInputAt = performance.now()
 		pointerBounds.current = null
 	}, [])
 
@@ -66,6 +68,7 @@ export default function AnimatedCore({ className }: AnimatedCoreProps) {
 			onPointerEnter={event => {
 				if (event.pointerType === 'touch') return
 				input.current.hovered = true
+				input.current.lastInputAt = performance.now()
 				pointerBounds.current = event.currentTarget.getBoundingClientRect()
 			}}
 			onPointerMove={handlePointerMove}
@@ -74,6 +77,7 @@ export default function AnimatedCore({ className }: AnimatedCoreProps) {
 			onClick={() => {
 				input.current.activation = 1
 				const now = performance.now()
+				input.current.lastInputAt = now
 				rapidClicks.current = rapidClicks.current.filter(time => now - time <= 1500)
 				rapidClicks.current.push(now)
 				if (rapidClicks.current.length === 5) {

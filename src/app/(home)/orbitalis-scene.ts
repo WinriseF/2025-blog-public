@@ -8,7 +8,16 @@ export interface OrbitalisInput {
 	hovered: boolean
 	pointer: { x: number; y: number }
 	activation: number
+	/** performance.now() of the latest pointer input; keeps the loop at full rate while the user interacts. */
+	lastInputAt: number
 }
+
+// The idle spin moves the equator about 4 buffer px/s, so 30 fps steps stay sub-pixel.
+// 30 divides 60 and 120 Hz refresh rates and still runs on RAF, so input restores 60 fps on the next vsync.
+const ACTIVE_FPS = 60
+const IDLE_FPS = 30
+const INPUT_ACTIVE_MS = 250
+const SETTLED_EPSILON = 1e-4
 
 export async function mountOrbitalis(
 	host: HTMLElement,
@@ -73,6 +82,7 @@ export async function mountOrbitalis(
 	}
 	function updateMotionPreference() {
 		reduceMotion = motionPreference.matches
+		animationLoop?.wake()
 	}
 	function handleContextLost(event: Event) {
 		event.preventDefault()
@@ -202,16 +212,20 @@ export async function mountOrbitalis(
 		let pointerX = 0
 		let swayPhase = 0
 		let previousActivation = 0
+		let settled = false
 		animationLoop = startAnimationLoop(({ deltaMs }) => {
 			const seconds = deltaMs / 1000
+			let easing = false
 			if (!reduceMotion) {
 				if (input.activation > previousActivation) swayPhase = 0
 				swayPhase += seconds * 18
 				const sway = Math.sin(swayPhase) * input.activation
 				const ease = 1 - Math.exp(-seconds * 6)
-				pointerX += (input.pointer.x * 0.14 - pointerX) * ease
+				const targetX = input.pointer.x * 0.14
+				const targetY = 0.18 + input.pointer.y * 0.06
+				pointerX += (targetX - pointerX) * ease
 				root.position.x = pointerX + sway * 0.1
-				root.position.y += (0.18 + input.pointer.y * 0.06 - root.position.y) * ease
+				root.position.y += (targetY - root.position.y) * ease
 				root.rotation.y = sway * 0.12
 				root.rotation.z = sway * 0.055
 				const scale = 1 + (input.hovered ? 0.015 : 0) + input.activation * 0.39
@@ -220,6 +234,11 @@ export async function mountOrbitalis(
 				spin.rotation.y += seconds * (0.035 + input.activation * 0.32)
 				input.activation *= Math.exp(-seconds * 3)
 				previousActivation = input.activation
+				easing =
+					input.activation > 1e-3 ||
+					Math.abs(targetX - pointerX) > SETTLED_EPSILON ||
+					Math.abs(targetY - root.position.y) > SETTLED_EPSILON ||
+					Math.abs(scale - root.scale.x) > SETTLED_EPSILON
 			}
 			if (detail) {
 				detailMix.value = reduceMotion ? 1 : Math.min(1, detailMix.value + deltaMs / 450)
@@ -231,14 +250,24 @@ export async function mountOrbitalis(
 					detail = undefined
 				}
 			}
+			settled = !easing && !detail
 			renderer.render(scene, camera)
-		}, { element: host, targetFps: 60 })
+		}, {
+			element: host,
+			// Reduced motion renders only when the detail texture swaps in; resize renders on its own.
+			active: () => !reduceMotion || detail !== undefined,
+			targetFps: () => (settled && !detail && performance.now() - input.lastInputAt > INPUT_ACTIVE_MS ? IDLE_FPS : ACTIVE_FPS)
+		})
 
-		if (renderer.capabilities.maxTextureSize >= 4096) {
+		if (renderer.capabilities.maxTextureSize >= 2048) {
 			highQualityTimer = window.setTimeout(() => {
 				void loadTexture(orbitalisAssets.texture).then(texture => {
+					if (disposed) return
+					// Upload and build mipmaps outside a render frame so the crossfade starts without a long frame.
+					renderer.initTexture(texture)
 					detailMap.value = texture
 					detail = texture
+					animationLoop?.wake()
 				}).catch(() => {
 					// The live 1K sphere remains usable if the detail texture cannot decode or download.
 				})
