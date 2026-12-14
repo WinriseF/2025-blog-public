@@ -23,7 +23,7 @@ function getGreeting() {
 }
 
 export default function HiCard() {
-	const greeting = useSize(state => state.init) ? getGreeting() : 'Hello'
+	const ready = useSize(state => state.init)
 	const styles = cardStyles.hiCard
 
 	const position = homePosition(styles, -styles.width / 2, -styles.height / 2)
@@ -35,11 +35,12 @@ export default function HiCard() {
 			height={styles.height}
 			position={position}
 			className={`${cardAppearance.surface} core-card overflow-hidden p-0 text-center max-sm:relative max-sm:inset-auto!`}>
-			<Starfield />
+			{/* Only the browser knows whether the saved theme needs a second star canvas. */}
+			{ready && <Starfield />}
 			<AnimatedCore className={`${cardAppearance.planet} absolute inset-0 h-full w-full rounded-[40px] [&>div]:scale-[1.15] [&>img]:scale-[1.15]`} />
 			<div aria-hidden='true' className={cardAppearance.lowerShade} />
 			<div className='pointer-events-none absolute right-6 bottom-4 left-6 z-20'>
-				<h1 className={`${cardAppearance.greeting} font-averia text-2xl leading-none`}>{greeting}</h1>
+				<h1 className={`${cardAppearance.greeting} font-averia text-2xl leading-none`}>{ready ? getGreeting() : 'Hello'}</h1>
 			</div>
 		</Card>
 	)

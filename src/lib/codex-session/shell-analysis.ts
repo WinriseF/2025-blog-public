@@ -6,6 +6,9 @@ type ParserDialect = Exclude<ShellDialect, 'generic'>
 type NodeContext = Pick<ParsedCommand, 'inLoop' | 'conditional' | 'inPipeline'>
 type Counter = { value: number }
 
+// Bump this directory and its Netlify cache rule whenever a runtime or grammar changes.
+export const SHELL_WASM_PATH = '/wasm/codex-session/v1/'
+
 const GRAMMAR_FILES: Record<ParserDialect, string> = {
 	powershell: 'tree-sitter-pwsh.wasm',
 	bash: 'tree-sitter-bash.wasm',

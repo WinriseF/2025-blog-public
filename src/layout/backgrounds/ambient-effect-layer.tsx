@@ -24,21 +24,6 @@ type Meteor = {
 	width: number
 }
 
-function useReducedMotion() {
-	const [reducedMotion, setReducedMotion] = useState(false)
-
-	useEffect(() => {
-		const query = window.matchMedia('(prefers-reduced-motion: reduce)')
-		const update = () => setReducedMotion(query.matches)
-
-		update()
-		query.addEventListener('change', update)
-		return () => query.removeEventListener('change', update)
-	}, [])
-
-	return reducedMotion
-}
-
 function pickAmbientEffect(themeName: TimeThemeName): AmbientEffectName {
 	const params = new URLSearchParams(window.location.search)
 	const override = params.get('effect') || params.get('ambient')
@@ -131,16 +116,14 @@ function drawMeteors(ctx: CanvasRenderingContext2D, meteors: Meteor[], width: nu
 
 export default function AmbientEffectLayer({ themeName, visualsEnabled = true }: AmbientEffectLayerProps) {
 	const canvasRef = useRef<HTMLCanvasElement>(null)
-	const reducedMotion = useReducedMotion()
 	const [effect, setEffect] = useState<AmbientEffectName>('none')
-	const visualEffect = reducedMotion ? 'none' : effect
 
 	useEffect(() => {
 		setEffect(pickAmbientEffect(themeName))
 	}, [themeName])
 
 	useEffect(() => {
-		if (visualEffect === 'none' || !visualsEnabled) return
+		if (effect === 'none' || !visualsEnabled) return
 
 		const canvas = canvasRef.current
 		if (!canvas) return
@@ -156,23 +139,19 @@ export default function AmbientEffectLayer({ themeName, visualsEnabled = true }:
 		let resizeTimer: number | null = null
 		let meteorTimer: number | null = null
 
-		function prepareFrame() {
-			const size = resize()
-			width = size.width
-			height = size.height
-			meteors.length = 0
-		}
-
 		const resizeObserver = new ResizeObserver(() => {
 			if (resizeTimer !== null) window.clearTimeout(resizeTimer)
+			resizeTimer = null
+			if (width === canvas.clientWidth && height === canvas.clientHeight) return
 			resizeTimer = window.setTimeout(() => {
-				prepareFrame()
+				const size = resize()
+				width = size.width
+				height = size.height
+				meteors.length = 0
 				resizeTimer = null
 			}, 250)
 		})
-
 		resizeObserver.observe(canvas)
-		prepareFrame()
 		const animationLoop = startAnimationLoop(({ deltaMs }) => drawMeteors(ctx, meteors, width, height, deltaMs / 1000), {
 			active: () => meteors.length > 0,
 			element: canvas,
@@ -181,7 +160,11 @@ export default function AmbientEffectLayer({ themeName, visualsEnabled = true }:
 		})
 
 		function scheduleMeteor() {
+			if (meteorTimer !== null) window.clearTimeout(meteorTimer)
+			meteorTimer = null
+			if (document.hidden) return
 			meteorTimer = window.setTimeout(() => {
+				meteorTimer = null
 				if (!document.hidden && meteors.length < (mobile ? 3 : 6)) {
 					meteors.push(createMeteor(width, mobile))
 					animationLoop.wake()
@@ -191,8 +174,10 @@ export default function AmbientEffectLayer({ themeName, visualsEnabled = true }:
 		}
 
 		scheduleMeteor()
+		document.addEventListener('visibilitychange', scheduleMeteor)
 
 		return () => {
+			document.removeEventListener('visibilitychange', scheduleMeteor)
 			animationLoop.destroy()
 			if (meteorTimer !== null) window.clearTimeout(meteorTimer)
 			if (resizeTimer !== null) window.clearTimeout(resizeTimer)
@@ -201,11 +186,11 @@ export default function AmbientEffectLayer({ themeName, visualsEnabled = true }:
 			canvas.width = 1
 			canvas.height = 1
 		}
-	}, [themeName, visualEffect, visualsEnabled])
+	}, [themeName, effect, visualsEnabled])
 
-	if (visualEffect === 'none' || !visualsEnabled) return null
+	if (effect === 'none' || !visualsEnabled) return null
 
 	return (
-		<canvas ref={canvasRef} className='absolute inset-0 h-full w-full' data-ambient-effect={visualEffect} aria-hidden='true' />
+		<canvas ref={canvasRef} className='absolute inset-0 h-full w-full' data-ambient-effect={effect} aria-hidden='true' />
 	)
 }

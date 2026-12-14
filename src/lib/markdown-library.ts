@@ -1,5 +1,5 @@
 import type { DocumentSelection } from '@/hooks/use-local-document'
-import { fileAt, fromHandle, permission, walkFiles, type LocalDirectory, type LocalFile } from './local-files/source'
+import { fileAt, fromHandle, LOCAL_PAGE_SIZE, mapLimited, permission, walkFiles, yieldToPage, type LocalDirectory, type LocalFile } from './local-files/source'
 import { documentId } from './markdown-id'
 
 export type ReadingPoint = { position: number; offset: number; progress: number }
@@ -75,11 +75,12 @@ export function bookForFile(selection: DocumentSelection, file: File, old?: Book
 	}
 }
 
-export async function findBook(books: Book[], selection: DocumentSelection, file: File) {
+export async function findBook(books: Book[], selection: DocumentSelection, file: File, signal?: AbortSignal) {
 	const source = sourceInfo(selection)
 	for (const book of books) {
 		if (book.name !== source.name) continue
 		if (book.file && source.file) {
+			signal?.throwIfAborted()
 			if (await source.file.isSameEntry(book.file).catch(() => false)) return book
 		} else if (
 			!book.file &&
@@ -102,56 +103,79 @@ export async function resolveBook(book: Book): Promise<DocumentSelection> {
 	return { entry, workspace: { source }, path: book.path }
 }
 
-async function* importSelections(source: LocalFile[] | LocalDirectory, signal: AbortSignal): AsyncGenerator<DocumentSelection> {
-	if (Array.isArray(source)) {
-		for (const entry of source) yield { entry, path: entry.name, workspace: { source: entry } }
-		return
-	}
-	const workspace = { source }
-	for await (const { path, file } of walkFiles(source, signal)) {
-		if (markdownExtension.test(file.name)) yield { entry: file, path, workspace }
-	}
-}
-
 export async function importBooks(source: LocalFile[] | LocalDirectory, signal: AbortSignal) {
 	const folder = !Array.isArray(source)
 	const candidates = new Map<string, Book[]>()
+	const byPath = new Map<string, Book>()
 	for (const book of await listBooks()) {
 		const matches = candidates.get(book.name)
 		if (matches) matches.push(book)
 		else candidates.set(book.name, [book])
+		if (folder && book.folder === source.name) byPath.set(book.path, book)
 	}
 	const snapshots = new Map<string, DocumentSelection>()
 	const patches = new Map<string, Patch>()
 	let skipped = 0
 	let recent = 0
-	for await (const selection of importSelections(source, signal)) {
+
+	async function read(selection: DocumentSelection) {
 		signal.throwIfAborted()
-		const { entry } = selection
-		if (!folder && !documentExtension.test(entry.name)) {
-			skipped++
-			continue
-		}
+		const { entry, path } = selection
+		if (!folder && !documentExtension.test(entry.name)) return null
 		const file = await entry.getFile().catch(() => null)
-		if (!file) {
-			skipped++
-			continue
-		}
+		signal.throwIfAborted()
+		if (!file) return null
+
+		// A matching path is only a hint: distinct folders can have the same name.
 		const matches = candidates.get(entry.name) ?? []
-		const old = await findBook(matches, selection, file)
-		if (old && patches.has(old.id)) continue
+		const preferred = matches.length > 1 ? byPath.get(path) : undefined
+		const exact = preferred && (await findBook([preferred], selection, file, signal))
+		const old = exact ?? (await findBook(matches, selection, file, signal))
+		return { selection, file, old }
+	}
+
+	function collect(result: Awaited<ReturnType<typeof read>>) {
+		if (!result) {
+			skipped++
+			return
+		}
+		const { selection, file, old } = result
+		const { entry } = selection
+		if (old && patches.has(old.id)) return
 		if (!folder && countsAsRecent(old) && recent++ >= recentLimit) {
 			skipped++
-			continue
+			return
 		}
-
 		const book = old ?? bookForFile(selection, file)
-		// A directory walk already yields distinct paths, even for repeated names like README.md.
-		if (!folder && !old) candidates.set(entry.name, [...matches, book])
+		if (!folder && !old) candidates.set(entry.name, [...(candidates.get(entry.name) ?? []), book])
 		if (!entry.handle) snapshots.set(book.id, selection)
 		// Keep the file version associated with the saved reading position until the next read.
 		const patch = old ? { opened: Date.now() } : book
 		patches.set(book.id, folder ? { ...patch, ...sourceInfo(selection), folderImport: true } : patch)
+	}
+
+	if (folder) {
+		const workspace = { source }
+		const batch: DocumentSelection[] = []
+		async function flush() {
+			const results = await mapLimited(batch, read)
+			signal.throwIfAborted()
+			// Commit in traversal order, regardless of which read finished first.
+			results.forEach(collect)
+			batch.length = 0
+		}
+		for await (const { path, file } of walkFiles(source, signal)) {
+			if (!markdownExtension.test(file.name)) continue
+			batch.push({ entry: file, path, workspace })
+			if (batch.length === LOCAL_PAGE_SIZE) {
+				await flush()
+				await yieldToPage()
+			}
+		}
+		if (batch.length) await flush()
+	} else {
+		// Multiple selections can repeat a file, so each lookup needs the prior result.
+		for (const entry of source) collect(await read({ entry, path: entry.name, workspace: { source: entry } }))
 	}
 	signal.throwIfAborted()
 	if (!patches.size) throw new Error(folder ? '文件夹及其子文件夹中没有可读取的 Markdown 文件' : '没有可读取的 Markdown 或文本文件')

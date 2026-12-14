@@ -30,9 +30,10 @@ type ClickEffect = {
 	compact: boolean
 }
 
-type ClickEffectLayerProps = {
-	enabled: boolean
-	theme: TimeTheme
+type Slot = {
+	canvas: HTMLCanvasElement
+	context: CanvasRenderingContext2D
+	effect: ClickEffect | null
 }
 
 const TAU = Math.PI * 2
@@ -180,30 +181,20 @@ function drawEffect(context: CanvasRenderingContext2D, effect: ClickEffect, prog
 	}
 }
 
-export function ClickEffectLayer({ enabled, theme }: ClickEffectLayerProps) {
+export function ClickEffectLayer({ theme }: { theme: TimeTheme }) {
 	const layerRef = useRef<HTMLDivElement>(null)
 	const sequenceRef = useRef(0)
 
 	useEffect(() => {
 		const layer = layerRef.current
-		if (!enabled || !layer) return
-		const slots: { canvas: HTMLCanvasElement; context: CanvasRenderingContext2D; effect: ClickEffect | null }[] = []
-		for (let index = 0; index < MAX_EFFECTS; index += 1) {
-			const canvas = document.createElement('canvas')
-			const context = canvas.getContext('2d', { alpha: true })
-			if (!context) continue
-			canvas.style.cssText = `position:absolute;display:none;width:${EFFECT_SIZE}px;height:${EFFECT_SIZE}px`
-			layer.appendChild(canvas)
-			slots.push({ canvas, context, effect: null })
-		}
-
-		const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
+		if (!layer) return
+		const slots: Slot[] = []
 		let frameId = 0
-		let width = 0
 		const stop = () => {
 			if (frameId) cancelAnimationFrame(frameId)
 			frameId = 0
 			for (const slot of slots) {
+				if (!slot.effect) continue
 				slot.effect = null
 				slot.canvas.style.display = 'none'
 				slot.context.clearRect(0, 0, EFFECT_SIZE, EFFECT_SIZE)
@@ -225,24 +216,28 @@ export function ClickEffectLayer({ enabled, theme }: ClickEffectLayerProps) {
 			}
 			if (slots.some(slot => slot.effect) && !document.hidden) frameId = requestAnimationFrame(draw)
 		}
-		const resize = () => {
-			stop()
-			width = window.innerWidth
-			const compact = width < 640
-			const dprCap = width * window.innerHeight > 3_000_000 ? 1 : compact ? 1 : 1.25
-			const dpr = Math.min(window.devicePixelRatio || 1, dprCap)
-			for (const { canvas, context } of slots) {
-				canvas.width = canvas.height = motionQuery.matches ? 1 : Math.ceil(EFFECT_SIZE * dpr)
-				const scale = canvas.width / EFFECT_SIZE
-				context.setTransform(scale, 0, 0, scale, 0, 0)
-			}
-		}
 		const handlePointerDown = (event: PointerEvent) => {
-			if (motionQuery.matches || document.hidden || event.button !== 0 || !event.isPrimary) return
+			if (document.hidden || event.button !== 0 || !event.isPrimary) return
 			const target = event.target
 			if (target instanceof Element && target.closest(IGNORED_TARGETS)) return
-			const slot = slots.find(slot => !slot.effect) ?? slots[0]
-			if (!slot) return
+			let slot = slots.find(slot => !slot.effect)
+			if (!slot && slots.length < MAX_EFFECTS) {
+				const canvas = document.createElement('canvas')
+				const context = canvas.getContext('2d', { alpha: true })
+				if (!context) return
+				canvas.style.cssText = `position:absolute;width:${EFFECT_SIZE}px;height:${EFFECT_SIZE}px`
+				slot = { canvas, context, effect: null }
+				slots.push(slot)
+			}
+			slot ??= slots[0]
+			const width = window.innerWidth
+			const dprCap = width < 640 || width * window.innerHeight > 3_000_000 ? 1 : 1.25
+			const size = Math.ceil(EFFECT_SIZE * Math.min(window.devicePixelRatio || 1, dprCap))
+			if (slot.canvas.width !== size) {
+				slot.canvas.width = slot.canvas.height = size
+				const scale = size / EFFECT_SIZE
+				slot.context.setTransform(scale, 0, 0, scale, 0, 0)
+			}
 			const effect = createEffect(event.clientX, event.clientY, sequenceRef.current++, theme, width < 640)
 			slot.canvas.style.left = `${effect.x - EFFECT_SIZE / 2}px`
 			slot.canvas.style.top = `${effect.y - EFFECT_SIZE / 2}px`
@@ -256,28 +251,24 @@ export function ClickEffectLayer({ enabled, theme }: ClickEffectLayerProps) {
 			layer.appendChild(slot.canvas)
 			if (!frameId) frameId = requestAnimationFrame(draw)
 		}
-		const handleMotionChange = () => resize()
 		const handleVisibilityChange = () => {
 			if (document.hidden) stop()
 		}
 
-		resize()
-		window.addEventListener('resize', resize)
+		window.addEventListener('resize', stop)
 		window.addEventListener('pointerdown', handlePointerDown, true)
 		document.addEventListener('visibilitychange', handleVisibilityChange)
-		motionQuery.addEventListener('change', handleMotionChange)
 		return () => {
 			stop()
 			slots.forEach(({ canvas }) => {
 				canvas.remove()
 				canvas.width = canvas.height = 1
 			})
-			window.removeEventListener('resize', resize)
+			window.removeEventListener('resize', stop)
 			window.removeEventListener('pointerdown', handlePointerDown, true)
 			document.removeEventListener('visibilitychange', handleVisibilityChange)
-			motionQuery.removeEventListener('change', handleMotionChange)
 		}
-	}, [enabled, theme])
+	}, [theme])
 
 	return <div ref={layerRef} className='pointer-events-none fixed inset-0 z-20 overflow-hidden' aria-hidden='true' />
 }

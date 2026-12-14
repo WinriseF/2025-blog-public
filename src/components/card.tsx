@@ -141,6 +141,7 @@ export default function Card({ children, order, width, height, position, classNa
 
 	return (
 		<motion.div
+			tabIndex={-1}
 			className={cn('card card-enter max-sm:max-w-[calc(100vw-1.5rem)]', className)}
 			onAnimationStart={() => {
 				movingRef.current.add('layout')

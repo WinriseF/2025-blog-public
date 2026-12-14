@@ -4,6 +4,7 @@ import { NextConfig } from 'next'
 // The default ORT entry emits a 25+ MiB WASM asset; use its external-WASM build instead.
 const onnxRuntimeExternalEntry = './node_modules/onnxruntime-web/dist/ort.min.mjs'
 const browserNodeStub = './src/lib/codex-session/browser-node-stub.ts'
+const svgLoader = { loader: '@svgr/webpack', options: { svgo: true } }
 
 const nextConfig: NextConfig = {
 	devIndicators: false,
@@ -27,12 +28,11 @@ const nextConfig: NextConfig = {
 		},
 		rules: {
 			'*.svg': {
-				loaders: ['@svgr/webpack'],
+				condition: { path: /(^|\/)src\/svgs\// },
+				loaders: [svgLoader],
 				as: '*.js'
 			}
-		},
-
-		resolveExtensions: ['.mdx', '.tsx', '.ts', '.jsx', '.js', '.mjs', '.json', 'css']
+		}
 	},
 	webpack: config => {
 		config.resolve.alias = {
@@ -48,7 +48,8 @@ const nextConfig: NextConfig = {
 
 		config.module.rules.push({
 			test: /\.svg$/i,
-			use: [{ loader: '@svgr/webpack', options: { svgo: false } }]
+			include: path.resolve('src/svgs'),
+			use: [svgLoader]
 		})
 
 		return config

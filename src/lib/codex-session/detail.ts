@@ -2,7 +2,7 @@ import { readJsonlFile } from './jsonl-reader'
 import { isAuditCommand } from './command-semantics'
 import { FileEvidenceCollector } from './file-evidence'
 import { parseCodexSession } from './parser'
-import { analyzeShellProcesses } from './shell-analysis'
+import { analyzeShellProcesses, SHELL_WASM_PATH } from './shell-analysis'
 import { projectDetailRecord } from './summary-parser'
 
 export async function parseDetail(file: File, signal: AbortSignal, snapshot = false, progress?: Parameters<typeof readJsonlFile>[1]) {
@@ -17,7 +17,7 @@ export async function parseDetail(file: File, signal: AbortSignal, snapshot = fa
 		},
 		parsed.records
 	)
-	await analyzeShellProcesses(result.processes, new URL('/wasm/codex-session/', self.location.origin).href, signal)
+	await analyzeShellProcesses(result.processes, new URL(SHELL_WASM_PATH, self.location.origin).href, signal)
 	const fileEvidence = new FileEvidenceCollector(result.fileAudit)
 	fileEvidence.addProcesses(result.processes)
 	result.fileAudit = fileEvidence.result()

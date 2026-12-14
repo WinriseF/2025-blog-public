@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { beginning, findBook, matchesBook, splitDocumentName, orderedBooks, resumePoint, sourceInfo, type Book } from '@/lib/markdown-library'
-import { fromFiles } from '@/lib/local-files/source'
+import { fromFiles, LOCAL_PAGE_SIZE, type LocalDirectory } from '@/lib/local-files/source'
 import type { DocumentSelection } from '@/hooks/use-local-document'
 
 function book(id: string, opened = 1): Book {
@@ -24,6 +24,16 @@ function selection(handle?: FileSystemFileHandle): DocumentSelection {
 		path: 'docs/README.md',
 		workspace: { source: { name: 'work', kind: 'directory', async *entries() {} } },
 		entry: { name: 'README.md', kind: 'file', handle, getFile: vi.fn() }
+	}
+}
+
+function folderWithFiles(count: number, read: (index: number) => Promise<File>): LocalDirectory {
+	return {
+		kind: 'directory',
+		name: 'docs',
+		async *entries() {
+			for (let i = 0; i < count; i++) yield { kind: 'file', name: i + '.md', getFile: () => read(i) }
+		}
 	}
 }
 
@@ -115,6 +125,62 @@ describe('Markdown bookshelf', () => {
 		const nested = items.find(item => item.path === 'two/deep/笔记.MARKDOWN')!
 		expect(second.snapshots.get(nested.id)?.workspace.source).toBe(dir)
 		expect(first.snapshots.has(nested.id)).toBe(true)
+	})
+	it('bounds folder reads and collects out-of-order completions in traversal order', async () => {
+		const { importBooks } = await freshLibrary()
+		const names = Array.from({ length: LOCAL_PAGE_SIZE + 3 }, (_, i) => i + '.md')
+		let active = 0
+		let peak = 0
+		const dir = folderWithFiles(names.length, async i => {
+			peak = Math.max(peak, ++active)
+			if (i === 0) await new Promise(resolve => setTimeout(resolve, 0))
+			await Promise.resolve()
+			active--
+			if (i === 4) throw new Error('missing')
+			return new File([], names[i])
+		})
+		const result = await importBooks(dir, new AbortController().signal)
+		expect(peak).toBe(8)
+		expect(result.skipped).toBe(1)
+		expect([...result.snapshots.values()].map(item => item.path)).toEqual(names.filter(name => name !== '4.md'))
+	})
+	it('discards completed batches if the import is cancelled during a later read', async () => {
+		const { importBooks, listBooks } = await freshLibrary()
+		const controller = new AbortController()
+		const dir = folderWithFiles(LOCAL_PAGE_SIZE + 1, async i => {
+			if (i === LOCAL_PAGE_SIZE) controller.abort()
+			return new File([], i + '.md')
+		})
+		await expect(importBooks(dir, controller.signal)).rejects.toMatchObject({ name: 'AbortError' })
+		expect(await listBooks()).toEqual([])
+	})
+	it('checks the matching relative path first and still verifies file identity', async () => {
+		const { importBooks } = await freshLibrary()
+		const isSameEntry = vi.fn(async function (this: FileSystemFileHandle, handle: FileSystemFileHandle) {
+			return this === handle
+		})
+		const handles = Array.from({ length: 12 }, () => ({ isSameEntry }) as unknown as FileSystemFileHandle)
+		const dir: LocalDirectory = {
+			kind: 'directory',
+			name: 'docs',
+			async *entries() {
+				for (const [i, handle] of handles.entries()) {
+					yield {
+						name: String(i),
+						kind: 'directory',
+						async *entries() {
+							yield { kind: 'file', name: 'README.md', handle, getFile: async () => new File([], 'README.md') }
+						}
+					}
+				}
+			}
+		}
+		const { signal } = new AbortController()
+		await importBooks(dir, signal)
+		expect((await importBooks(dir, signal)).books).toHaveLength(handles.length)
+		expect(isSameEntry).toHaveBeenCalledTimes(handles.length)
+		handles[0] = { isSameEntry } as unknown as FileSystemFileHandle
+		expect((await importBooks(dir, signal)).books).toHaveLength(handles.length + 1)
 	})
 	it('keeps the original suffix and dotted titles when shortening file names', () => {
 		expect(splitDocumentName('release.1.MD')).toEqual({ stem: 'release.1', extension: '.MD' })

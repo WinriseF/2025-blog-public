@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useMemo, useRef, type CSSProperties } from 'react'
 import type { TimeTheme } from '@/lib/time-theme'
 import { startAnimationLoop } from '@/lib/animation-loop'
 import { rand } from './utils'
@@ -8,6 +8,7 @@ import AmbientEffectLayer from './ambient-effect-layer'
 
 type TimeAtmosphereBackgroundProps = {
 	animated?: boolean
+	reducedMotion?: boolean
 	theme: TimeTheme
 }
 
@@ -62,25 +63,9 @@ function createGlowTexture(color: string, alpha: number) {
 	return texture
 }
 
-function useReducedMotion() {
-	const [reducedMotion, setReducedMotion] = useState(false)
-
-	useEffect(() => {
-		const query = window.matchMedia('(prefers-reduced-motion: reduce)')
-		const update = () => setReducedMotion(query.matches)
-
-		update()
-		query.addEventListener('change', update)
-		return () => query.removeEventListener('change', update)
-	}, [])
-
-	return reducedMotion
-}
-
-export default function TimeAtmosphereBackground({ animated = true, theme }: TimeAtmosphereBackgroundProps) {
+export default function TimeAtmosphereBackground({ animated = true, reducedMotion = false, theme }: TimeAtmosphereBackgroundProps) {
 	const canvasRef = useRef<HTMLCanvasElement>(null)
 	const starsRef = useRef<HTMLCanvasElement>(null)
-	const reducedMotion = useReducedMotion()
 	const { atmosphere } = theme
 
 	const backgroundStyle = useMemo(
@@ -109,7 +94,6 @@ export default function TimeAtmosphereBackground({ animated = true, theme }: Tim
 		let glows: Glow[] = []
 		let stars: Star[] = []
 
-		const targetFps = reducedMotion ? 1 : Math.max(1, atmosphere.targetFps)
 		const mobile = window.innerWidth < 640
 		const glowCount = reducedMotion ? Math.min(3, atmosphere.bubbleCount) : mobile ? Math.min(4, atmosphere.bubbleCount) : atmosphere.bubbleCount
 		const starCount = theme.name === 'night' ? (mobile ? 36 : 72) : 0
@@ -212,7 +196,7 @@ export default function TimeAtmosphereBackground({ animated = true, theme }: Tim
 						updateGlows(timestamp, deltaMs)
 						draw(timestamp)
 					},
-					{ element: canvas, targetFps, maxDeltaMs: 1000 }
+					{ element: canvas, targetFps: atmosphere.targetFps, maxDeltaMs: 1000 }
 				)
 			: null
 
@@ -254,7 +238,7 @@ export default function TimeAtmosphereBackground({ animated = true, theme }: Tim
 			{/* Canvas Animation */}
 			{animated && <canvas ref={canvasRef} className='absolute inset-0 h-full w-full' aria-hidden='true' />}
 			{animated && theme.name === 'night' && <canvas ref={starsRef} className='absolute inset-0 h-full w-full' aria-hidden='true' />}
-			<AmbientEffectLayer themeName={theme.name} visualsEnabled={animated} />
+			<AmbientEffectLayer themeName={theme.name} visualsEnabled={animated && !reducedMotion} />
 
 			{/* Noise Texture */}
 			<div

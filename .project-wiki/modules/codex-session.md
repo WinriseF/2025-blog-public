@@ -15,7 +15,7 @@ Parses user-selected Codex rollout JSONL files in the browser and shows command,
 | `tool-record.ts` | Shared tool call/result normalization and async continuation correlation. |
 | `archive/`, `detail.ts` | Archive scan, presets, transformations, export and validation with the same detail parser as import. |
 | `parser.worker.ts` | Off-main-thread detail parser. |
-| `public/wasm/codex-session/` | Browser Shell grammars. |
+| `public/wasm/codex-session/` | Versioned Shell runtime and grammars. When changing their bytes, bump the directory, `SHELL_WASM_PATH` and the matching immutable rule in `netlify.toml`. |
 | `src/config/codex-api-pricing.json` | Manually verified OpenAI GPT/Codex Standard API text-token rates for API-equivalent Session cost estimates. |
 | `src/lib/codex-session/api-cost.ts` | Per-model-step API-equivalent token cost and cumulative cost calculation. |
 | `tests/codex-session/` | Focused Vitest fixtures/tests. |

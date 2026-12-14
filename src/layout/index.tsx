@@ -38,17 +38,21 @@ function ThemedLayout({ children }: PropsWithChildren) {
 	const versionControlWorkbenchOpen = isVersionControlRoute && workbenchOpen
 	const atmosphereAnimated = pathname !== '/game' && pathname !== '/world-clock' && !isStackRoute && !isOrbitalisRoute && !isDatabaseRoute && !isMeasuringTool
 	const clickEffectEnabled = clickEffectPreference.ready && clickEffectPreference.enabled && atmosphereAnimated && !versionControlWorkbenchOpen
-	const [mounted, setMounted] = useState(false)
+	const [reducedMotion, setReducedMotion] = useState<boolean | null>(null)
 
 	useEffect(() => {
-		setMounted(true)
+		const query = window.matchMedia('(prefers-reduced-motion: reduce)')
+		const update = () => setReducedMotion(query.matches)
+		update()
+		query.addEventListener('change', update)
+		return () => query.removeEventListener('change', update)
 	}, [])
 
 	return (
 		<MusicPlayerProvider>
 			<SiteToaster />
-			{mounted && pathname !== '/pictures' && !isStackRoute && !isOrbitalisRoute && !isDatabaseRoute && !isMeasuringTool ? (
-				<TimeAtmosphereBackground animated={atmosphereAnimated} theme={timeTheme} />
+			{reducedMotion !== null && pathname !== '/pictures' && !isStackRoute && !isOrbitalisRoute && !isDatabaseRoute && !isMeasuringTool ? (
+				<TimeAtmosphereBackground animated={atmosphereAnimated} reducedMotion={reducedMotion} theme={timeTheme} />
 			) : (
 				<div className='bg-bg pointer-events-none fixed inset-0 z-0' />
 			)}
@@ -56,7 +60,7 @@ function ThemedLayout({ children }: PropsWithChildren) {
 				<WorkbenchContext value={setWorkbenchOpen}>{children}</WorkbenchContext>
 				{!isStackRoute && !isOrbitalisRoute && !isDatabaseRoute && !isMeasuringTool && !isVersionControlCallback && !versionControlWorkbenchOpen && <NavCard />}
 			</main>
-			<ClickEffectLayer enabled={clickEffectEnabled} theme={timeTheme} />
+			{clickEffectEnabled && reducedMotion === false && <ClickEffectLayer theme={timeTheme} />}
 
 			{!isStackRoute && !isOrbitalisRoute && !isDatabaseRoute && !isMeasuringTool && !isVersionControlRoute && pathname !== '/music' && maxSM && init && (
 				<ScrollTopButton className='bg-brand/20 fixed right-6 bottom-8 z-50 shadow-md' />

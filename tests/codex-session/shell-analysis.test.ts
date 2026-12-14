@@ -1,10 +1,10 @@
-import { resolve, sep } from 'node:path'
+import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { analyzeShellProcesses } from '../../src/lib/codex-session/shell-analysis'
+import { analyzeShellProcesses, SHELL_WASM_PATH } from '../../src/lib/codex-session/shell-analysis'
 import type { ProcessRun } from '../../src/lib/codex-session/types'
 
-const wasmBase = pathToFileURL(`${resolve('public/wasm/codex-session')}${sep}`).href
+const wasmBase = pathToFileURL(join('public', SHELL_WASM_PATH)).href
 
 function process(command: string, shellHint?: string): ProcessRun {
 	return { id: `process-${command}`, sequence: 1, command, shellHint, status: 'completed', continuationCallIds: [], sourceRefs: [] }

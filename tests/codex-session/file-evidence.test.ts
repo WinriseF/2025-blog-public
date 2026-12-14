@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { resolve, sep } from 'node:path'
+import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { analyzeShellProcesses } from '../../src/lib/codex-session/shell-analysis'
+import { analyzeShellProcesses, SHELL_WASM_PATH } from '../../src/lib/codex-session/shell-analysis'
 import { FileEvidenceCollector } from '../../src/lib/codex-session/file-evidence'
 import type { ParsedCommand, ProcessRun } from '../../src/lib/codex-session/types'
 
@@ -42,7 +42,7 @@ describe('file evidence', () => {
 		const item = processWithCommands([])
 		item.cwd = '/repo'
 		item.command = 'cat src/{activity-waterfall,activity-view,session-detail}.tsx; sed -n "1,20p" src/{session-detail.tsx,trajectory/trajectory-view.tsx}'
-		await analyzeShellProcesses([item], pathToFileURL(resolve('public/wasm/codex-session') + sep).href)
+		await analyzeShellProcesses([item], pathToFileURL(join('public', SHELL_WASM_PATH)).href)
 		const collector = new FileEvidenceCollector()
 		collector.addProcesses([item])
 		const audit = collector.result()
