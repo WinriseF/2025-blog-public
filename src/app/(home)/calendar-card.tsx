@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation'
 import dayjs from 'dayjs'
 import 'dayjs/locale/zh-cn'
 import Card from '@/components/card'
-import { useCenterStore } from '@/hooks/use-center'
+import { homePosition } from '@/lib/home-position'
 import cardStyles from '@/config/card-styles.json'
 import { CARD_SPACING } from '@/consts'
 import { cn } from '@/lib/utils'
@@ -16,7 +16,6 @@ const dates = ['一', '二', '三', '四', '五', '六', '日']
 
 export default function CalendarCard() {
 	const router = useRouter()
-	const center = useCenterStore()
 	const now = dayjs()
 	const currentDate = now.date()
 	const firstDayOfMonth = now.startOf('month')
@@ -27,11 +26,10 @@ export default function CalendarCard() {
 	const hiCardStyles = cardStyles.hiCard
 	const clockCardStyles = cardStyles.clockCard
 
-	const x = styles.offsetX !== null ? center.x + styles.offsetX : center.x + CARD_SPACING + hiCardStyles.width / 2
-	const y = styles.offsetY !== null ? center.y + styles.offsetY : center.y - clockCardStyles.offset + CARD_SPACING
+	const position = homePosition(styles, CARD_SPACING + hiCardStyles.width / 2, -clockCardStyles.offset + CARD_SPACING)
 
 	return (
-		<Card order={styles.order} width={styles.width} height={styles.height} x={x} y={y}>
+		<Card order={styles.order} width={styles.width} height={styles.height} position={position}>
 			<button type='button' onClick={() => router.push('/calendar')} className='block h-full w-full text-left'>
 				<h3 className='text-secondary text-sm'>
 					{now.format('YYYY/M/D')} {now.format('ddd')}

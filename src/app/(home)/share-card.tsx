@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import Card from '@/components/card'
-import { useCenterStore } from '@/hooks/use-center'
+import { homePosition } from '@/lib/home-position'
 import cardStyles from '@/config/card-styles.json'
 import { CARD_SPACING } from '@/consts'
 import shareList from '@/app/share/list.json'
@@ -20,7 +20,6 @@ type ShareItem = {
 }
 
 export default function ShareCard() {
-	const center = useCenterStore()
 	const [randomItem, setRandomItem] = useState<ShareItem | null>(null)
 	const styles = cardStyles.shareCard
 	const hiCardStyles = cardStyles.hiCard
@@ -35,11 +34,14 @@ export default function ShareCard() {
 		return null
 	}
 
-	const x = styles.offsetX !== null ? center.x + styles.offsetX : center.x + hiCardStyles.width / 2 - socialButtonsStyles.width
-	const y = styles.offsetY !== null ? center.y + styles.offsetY : center.y + hiCardStyles.height / 2 + CARD_SPACING + socialButtonsStyles.height + CARD_SPACING
+	const position = homePosition(
+		styles,
+		hiCardStyles.width / 2 - socialButtonsStyles.width,
+		hiCardStyles.height / 2 + CARD_SPACING + socialButtonsStyles.height + CARD_SPACING
+	)
 
 	return (
-		<Card order={styles.order} width={styles.width} height={styles.height} x={x} y={y}>
+		<Card order={styles.order} width={styles.width} height={styles.height} position={position}>
 			<h2 className='text-secondary text-sm'>随机推荐</h2>
 
 			<Link href='/share' className='mt-2 block space-y-2'>

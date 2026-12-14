@@ -9,6 +9,8 @@ try {
 		const page = await browser.newPage({ viewport: { width, height: 860 } })
 		const button = name => page.getByRole('button', { name, exact: true })
 		await page.goto(baseUrl + '/toolbox/version-control')
+		const navigation = page.locator('#compact-site-navigation')
+		await navigation.waitFor({ state: 'attached' })
 		await button('本机').click()
 		await page.locator('input[webkitdirectory]').evaluate(input => {
 			const files = new DataTransfer()
@@ -19,6 +21,7 @@ try {
 			input.dispatchEvent(new Event('change', { bubbles: true }))
 		})
 		await button('粘贴 Diff').waitFor()
+		await navigation.waitFor({ state: 'detached' })
 		const drop = (target, name, text) => target.drop({ files: { name, mimeType: 'text/plain', buffer: Buffer.from(text) } })
 		await drop(page.locator('aside'), 'changes.txt', patch)
 		const folderError = page.getByText('请选择或拖入一个文件夹。', { exact: true })
@@ -42,6 +45,8 @@ try {
 		await button('完整文件').click()
 		await modal.locator('diffs-container [data-line="1"]').filter({ hasText: 'context' }).first().waitFor()
 		await button('关闭').click()
+		await page.getByTitle('返回仓库选择').click()
+		await navigation.waitFor({ state: 'attached' })
 		await page.close()
 		console.log('Shared diff tree and full-file preview passed at', width)
 	}

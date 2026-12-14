@@ -4,7 +4,7 @@ import Card from '@/components/card'
 import Link from 'next/link'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { motion } from 'motion/react'
-import { useCenterStore } from '@/hooks/use-center'
+import { homePosition } from '@/lib/home-position'
 import { CARD_SPACING } from '@/consts'
 import { NavMark, type NavMarkName } from '@/components/nav-mark'
 import navMarkStyles from '@/components/nav-mark.module.css'
@@ -61,9 +61,6 @@ function getExpandedWidth(gap: number) {
 
 export default function NavCard() {
 	const pathname = usePathname()
-	const centerX = useCenterStore(state => state.x)
-	const centerY = useCenterStore(state => state.y)
-	const init = useSize(state => state.init)
 	const maxSM = useSize(state => state.maxSM)
 	const maxXS = useSize(state => state.maxXS)
 	const { transitioning } = useTimeTheme()
@@ -79,7 +76,7 @@ export default function NavCard() {
 	const mousePositionRef = useRef<{ x: number; y: number } | null>(null)
 
 	const form = pathname === '/' && !maxSM ? 'full' : 'icons'
-	const compactIconNav = form === 'icons' && init
+	const compactIconNav = form === 'icons'
 	const items = compactIconNav ? compactItems : list
 	const iconGap = maxSM ? (maxXS ? 8 : 12) : 24
 	const iconGapClass = maxSM ? (maxXS ? 'gap-2' : 'gap-3') : 'gap-6'
@@ -92,18 +89,10 @@ export default function NavCard() {
 
 	const itemHeight = form === 'full' ? 52 : 28
 
-	const size =
-		form === 'icons'
-			? { width: compactIconNav ? (isExpanded ? getExpandedWidth(iconGap) : 64) : 340, height: 64 }
-			: { width: styles.width, height: styles.height }
-	const position = maxSM
-		? { x: pathname === '/pictures' ? Math.max(0, Math.min(16, 2 * centerX - size.width)) : centerX - size.width / 2, y: 16 }
-		: form === 'full'
-			? {
-				x: styles.offsetX !== null ? centerX + styles.offsetX : centerX - hiCardStyles.width / 2 - styles.width - CARD_SPACING,
-				y: styles.offsetY !== null ? centerY + styles.offsetY : centerY + hiCardStyles.height / 2 - styles.height
-			}
-			: { x: 24, y: 16 }
+	const size = compactIconNav ? { width: isExpanded ? getExpandedWidth(iconGap) : 64, height: 64 } : styles
+	const position = compactIconNav
+		? { left: 24, top: 16 }
+		: homePosition(styles, -hiCardStyles.width / 2 - styles.width - CARD_SPACING, hiCardStyles.height / 2 - styles.height)
 
 	const clearLongPress = useCallback(() => {
 		if (longPressTimerRef.current !== null) {
@@ -222,12 +211,16 @@ export default function NavCard() {
 
 	return (
 			<Card
+				key={maxSM ? 'mobile' : 'desktop'}
 				order={styles.order}
 				width={size.width}
 				height={size.height}
-				x={position.x}
-				y={position.y}
-				className={clsx('overflow-hidden', form === 'icons' && 'p-3')}>
+				position={position}
+				className={clsx(
+					'overflow-hidden motion-safe:transition-[left,top] motion-safe:duration-300 max-sm:top-4! max-sm:p-3',
+					compactIconNav ? 'p-3' : 'max-sm:size-16!',
+					pathname === '/pictures' ? 'max-sm:left-4!' : 'max-sm:left-1/2! max-sm:-translate-x-1/2'
+				)}>
 				<div
 					ref={navRef}
 					onPointerEnter={handlePointerEnter}
@@ -235,9 +228,9 @@ export default function NavCard() {
 					onPointerMove={rememberMousePosition}
 					onFocusCapture={handleFocusCapture}
 					onBlurCapture={handleBlurCapture}
-					className={cn(form === 'icons' && '-m-3 flex items-center p-3', form === 'icons' && iconGapClass)}>
+					className={cn(form === 'icons' ? '-m-3 flex items-center p-3' : 'max-sm:[&>:not(a)]:hidden max-sm:[&_span]:hidden', form === 'icons' && iconGapClass)}>
 					<Link
-						className={cn('flex items-center gap-3', form === 'icons' && 'shrink-0 select-none')}
+						className={cn('flex items-center gap-3', compactIconNav && 'shrink-0 select-none')}
 						href='/'
 						aria-expanded={compactIconNav ? isExpanded : undefined}
 						aria-controls={compactIconNav ? 'compact-site-navigation' : undefined}
@@ -256,7 +249,7 @@ export default function NavCard() {
 							width={40}
 							height={40}
 							style={{ boxShadow: ' 0 12px 20px -5px #E2D9CE' }}
-							className='rounded-full'
+							className='shrink-0 rounded-full'
 						/>
 						{form === 'full' && <span className='font-averia mt-1 text-2xl leading-none font-medium'>{siteTitle}</span>}
 						{form === 'full' && <span className='text-brand mt-2 text-xs font-medium'>(开发中)</span>}

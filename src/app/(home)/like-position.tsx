@@ -1,27 +1,26 @@
+'use client'
+
 import LikeButton from '@/components/like-button'
 import { ANIMATION_DELAY, CARD_SPACING } from '@/consts'
-import { motion } from 'motion/react'
-import { useCenterStore } from '@/hooks/use-center'
+import { homePosition } from '@/lib/home-position'
 import cardStyles from '@/config/card-styles.json'
 
 export default function LikePosition() {
-	const center = useCenterStore()
 	const styles = cardStyles.likePosition
 	const hiCardStyles = cardStyles.hiCard
 	const socialButtonsStyles = cardStyles.socialButtons
 	const musicCardStyles = cardStyles.musicCard
 	const shareCardStyles = cardStyles.shareCard
 
-	const x =
-		styles.offsetX !== null ? center.x + styles.offsetX : center.x + hiCardStyles.width / 2 - socialButtonsStyles.width + shareCardStyles.width + CARD_SPACING
-	const y =
-		styles.offsetY !== null
-			? center.y + styles.offsetY
-			: center.y + hiCardStyles.height / 2 + CARD_SPACING + socialButtonsStyles.height + CARD_SPACING + musicCardStyles.height + CARD_SPACING
+	const position = homePosition(
+		styles,
+		hiCardStyles.width / 2 - socialButtonsStyles.width + shareCardStyles.width + CARD_SPACING,
+		hiCardStyles.height / 2 + CARD_SPACING + socialButtonsStyles.height + CARD_SPACING + musicCardStyles.height + CARD_SPACING
+	)
 
 	return (
-		<motion.div className='absolute max-sm:static' initial={{ left: x, top: y }} animate={{ left: x, top: y }}>
+		<div className='absolute max-sm:static' style={position}>
 			<LikeButton delay={cardStyles.shareCard.order * ANIMATION_DELAY * 1000} />
-		</motion.div>
+		</div>
 	)
 }

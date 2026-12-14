@@ -1,4 +1,7 @@
-import { useCenterStore } from '@/hooks/use-center'
+'use client'
+
+import { useSize } from '@/hooks/use-size'
+import { homePosition } from '@/lib/home-position'
 import Card from '@/components/card'
 import cardStyles from '@/config/card-styles.json'
 import AnimatedCore from './animated-core'
@@ -20,23 +23,20 @@ function getGreeting() {
 }
 
 export default function HiCard() {
-	const center = useCenterStore()
-	const greeting = getGreeting()
+	const greeting = useSize(state => state.init) ? getGreeting() : 'Hello'
 	const styles = cardStyles.hiCard
 
-	const x = styles.offsetX !== null ? center.x + styles.offsetX : center.x - styles.width / 2
-	const y = styles.offsetY !== null ? center.y + styles.offsetY : center.y - styles.height / 2
+	const position = homePosition(styles, -styles.width / 2, -styles.height / 2)
 
 	return (
 		<Card
 			order={styles.order}
 			width={styles.width}
 			height={styles.height}
-			x={x}
-			y={y}
-			className={`${cardAppearance.surface} core-card relative overflow-hidden p-0 text-center max-sm:static max-sm:translate-0`}>
+			position={position}
+			className={`${cardAppearance.surface} core-card overflow-hidden p-0 text-center max-sm:relative max-sm:inset-auto!`}>
 			<Starfield />
-			<AnimatedCore className={`${cardAppearance.planet} absolute inset-0 h-full w-full rounded-[40px] [&>img]:scale-[1.15] [&>div]:scale-[1.15]`} />
+			<AnimatedCore className={`${cardAppearance.planet} absolute inset-0 h-full w-full rounded-[40px] [&>div]:scale-[1.15] [&>img]:scale-[1.15]`} />
 			<div aria-hidden='true' className={cardAppearance.lowerShade} />
 			<div className='pointer-events-none absolute right-6 bottom-4 left-6 z-20'>
 				<h1 className={`${cardAppearance.greeting} font-averia text-2xl leading-none`}>{greeting}</h1>

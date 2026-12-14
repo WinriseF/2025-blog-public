@@ -3,13 +3,12 @@
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import Card from '@/components/card'
-import { useCenterStore } from '@/hooks/use-center'
+import { homePosition } from '@/lib/home-position'
 import cardStyles from '@/config/card-styles.json'
 import { CARD_SPACING } from '@/consts'
 
 export default function ClockCard() {
 	const router = useRouter()
-	const center = useCenterStore()
 	const [time, setTime] = useState(new Date())
 	const styles = cardStyles.clockCard
 	const hiCardStyles = cardStyles.hiCard
@@ -25,11 +24,10 @@ export default function ClockCard() {
 	const hours = time.getHours().toString().padStart(2, '0')
 	const minutes = time.getMinutes().toString().padStart(2, '0')
 
-	const x = styles.offsetX !== null ? center.x + styles.offsetX : center.x + CARD_SPACING + hiCardStyles.width / 2
-	const y = styles.offsetY !== null ? center.y + styles.offsetY : center.y - styles.offset - styles.height
+	const position = homePosition(styles, CARD_SPACING + hiCardStyles.width / 2, -styles.offset - styles.height)
 
 	return (
-		<Card order={styles.order} width={styles.width} height={styles.height} x={x} y={y} className='p-2'>
+		<Card order={styles.order} width={styles.width} height={styles.height} position={position} className='p-2'>
 			<button
 				type='button'
 				aria-label='打开世界时钟'

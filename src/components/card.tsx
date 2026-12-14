@@ -3,7 +3,7 @@
 import { ANIMATION_DELAY } from '@/consts'
 import { motion, useMotionValue, useReducedMotion, useSpring } from 'motion/react'
 import { cn } from '@/lib/utils'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { useSize } from '@/hooks/use-size'
 
 const CARD_TILT_DEGREES = 7
@@ -20,16 +20,14 @@ interface Props {
 	order: number
 	width: number
 	height?: number
-	x: number
-	y: number
+	position: { left: number | string; top: number | string }
 	children: React.ReactNode
 }
 
-export default function Card({ children, order, width, height, x, y, className }: Props) {
+export default function Card({ children, order, width, height, position, className }: Props) {
 	const maxSM = useSize(state => state.maxSM)
 	const init = useSize(state => state.init)
 	const shouldReduceMotion = useReducedMotion()
-	const [show, setShow] = useState(false)
 	const hoveringRef = useRef(false)
 	const movingRef = useRef(new Set<string>())
 	const willChange = useMotionValue('auto')
@@ -56,21 +54,6 @@ export default function Card({ children, order, width, height, x, y, className }
 		)
 		return () => subscriptions.forEach(unsubscribe => unsubscribe())
 	}, [rotateX, rotateY, updatePromotion])
-
-	if (maxSM && init) order = 0
-
-	useEffect(() => {
-		if (show) return
-		if (x === 0 && y === 0) return
-		const timer = setTimeout(
-			() => {
-				setShow(true)
-			},
-			order * ANIMATION_DELAY * 1000
-		)
-
-		return () => clearTimeout(timer)
-	}, [order, x, y, show])
 
 	useEffect(() => {
 		return () => {
@@ -156,38 +139,37 @@ export default function Card({ children, order, width, height, x, y, className }
 		[scheduleTilt]
 	)
 
-	if (show)
-		return (
-			<motion.div
-				className={cn('card', className)}
-				onAnimationStart={() => {
-					movingRef.current.add('layout')
-					updatePromotion()
-				}}
-				onAnimationComplete={() => {
-					movingRef.current.delete('layout')
-					updatePromotion()
-				}}
-				initial={{ opacity: 0, scale: 0.6, left: x, top: y, width, height }}
-				animate={{ opacity: 1, scale: 1, left: x, top: y, width, height }}
-				whileHover={shouldReduceMotion ? undefined : { scale: 1.035 }}
-				whileTap={shouldReduceMotion ? undefined : { scale: 0.985 }}
-				onPointerEnter={handlePointerEnter}
-				onPointerMove={scheduleTilt}
-				onPointerDown={handlePointerDown}
-				onPointerUp={handlePointerUp}
-				onPointerCancel={resetTilt}
-				onPointerLeave={resetTilt}
-				style={{
-					rotateX: shouldReduceMotion ? 0 : rotateX,
-					rotateY: shouldReduceMotion ? 0 : rotateY,
-					transformPerspective: 900,
-					transformStyle: 'preserve-3d',
-					willChange
-				}}>
-				{children}
-			</motion.div>
-		)
-
-	return null
+	return (
+		<motion.div
+			className={cn('card card-enter max-sm:max-w-[calc(100vw-1.5rem)]', className)}
+			onAnimationStart={() => {
+				movingRef.current.add('layout')
+				updatePromotion()
+			}}
+			onAnimationComplete={() => {
+				movingRef.current.delete('layout')
+				updatePromotion()
+			}}
+			initial={false}
+			animate={{ width, height }}
+			whileHover={shouldReduceMotion ? undefined : { scale: 1.035 }}
+			whileTap={shouldReduceMotion ? undefined : { scale: 0.985 }}
+			onPointerEnter={handlePointerEnter}
+			onPointerMove={scheduleTilt}
+			onPointerDown={handlePointerDown}
+			onPointerUp={handlePointerUp}
+			onPointerCancel={resetTilt}
+			onPointerLeave={resetTilt}
+			style={{
+				...position,
+				animationDelay: `${(order - 1) * ANIMATION_DELAY}s`,
+				rotateX: shouldReduceMotion ? 0 : rotateX,
+				rotateY: shouldReduceMotion ? 0 : rotateY,
+				transformPerspective: 900,
+				transformStyle: 'preserve-3d',
+				willChange
+			}}>
+			{children}
+		</motion.div>
+	)
 }

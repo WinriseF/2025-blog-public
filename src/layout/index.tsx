@@ -1,6 +1,5 @@
 'use client'
-import { PropsWithChildren, useEffect, useLayoutEffect, useState, type CSSProperties } from 'react'
-import { useCenterInit } from '@/hooks/use-center'
+import { PropsWithChildren, useEffect, useState } from 'react'
 import { ClickEffectLayer } from './backgrounds/click-effect-layer'
 import TimeAtmosphereBackground from './backgrounds/time-atmosphere-background'
 import NavCard from '@/components/nav-card'
@@ -11,23 +10,7 @@ import { MusicPlayerProvider } from '@/components/music-player'
 import { ClickEffectPreferenceProvider, useClickEffectPreference } from '@/components/click-effect-preference'
 import { TimeThemeProvider, useTimeTheme } from '@/components/time-theme-provider'
 import { usePathname } from 'next/navigation'
-import { useVersionControlStore } from '@/lib/version-control/store'
-
-const HOME_FIT_DESIGN_WIDTH = 2048
-const HOME_FIT_DESIGN_HEIGHT = 1152
-const HOME_FIT_SCALE_BOOST = 1.35
-const HOME_MOBILE_BREAKPOINT = 640
-
-function getInitialHomeFitScale() {
-	const viewport = window.visualViewport
-	const width = viewport?.width || window.innerWidth
-	const height = viewport?.height || window.innerHeight
-
-	if (width < HOME_MOBILE_BREAKPOINT) return 1
-
-	const fitScale = Math.min(width / HOME_FIT_DESIGN_WIDTH, height / HOME_FIT_DESIGN_HEIGHT)
-	return Math.min(1, fitScale * HOME_FIT_SCALE_BOOST)
-}
+import { WorkbenchContext } from './workbench'
 
 export default function Layout({ children }: PropsWithChildren) {
 	return (
@@ -40,7 +23,6 @@ export default function Layout({ children }: PropsWithChildren) {
 }
 
 function ThemedLayout({ children }: PropsWithChildren) {
-	useCenterInit()
 	useSizeInit()
 	const { maxSM, init } = useSize()
 	const { theme: timeTheme } = useTimeTheme()
@@ -52,36 +34,15 @@ function ThemedLayout({ children }: PropsWithChildren) {
 	const isStackRoute = pathname === '/home' || pathname.startsWith('/home/')
 	const isVersionControlRoute = pathname.startsWith('/toolbox/version-control')
 	const isVersionControlCallback = pathname === '/toolbox/version-control/agent-return'
-	const versionControlWorkbenchOpen = useVersionControlStore(state => Boolean(state.browserDirectory || state.repository))
+	const [workbenchOpen, setWorkbenchOpen] = useState(false)
+	const versionControlWorkbenchOpen = isVersionControlRoute && workbenchOpen
 	const atmosphereAnimated = pathname !== '/game' && pathname !== '/world-clock' && !isStackRoute && !isOrbitalisRoute && !isDatabaseRoute && !isMeasuringTool
-	const clickEffectEnabled =
-		clickEffectPreference.ready && clickEffectPreference.enabled && atmosphereAnimated && !(isVersionControlRoute && versionControlWorkbenchOpen)
-	const homeFitActive = pathname === '/' && !maxSM
-	const [homeFit, setHomeFit] = useState({ ready: false, scale: 1 })
+	const clickEffectEnabled = clickEffectPreference.ready && clickEffectPreference.enabled && atmosphereAnimated && !versionControlWorkbenchOpen
 	const [mounted, setMounted] = useState(false)
-	const mainStyle: CSSProperties | undefined = homeFitActive
-		? {
-				opacity: homeFit.ready ? 1 : 0,
-				transform: `scale(${homeFit.scale})`,
-				transformOrigin: 'center center'
-			}
-		: undefined
 
 	useEffect(() => {
 		setMounted(true)
 	}, [])
-
-	useLayoutEffect(() => {
-		if (pathname !== '/') {
-			setHomeFit({ ready: true, scale: 1 })
-			return
-		}
-
-		setHomeFit({
-			ready: true,
-			scale: getInitialHomeFitScale()
-		})
-	}, [pathname])
 
 	return (
 		<MusicPlayerProvider>
@@ -91,14 +52,9 @@ function ThemedLayout({ children }: PropsWithChildren) {
 			) : (
 				<div className='bg-bg pointer-events-none fixed inset-0 z-0' />
 			)}
-			<main className='relative z-10 h-full' style={mainStyle}>
-				{children}
-				{!isStackRoute &&
-					!isOrbitalisRoute &&
-					!isDatabaseRoute &&
-					!isMeasuringTool &&
-					!isVersionControlCallback &&
-					!(isVersionControlRoute && versionControlWorkbenchOpen) && <NavCard />}
+			<main className='relative z-10 h-full' data-home={pathname === '/' || undefined}>
+				<WorkbenchContext value={setWorkbenchOpen}>{children}</WorkbenchContext>
+				{!isStackRoute && !isOrbitalisRoute && !isDatabaseRoute && !isMeasuringTool && !isVersionControlCallback && !versionControlWorkbenchOpen && <NavCard />}
 			</main>
 			<ClickEffectLayer enabled={clickEffectEnabled} theme={timeTheme} />
 

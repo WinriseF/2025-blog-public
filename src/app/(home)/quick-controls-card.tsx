@@ -6,8 +6,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { ANIMATION_DELAY, CARD_SPACING } from '@/consts'
 import cardStyles from '@/config/card-styles.json'
 import siteContent from '@/config/site-content.json'
-import { useCenterStore } from '@/hooks/use-center'
-import { useSize } from '@/hooks/use-size'
+import { homePosition } from '@/lib/home-position'
 import { AppearanceSettings, ThemeMark } from '@/components/appearance-settings'
 import { useTimeTheme } from '@/components/time-theme-provider'
 import { cn } from '@/lib/utils'
@@ -28,19 +27,12 @@ function getHostname(url: string) {
 	}
 }
 
-function clamp(value: number, min: number, max: number) {
-	return Math.min(Math.max(value, min), max)
-}
-
 export default function QuickControlsCard() {
-	const center = useCenterStore()
-	const { maxSM } = useSize()
 	const { theme } = useTimeTheme()
 	const shouldReduceMotion = useReducedMotion()
 	const rootRef = useRef<HTMLElement>(null)
 	const themePanelId = useId()
 	const sitePanelId = useId()
-	const [show, setShow] = useState(false)
 	const [activePanel, setActivePanel] = useState<ActivePanel>(null)
 	const [hostname, setHostname] = useState('')
 	const styles = cardStyles.quickControls
@@ -51,11 +43,6 @@ export default function QuickControlsCard() {
 	const width = expanded ? Math.max(EXPANDED_WIDTH, compactWidth) : compactWidth
 	const panelHeight = activePanel ? panelHeights[activePanel] : 0
 	const height = styles.height + panelHeight
-
-	useEffect(() => {
-		const timer = window.setTimeout(() => setShow(true), styles.order * ANIMATION_DELAY * 1000)
-		return () => window.clearTimeout(timer)
-	}, [styles.order])
 
 	useEffect(() => {
 		setHostname(window.location.hostname.toLowerCase())
@@ -78,11 +65,7 @@ export default function QuickControlsCard() {
 		}
 	}, [activePanel])
 
-	if (maxSM || !show) return null
-
-	const preferredX = styles.offsetX !== null ? center.x + styles.offsetX : center.x + CARD_SPACING + hiCardStyles.width / 2
-	const x = clamp(preferredX, 12, Math.max(12, center.width - width - 12))
-	const y = styles.offsetY !== null ? center.y + styles.offsetY : center.y - clockCardStyles.offset - styles.height - CARD_SPACING / 2 - clockCardStyles.height
+	const position = homePosition(styles, CARD_SPACING + hiCardStyles.width / 2, -clockCardStyles.offset - styles.height - CARD_SPACING / 2 - clockCardStyles.height)
 	const cardTransition = shouldReduceMotion ? { duration: 0 } : { type: 'spring' as const, stiffness: 380, damping: 32, mass: 0.72 }
 	const controlClassName = (active: boolean) =>
 		cn(
@@ -98,11 +81,17 @@ export default function QuickControlsCard() {
 	}
 
 	return (
-		<motion.div initial={{ left: x, top: y }} animate={{ left: x, top: y }} transition={cardTransition} className='absolute z-30'>
+		<div
+			style={{
+				top: position.top,
+				left: `clamp(12px, ${position.left}, 100% - ${width + 12}px)`,
+				animationDelay: `${(styles.order - 1) * ANIMATION_DELAY}s`
+			}}
+			className='card-enter absolute z-30'>
 			<motion.section
 				ref={rootRef}
-				initial={shouldReduceMotion ? false : { opacity: 0, scale: 0.92, width: compactWidth, height: styles.height }}
-				animate={{ opacity: 1, scale: 1, width, height }}
+				initial={false}
+				animate={{ width, height }}
 				transition={cardTransition}
 				data-click-effect='off'
 				className='bg-card overflow-hidden rounded-[24px] border p-1.5 shadow-[0_18px_50px_-24px_var(--color-primary)] backdrop-blur-xl'>
@@ -199,6 +188,6 @@ export default function QuickControlsCard() {
 					</AnimatePresence>
 				</motion.div>
 			</motion.section>
-		</motion.div>
+		</div>
 	)
 }

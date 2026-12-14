@@ -1,13 +1,21 @@
-import '@arraypress/waveform-player/styles.css'
 import '@/styles/globals.css'
 
 import type { Metadata, Viewport } from 'next'
+import localFont from 'next/font/local'
 import { PageView } from '@/components/page-view'
 import Layout from '@/layout'
 import { RouteTransition } from '@/layout/route-transition'
 import Head from '@/layout/head'
 import siteContent from '@/config/site-content.json'
 import { getTimeThemeInitScript } from '@/lib/time-theme'
+
+const averia = localFont({
+	src: './fonts/averia-gruesa-libre-latin.woff2',
+	weight: '400',
+	display: 'swap',
+	preload: false,
+	variable: '--font-averia-local'
+})
 
 const {
 	meta: { title, description },
@@ -43,7 +51,7 @@ const htmlStyle = {
 
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
 	return (
-		<html lang='en' data-scroll-behavior='smooth' suppressHydrationWarning style={htmlStyle}>
+		<html lang='en' className={averia.variable} data-scroll-behavior='smooth' suppressHydrationWarning style={htmlStyle}>
 			<Head />
 
 			<body>

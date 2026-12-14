@@ -1,6 +1,7 @@
 'use client'
 
 import { createContext, Suspense, useCallback, useContext, useLayoutEffect, useOptimistic, useState, type ReactNode } from 'react'
+import { preload } from 'react-dom'
 import { usePathname, useSearchParams } from 'next/navigation'
 import { routeTransitionEvent } from '@/lib/route-transition'
 import { PlanetSequence } from './planet-sequence'
@@ -21,7 +22,12 @@ function NavigationListener({ onNavigate }: { onNavigate: (pending: boolean) => 
 		const start = (event: Event) => {
 			const target = new URL((event as CustomEvent<string>).detail, location.href)
 			const changingPage = target.pathname !== pathname || target.searchParams.toString() !== search.toString()
-			onNavigate(target.origin === location.origin && changingPage)
+			const navigating = target.origin === location.origin && changingPage
+			if (navigating) {
+				preload('/images/transitions/planets.webp', { as: 'image', fetchPriority: 'low' })
+				preload('/images/transitions/sdo-sun.webp', { as: 'image', fetchPriority: 'low' })
+			}
+			onNavigate(navigating)
 		}
 		window.addEventListener(routeTransitionEvent, start)
 		return () => window.removeEventListener(routeTransitionEvent, start)

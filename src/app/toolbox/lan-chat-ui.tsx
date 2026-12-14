@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ClipboardEvent } from 'react'
 import WaveformPlayer from '@arraypress/waveform-player'
+import '@arraypress/waveform-player/styles.css'
 import { Check, CheckCheck, Clock3, Download, FileArchive, Image as ImageIcon, Laptop, Mic, Monitor, Paperclip, Send, Smartphone, X } from 'lucide-react'
 import { ImagePreviewDialog } from '@/components/image-preview-dialog'
 import { FileInput, fileDropHighlight } from '@/components/ui/file-dropzone'

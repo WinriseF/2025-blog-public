@@ -7,6 +7,7 @@ import { useEffect, useRef, useState, type DragEvent } from 'react'
 import { toast } from 'sonner'
 import { parsePastedPatch, readPatchFile } from '@/lib/version-control/pasted-patch'
 import { LocalFileActions } from '@/components/local-file-actions'
+import { useWorkbenchLayout } from '@/layout/workbench'
 import type { LocalAccess } from '@/hooks/use-local-files'
 import { useVersionControlStore } from '@/lib/version-control/store'
 import type { RepositoryTreeEntry } from '@/lib/version-control/types'
@@ -20,6 +21,7 @@ import { RepositoryTree } from './repository-tree'
 import type { RepositoryViewMode } from './repository-sidebar-header'
 
 export function Workbench({ access, files }: { access: LocalAccess; files: ReturnType<typeof useWorkspaceFiles> }) {
+	useWorkbenchLayout()
 	const router = useRouter()
 	const directory = useVersionControlStore(state => state.browserDirectory)
 	const selectRepository = useVersionControlStore(state => state.selectRepository)

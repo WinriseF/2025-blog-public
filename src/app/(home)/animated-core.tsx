@@ -88,9 +88,8 @@ export default function AnimatedCore({ className }: AnimatedCoreProps) {
 				aria-hidden='true'
 				width={720}
 				height={576}
-				loading='lazy'
+				loading='eager'
 				decoding='async'
-				fetchPriority='low'
 				className={cn('pointer-events-none absolute top-0 left-1/2 h-full w-auto max-w-none -translate-x-1/2 transition-opacity duration-500 motion-reduce:transition-none', ready && 'opacity-0')}
 			/>
 			<div ref={containerRef} className={cn('pointer-events-none absolute inset-0 transition-opacity duration-500 motion-reduce:transition-none', !ready && 'opacity-0')} />

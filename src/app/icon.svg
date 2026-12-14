@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 834 834">
+  <defs>
+    <g id="planet">
+      <path d="M176 430C151 164 500 63 646 290C531 139 304 180 249 361Q318 325 405 292L415 311Q258 372 176 430Z"/>
+      <path d="M177 448Q262 393 353 358L395 375L517 329L525 349Q313 423 191 496L186 479Q245 440 373 384L353 376Q252 419 181 466Z"/>
+      <path d="M206 504Q254 474 304 449L326 457L429 416L438 434Q325 484 206 504Z"/>
+      <circle cx="425" cy="297" r="31"/>
+      <circle cx="527" cy="341" r="34"/>
+      <circle cx="440" cy="426" r="31"/>
+      <path d="M238 577L324 563C431 622 575 581 624 466L681 438C649 663 387 732 238 577Z"/>
+      <path d="M165 386L164 408C-32 531 234 543 454 458C708 360 817 254 647 265L633 244C1002 200 752 471 285 558C-36 618-54 486 165 386Z"/>
+    </g>
+  </defs>
+  <use href="#planet" stroke="#000" stroke-width="33" stroke-linejoin="round"/>
+  <use href="#planet" fill="white"/>
+  <g fill="#aaa">
+    <circle cx="425" cy="296" r="12"/>
+    <circle cx="527" cy="340" r="14"/>
+    <circle cx="440" cy="425" r="12"/>
+  </g>
+  <path d="M747 131C754 131 747 171 794 175Q799 178 794 181C747 185 754 225 747 225S747 185 700 181Q695 178 700 175C747 171 740 131 747 131Z" fill="white" stroke="#000" stroke-width="32" stroke-linejoin="round" paint-order="stroke"/>
+</svg>

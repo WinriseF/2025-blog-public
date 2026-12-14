@@ -3,7 +3,7 @@
 import { useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import Card from '@/components/card'
-import { useCenterStore } from '@/hooks/use-center'
+import { homePosition } from '@/lib/home-position'
 import cardStyles from '@/config/card-styles.json'
 import { CARD_SPACING } from '@/consts'
 import PlaySVG from '@/svgs/play.svg'
@@ -14,7 +14,6 @@ import { OptimizedImage } from '@/components/optimized-image'
 
 export default function MusicCard() {
 	const router = useRouter()
-	const center = useCenterStore()
 	const playButtonRef = useRef<HTMLButtonElement | null>(null)
 	const { currentMusic, currentTime, duration, hasMusic, isPlaying, isLoading, loadError, togglePlaybackFrom } = useMusicPlayer()
 	const styles = cardStyles.musicCard
@@ -22,12 +21,15 @@ export default function MusicCard() {
 	const clockCardStyles = cardStyles.clockCard
 	const calendarCardStyles = cardStyles.calendarCard
 
-	const x = styles.offsetX !== null ? center.x + styles.offsetX : center.x + CARD_SPACING + hiCardStyles.width / 2 - styles.offset
-	const y = styles.offsetY !== null ? center.y + styles.offsetY : center.y - clockCardStyles.offset + CARD_SPACING + calendarCardStyles.height + CARD_SPACING
+	const position = homePosition(
+		styles,
+		CARD_SPACING + hiCardStyles.width / 2 - styles.offset,
+		-clockCardStyles.offset + CARD_SPACING + calendarCardStyles.height + CARD_SPACING
+	)
 	const openMusicPage = () => router.push('/music')
 
 	return (
-		<Card order={styles.order} width={styles.width} height={styles.height} x={x} y={y} className='flex items-center gap-3 overflow-hidden'>
+		<Card order={styles.order} width={styles.width} height={styles.height} position={position} className='flex items-center gap-3 overflow-hidden'>
 			<button type='button' onClick={openMusicPage} aria-label='打开音乐仓' className='bg-card h-10 w-10 shrink-0 overflow-hidden rounded-xl border'>
 				{currentMusic && <OptimizedImage src={getAssetUrl(currentMusic.cover)} alt='' width={40} height={40} className='h-full w-full object-cover' />}
 			</button>
