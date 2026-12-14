@@ -6,10 +6,12 @@ export async function visitJsonlFile(
 	file: File,
 	visit: (envelope: RecordEnvelope) => void,
 	onProgress?: (progress: ReadProgress) => void,
-	signal?: AbortSignal
+	signal?: AbortSignal,
+	onBytes?: (bytes: Uint8Array<ArrayBuffer>) => void
 ) {
 	const prefix = new Uint8Array(await file.slice(0, 3).arrayBuffer())
 	let offset = prefix[0] === 0xef && prefix[1] === 0xbb && prefix[2] === 0xbf ? 3 : 0
+	if (offset) onBytes?.(prefix)
 	let lineStart = offset
 	let line = 1
 	let diagnostics = 0
@@ -19,6 +21,7 @@ export async function visitJsonlFile(
 	const decoder = new TextDecoder('utf-8', { ignoreBOM: true })
 
 	function finishLine(tail: string, byteEnd: number, newline: boolean) {
+		const lineEnd = byteEnd + Number(newline)
 		let text = tail
 		if (fragments.length) {
 			fragments.push(tail)
@@ -30,7 +33,7 @@ export async function visitJsonlFile(
 			if (newline) byteEnd--
 		}
 		if (!text) return
-		const envelope: RecordEnvelope = { sequence: ++records, sourceRef: { line, byteStart: lineStart, byteEnd } }
+		const envelope: RecordEnvelope = { sequence: ++records, lineEnd, sourceRef: { line, byteStart: lineStart, byteEnd } }
 		try {
 			const parsed = codexRecordSchema.safeParse(JSON.parse(text))
 			if (parsed.success) envelope.record = parsed.data
@@ -43,7 +46,9 @@ export async function visitJsonlFile(
 	}
 
 	const reader = file.slice(offset).stream().getReader()
-	const cancel = () => { void reader.cancel().catch(() => {}) }
+	const cancel = () => {
+		void reader.cancel().catch(() => {})
+	}
 	signal?.addEventListener('abort', cancel, { once: true })
 	try {
 		for (;;) {
@@ -51,6 +56,7 @@ export async function visitJsonlFile(
 			const { value: chunk, done } = await reader.read()
 			signal?.throwIfAborted()
 			if (done) break
+			onBytes?.(chunk)
 			let start = 0
 			for (let end = chunk.indexOf(10); end !== -1; end = chunk.indexOf(10, start)) {
 				finishLine(decoder.decode(chunk.subarray(start, end)), offset + end, true)
@@ -82,12 +88,24 @@ export async function readJsonlFile(
 	file: File,
 	onProgress?: (progress: ReadProgress) => void,
 	signal?: AbortSignal,
-	project?: (record: CodexRecord) => CodexRecord
+	project?: (record: CodexRecord) => CodexRecord,
+	mode: 'original' | 'snapshot' = 'original'
 ) {
 	const records: RecordEnvelope[] = []
-	const counts = await visitJsonlFile(file, envelope => {
-		if (envelope.record && project) envelope.record = project(envelope.record)
-		records.push(envelope)
-	}, onProgress, signal)
-	return { ...counts, records }
+	// Disk-backed File objects may become unreadable after an append. Keep immutable
+	// Blob chunks from the exact stream we indexed, never references to source slices.
+	const parts: Blob[] | undefined = mode === 'snapshot' ? [] : undefined
+	const counts = await visitJsonlFile(
+		file,
+		envelope => {
+			if (envelope.record && project) envelope.record = project(envelope.record)
+			records.push(envelope)
+		},
+		onProgress,
+		signal,
+		parts ? bytes => parts.push(new Blob([bytes])) : undefined
+	)
+	const source = parts ? new File(parts, file.name, { type: file.type, lastModified: file.lastModified }) : file
+	if (source.size !== file.size) throw new Error('日志在读取过程中发生变化，请刷新后重试')
+	return { ...counts, records, source }
 }

@@ -16,7 +16,7 @@ import { useSessionParser } from './use-session-parser'
 type ToolMode = 'import' | 'collection' | 'detail'
 
 function isSessionFile(source: LocalEntry): source is LocalFile {
-	return source.kind === 'file' && /\.jsonl$/i.test(source.name)
+	return source.kind === 'file' && /\.jsonl(\.gz)?$/i.test(source.name)
 }
 
 export function CodexSessionTool() {
@@ -71,7 +71,7 @@ export function CodexSessionTool() {
 		setMode('import')
 	}
 
-	const fileActions = (extra?: ReactNode) => <LocalFileActions access={access} accept='.jsonl,application/x-ndjson'>{extra}</LocalFileActions>
+	const fileActions = (extra?: ReactNode) => <LocalFileActions access={access} accept='.jsonl,.jsonl.gz,application/x-ndjson'>{extra}</LocalFileActions>
 	const state = mode === 'detail' ? detail.state : collection.state
 	let content
 

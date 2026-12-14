@@ -24,6 +24,7 @@ export type CodexRecord = z.infer<typeof codexRecordSchema>
 export type UnknownRecord = Record<string, unknown>
 
 export type RecordEnvelope = {
+	lineEnd?: number
 	sequence: number
 	sourceRef: SourceRef
 	record?: CodexRecord
@@ -64,7 +65,11 @@ export function extractText(value: unknown, depth = 0): string {
 	if (depth > 5 || value == null) return ''
 	if (typeof value === 'string') return value
 	if (typeof value === 'number' || typeof value === 'boolean') return String(value)
-	if (Array.isArray(value)) return value.map(item => extractText(item, depth + 1)).filter(Boolean).join('\n')
+	if (Array.isArray(value))
+		return value
+			.map(item => extractText(item, depth + 1))
+			.filter(Boolean)
+			.join('\n')
 	if (!isObject(value)) return ''
 
 	for (const key of ['text', 'message', 'content', 'output']) {
@@ -82,4 +87,14 @@ export function recordPayload(record: CodexRecord): UnknownRecord {
 
 export function payloadType(record: CodexRecord): string | undefined {
 	return asString(recordPayload(record).type)
+}
+
+// Partial rollouts may only carry the turn ID on the messages themselves.
+export function startsMessageTurn(role: string | undefined, id: string | undefined, currentId: string | undefined, turn: number, ended: boolean) {
+	return (role === 'user' && (!turn || ended)) || ((role === 'user' || role === 'assistant') && !!id && id !== currentId)
+}
+
+export function messageAttachmentCount(payload: UnknownRecord) {
+	const blocks = Array.isArray(payload.content) ? payload.content.filter(item => /image|file/.test(String(asObject(item)?.type))).length : 0
+	return blocks + [payload.images, payload.local_images].reduce<number>((n, v) => n + (Array.isArray(v) ? v.length : 0), 0)
 }

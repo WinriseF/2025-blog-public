@@ -82,6 +82,7 @@ function dialectScores(source: string) {
 			(/`[nr]|\$null\b|\$_\b/.test(syntax) ? 2 : 0),
 		bash:
 			(/^#!.*\b(?:ba|z|k)?sh\b/m.test(syntax) ? 6 : 0) +
+			(/\{[^\s{},]*,[^\s{}]*\}/.test(syntax) ? 3 : 0) +
 			(/\b(?:then|fi|done|do|elif|export|source)\b|\[\[|\$\{|\$\(/.test(syntax) ? 3 : 0) +
 			(/(?:^|[;\s])(?:set -[a-z]*[eux]|[A-Za-z_][A-Za-z0-9_]*=)|\/dev\/null/.test(syntax) ? 2 : 0),
 		cmd:
@@ -216,7 +217,12 @@ function commandFragments(source: string, dialect: ParserDialect) {
 		}
 		const pair = source.slice(index, index + 2)
 		const pipeline = char === '|' && pair !== '||'
-		const separator = char === ';' || char === '\n' || char === '\r' || char === '{' || char === '}' || pipeline || pair === '&&' || pair === '||' || (char === '&' && dialect !== 'powershell')
+		// Bash brace lists belong to a single argument, even in the fallback parser.
+		const block =
+			(char === '{' || char === '}') &&
+			(dialect !== 'bash' || (/[\s;|&]/.test(source[index - 1] ?? ' ') && /[\s;|&]/.test(source[index + 1] ?? ' ')))
+		const separator =
+			char === ';' || char === '\n' || char === '\r' || block || pipeline || pair === '&&' || pair === '||' || (char === '&' && dialect !== 'powershell')
 		if (!separator) continue
 		push(index, pipeline)
 		if (pair === '&&' || pair === '||') index++

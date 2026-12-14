@@ -1,7 +1,8 @@
 import { normalize } from 'pathe'
-import { isReadCommandName, isSearchCommandName, normalizeCommandName, tokenizeCommand } from './command-semantics'
+import { isReadCommandName, isSearchCommandName, normalizeCommandName, tokenizeCommand, type CommandToken } from './command-semantics'
 import { analyzeCodexPatch } from './patch-analysis'
 import { asObject, asString, isObject } from './record-utils'
+import { toolLeafName } from './tool-record'
 import type { EventStatus, FileAudit, FileChange, FileChangeOperation, FilePatch, FileRead, ProcessRun, SourceRef } from './types'
 
 type EvidenceContext = {
@@ -16,11 +17,12 @@ type EvidenceContext = {
 const PATH_KEYS = ['path', 'file_path', 'filePath', 'filepath', 'absolute_path', 'absolutePath']
 const READ_TOOL_NAMES = new Set(['read_file', 'read_text_file', 'read_media_file', 'view_image'])
 const SEARCH_TOOL_NAMES = new Set(['search_files', 'search_file', 'find_files', 'glob', 'grep'])
-const POWERSHELL_VALUE_OPTIONS = new Set(['-encoding', '-delimiter', '-filter', '-include', '-exclude', '-totalcount', '-tail', '-readcount', '-stream'])
-
-function leafToolName(name: string) {
-	return name.toLowerCase().split(/__|[.:/]/).at(-1) ?? ''
-}
+const READ_VALUE_OPTIONS = new Set([
+	'-encoding', '-delimiter', '-filter', '-include', '-exclude', '-totalcount', '-tail', '-readcount', '-stream',
+	'-n', '--lines', '-c', '--bytes'
+])
+const MAX_BRACE_ARGUMENT_LENGTH = 16_384
+const MAX_EXPANDED_PATHS = 256
 
 function cleanPath(value: string) {
 	return value.trim().replace(/^['"]|['"]$/g, '').replace(/[;,]$/, '')
@@ -55,30 +57,51 @@ function structuredPaths(input: unknown) {
 	})
 }
 
-function commandTokens(process: ProcessRun, raw: string) {
-	return tokenizeCommand(raw, process.analysis?.dialect ?? 'generic')
+// Only expand literal comma lists. Bound the product of consecutive groups in untrusted logs.
+function expandReadArgument(token: CommandToken) {
+	const { value } = token
+	if (token.dynamic || token.quoted || token.raw !== value || !value.includes('{')) return [value]
+	if (value.length > MAX_BRACE_ARGUMENT_LENGTH) return []
+	let paths = ['']
+	let offset = 0
+	for (const match of value.matchAll(/\{([^{}]*)\}/g)) {
+		if (!match[1].includes(',')) continue
+		const prefix = value.slice(offset, match.index)
+		if (/[{}]/.test(prefix)) return [value]
+		const choices = match[1].split(',')
+		if (paths.length * choices.length > MAX_EXPANDED_PATHS) return []
+		paths = paths.flatMap(path => choices.map(choice => path + prefix + choice))
+		offset = match.index + match[0].length
+	}
+	return paths.map(path => path + value.slice(offset))
 }
 
 function readCommandPaths(process: ProcessRun, raw: string, commandName: string) {
-	const tokens = commandTokens(process, raw)
+	const dialect = process.analysis?.dialect ?? 'generic'
+	const tokens = tokenizeCommand(raw, dialect)
+	const expand = process.executionMode !== 'argv' && (dialect === 'bash' || dialect === 'generic')
 	const commandIndex = tokens.findIndex(token => normalizeCommandName(token.value) === commandName)
 	const args = tokens.slice(commandIndex >= 0 ? commandIndex + 1 : 1)
-	const paths: string[] = []
-	const add = (value: string | undefined) => {
-		if (value && normalizedPath(value, process.cwd)) paths.push(value)
+	const paths = new Set<string>()
+	const add = (token: CommandToken | undefined) => {
+		if (!token) return
+		for (const path of expand ? expandReadArgument(token) : [token.value]) {
+			if (path) paths.add(path)
+		}
 	}
 
-	if (commandName === 'sed') {
-		let scriptSeen = false
-		for (let index = 0; index < args.length; index++) {
-			const value = args[index].value
+	let scriptSeen = false
+	for (let index = 0; index < args.length; index++) {
+		const { value } = args[index]
+		if (commandName === 'sed') {
+			// sed consumes the first positional argument as a script unless -e or -f supplies one.
 			if (value === '-e' || value === '--expression') {
 				scriptSeen = true
 				index++
 				continue
 			}
 			if (value === '-f' || value === '--file') {
-				add(args[++index]?.value)
+				add(args[++index])
 				scriptSeen = true
 				continue
 			}
@@ -87,26 +110,21 @@ function readCommandPaths(process: ProcessRun, raw: string, commandName: string)
 				scriptSeen = true
 				continue
 			}
-			add(value)
+		} else {
+			const lower = value.toLowerCase()
+			if (lower === '-path' || lower === '-literalpath') {
+				add(args[++index])
+				continue
+			}
+			if (READ_VALUE_OPTIONS.has(lower)) {
+				index++
+				continue
+			}
+			if (value.startsWith('-') || value === '>' || value === '>>') continue
 		}
-		return [...new Set(paths)]
+		add(args[index])
 	}
-
-	for (let index = 0; index < args.length; index++) {
-		const value = args[index].value
-		const lower = value.toLowerCase()
-		if (lower === '-path' || lower === '-literalpath') {
-			add(args[++index]?.value)
-			continue
-		}
-		if (POWERSHELL_VALUE_OPTIONS.has(lower) || ['-n', '--lines', '-c', '--bytes'].includes(lower)) {
-			index++
-			continue
-		}
-		if (value.startsWith('-') || value === '>' || value === '>>') continue
-		add(value)
-	}
-	return [...new Set(paths)]
+	return paths
 }
 
 export class FileEvidenceCollector {
@@ -147,7 +165,7 @@ export class FileEvidenceCollector {
 	}
 
 	addToolCall(name: string, input: unknown, context: EvidenceContext) {
-		const leaf = leafToolName(name)
+		const leaf = toolLeafName(name)
 		if (READ_TOOL_NAMES.has(leaf)) {
 			this.readOperations++
 			for (const path of structuredPaths(input)) this.addRead(path, 'pending', context)

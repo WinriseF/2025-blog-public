@@ -50,7 +50,7 @@ export function useSessionParser() {
 							: current
 					)
 				} else if (response.type === 'success') {
-					setState({ status: 'success', file, result: response.result })
+					setState({ status: 'success', file: response.snapshot, result: response.result })
 					stopWorker()
 				} else if (response.type === 'error') {
 					setState({ status: 'error', file, message: response.message })

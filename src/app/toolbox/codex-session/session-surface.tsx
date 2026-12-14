@@ -72,7 +72,7 @@ export function SessionImport({ fileActions, progress, error, onCancel }: Sessio
 			<div className='text-secondary mt-3 flex items-start gap-3 rounded-xl border border-border bg-background/35 px-4 py-3 text-xs leading-5'>
 				<FolderSearch2 size={16} className='mt-0.5 shrink-0 text-brand' />
 				<div>
-					<p>请选择 <code className='text-primary font-mono'>rollout-*.jsonl</code> 文件。默认位置：</p>
+					<p>请选择 <code className='text-primary font-mono'>rollout-*.jsonl</code> 或 .jsonl.gz 文件。默认位置：</p>
 					<p className='mt-1 break-all font-mono text-[11px]'>Windows：C:\\Users\\你的用户名\\.codex\\sessions\\年\\月\\日\\rollout-*.jsonl</p>
 					<p className='mt-1 break-all font-mono text-[11px]'>macOS / Linux：~/.codex/sessions/年/月/日/rollout-*.jsonl</p>
 				</div>

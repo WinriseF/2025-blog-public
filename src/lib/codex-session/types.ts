@@ -182,6 +182,7 @@ export type ToolActivityCategory = 'shell' | 'file' | 'web' | 'mcp' | 'planning'
 export type ToolActivityOrigin = 'direct' | 'exec-nested' | 'event'
 
 export type ToolActivity = {
+	continuationTargetId?: string
 	id: string
 	executionId: string
 	sequence: number
@@ -292,7 +293,38 @@ export type PerformanceMetrics = {
 	outputTokensPerSecond?: number
 }
 
+export type TraceKind =
+	| 'result'
+	| 'reasoning'
+	| 'event'
+	| 'token'
+	| 'meta'
+	| 'developer'
+	| 'system'
+	| 'context'
+	| 'user'
+	| 'assistant'
+	| 'model'
+	| 'tool'
+	| 'subtool'
+	| 'compact'
+	| 'error'
+
+export type TraceEvent = {
+	id: string
+	kind: TraceKind
+	turn: number
+	turnId?: string
+	preview: string
+	timestamp?: string
+	refs: SourceRef[]
+	tool?: ToolActivity
+	step?: RequestActivity
+	parentId?: string
+}
+
 export type SessionParseResult = {
+	trajectory: TraceEvent[]
 	source: SessionSource
 	meta: SessionMetadata
 	processes: ProcessRun[]
@@ -397,6 +429,7 @@ export type SessionCompressionRuleId =
 	| 'internal-metadata'
 	| 'duplicate-records'
 	| 'rate-limits'
+	| 'redact'
 	| 'tool-outputs'
 	| 'inline-media'
 
@@ -408,26 +441,15 @@ export type SessionCompressionRuleStat = {
 }
 
 export type SessionCompressionScan = {
-	sourceBytes: number
-	recordCount: number
+	rows: SessionCompressionRecord[]
+	turnCount: number
 	invalidRecords: number
 	rules: SessionCompressionRuleStat[]
-	turns: SessionCompressionTurn[]
 }
 
 export type SessionCompressionSelection = {
 	ruleId: SessionCompressionRuleId
 	sequence: number
-}
-
-export type SessionCompressionAction = {
-	id: string
-	label: string
-	description: string
-	candidateBytes: number
-	defaultSelected: boolean
-	dropsRecord: boolean
-	selection: SessionCompressionSelection
 }
 
 export type SessionCompressionRecordKind =
@@ -446,7 +468,19 @@ export type SessionCompressionRecordKind =
 	| 'unknown'
 	| 'invalid'
 
+export type ArchiveMedia = { type: string; bytes: number; history: boolean }
 export type SessionCompressionRecord = {
+	media: ArchiveMedia[]
+	longest?: number
+	end: number
+	sequence: number
+	ref: SourceRef
+	turn: number
+	callId?: string
+	toolName?: string
+	mirrorOf?: number
+	fields?: string[]
+	mediaBytes: number
 	id: string
 	label: string
 	detail?: string
@@ -455,18 +489,8 @@ export type SessionCompressionRecord = {
 	kind: SessionCompressionRecordKind
 	recordType?: string
 	payloadType?: string
-	line?: number
-	actions: SessionCompressionAction[]
-}
-
-export type SessionCompressionTurn = {
-	id: string
-	label: string
-	detail?: string
-	timestamp?: string
-	recordCount: number
-	byteSize: number
-	records: SessionCompressionRecord[]
+	line: number
+	actions: SessionCompressionRuleId[]
 }
 
 export type SessionCompressionReport = {
@@ -481,27 +505,20 @@ export type SessionCompressionReport = {
 }
 
 export type ParserWorkerRequest =
-	| { type: 'parse'; id: number; file: File }
-	| { type: 'parse-batch'; id: number; sources: SessionBatchSource[] }
-	| { type: 'cancel'; id: number }
+	{ type: 'parse'; id: number; file: File } | { type: 'parse-batch'; id: number; sources: SessionBatchSource[] } | { type: 'cancel'; id: number }
 
 export type ParserWorkerResponse =
 	| { type: 'progress'; id: number; bytesRead: number; records: number }
-	| { type: 'batch-progress'; id: number; completedFiles: number; totalFiles: number; currentName: string; bytesRead: number; totalBytes: number; records: number }
-	| { type: 'success'; id: number; result: SessionParseResult }
+	| {
+			type: 'batch-progress'
+			id: number
+			completedFiles: number
+			totalFiles: number
+			currentName: string
+			bytesRead: number
+			totalBytes: number
+			records: number
+	  }
+	| { type: 'success'; id: number; result: SessionParseResult; snapshot: File }
 	| { type: 'batch-success'; id: number; result: SessionBatchResult }
 	| { type: 'error'; id: number; message: string }
-
-export type SessionCompressionWorkerRequest =
-	| { type: 'scan-compression'; id: number; file: File }
-	| { type: 'compress-session'; id: number; file: File; selections: SessionCompressionSelection[] }
-	| { type: 'cancel'; id: number }
-
-export type SessionCompressionWorkerResponse =
-	| { type: 'compression-progress'; id: number; phase: 'scan' | 'compress'; bytesRead: number; records: number }
-	| { type: 'compression-scan-success'; id: number; scan: SessionCompressionScan }
-	| { type: 'compression-success'; id: number; blob: Blob; fileName: string; report: SessionCompressionReport }
-	| { type: 'error'; id: number; message: string }
-
-export type CodexSessionWorkerRequest = ParserWorkerRequest | SessionCompressionWorkerRequest
-export type CodexSessionWorkerResponse = ParserWorkerResponse | SessionCompressionWorkerResponse

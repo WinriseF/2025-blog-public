@@ -84,7 +84,7 @@ export function useSessionCollection() {
 				await yieldToPage()
 			}
 			for await (const entry of walkFiles(source, signal)) {
-				if (!/\.jsonl$/i.test(entry.file.name)) {
+				if (!/\.jsonl(\.gz)?$/i.test(entry.file.name)) {
 					ignoredFiles++
 					continue
 				}

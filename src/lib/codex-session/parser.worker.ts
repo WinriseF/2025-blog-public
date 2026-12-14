@@ -1,19 +1,16 @@
+import { parseDetail } from './detail'
+import { openSessionFile, sourceProgress } from './archive/gzip'
 import { readJsonlFile } from './jsonl-reader'
-import { isAuditCommand } from './command-semantics'
-import { FileEvidenceCollector } from './file-evidence'
-import { parseCodexSession } from './parser'
-import { compressSessionRecords, scanSessionCompression } from './session-compression'
-import { analyzeShellProcesses } from './shell-analysis'
-import { parseCodexSessionSummary, projectDetailRecord, projectSummaryRecord } from './summary-parser'
-import type { CodexSessionWorkerRequest, CodexSessionWorkerResponse, SessionBatchFailure, SessionSummary } from './types'
+import { parseCodexSessionSummary, projectSummaryRecord } from './summary-parser'
+import type { ParserWorkerRequest, ParserWorkerResponse, SessionBatchFailure, SessionSummary } from './types'
 
 let active: { id: number; controller: AbortController } | undefined
 
-function post(message: CodexSessionWorkerResponse) {
+function post(message: ParserWorkerResponse) {
 	self.postMessage(message)
 }
 
-self.onmessage = async (event: MessageEvent<CodexSessionWorkerRequest>) => {
+self.onmessage = async (event: MessageEvent<ParserWorkerRequest>) => {
 	const request = event.data
 	if (request.type === 'cancel') {
 		if (active?.id === request.id) active.controller.abort()
@@ -25,23 +22,6 @@ self.onmessage = async (event: MessageEvent<CodexSessionWorkerRequest>) => {
 	active = { id: request.id, controller }
 
 	try {
-		if (request.type === 'scan-compression' || request.type === 'compress-session') {
-			const phase = request.type === 'scan-compression' ? 'scan' : 'compress'
-			const progress = ({ bytesRead, records }: { bytesRead: number; records: number }) => {
-				if (active?.id === request.id && !controller.signal.aborted) post({ type: 'compression-progress', id: request.id, phase, bytesRead, records })
-			}
-			if (request.type === 'scan-compression') {
-				const scan = await scanSessionCompression(request.file, progress, controller.signal)
-				if (!controller.signal.aborted) post({ type: 'compression-scan-success', id: request.id, scan })
-				return
-			}
-			const { blob, report } = await compressSessionRecords(request.file, request.selections, progress, controller.signal)
-			if (controller.signal.aborted) return
-			const fileName = request.file.name.replace(/\.jsonl$/i, '') + '.audit-compact.jsonl'
-			post({ type: 'compression-success', id: request.id, blob, fileName, report })
-			return
-		}
-
 		if (request.type === 'parse-batch') {
 			const sessions: SessionSummary[] = []
 			const failures: SessionBatchFailure[] = []
@@ -53,8 +33,9 @@ self.onmessage = async (event: MessageEvent<CodexSessionWorkerRequest>) => {
 				const source = request.sources[index]
 				if (controller.signal.aborted || active?.id !== request.id) return
 				try {
+					const file = await openSessionFile(source.file, controller.signal)
 					const parsed = await readJsonlFile(
-						source.file,
+						file,
 						progress => {
 							if (active?.id !== request.id || controller.signal.aborted) return
 							post({
@@ -63,7 +44,7 @@ self.onmessage = async (event: MessageEvent<CodexSessionWorkerRequest>) => {
 								completedFiles: index,
 								totalFiles: request.sources.length,
 								currentName: source.relativePath ?? source.file.name,
-								bytesRead: completedBytes + progress.bytesRead,
+								bytesRead: completedBytes + sourceProgress(source.file, file, progress.bytesRead),
 								totalBytes,
 								records: completedRecords + progress.records
 							})
@@ -101,53 +82,16 @@ self.onmessage = async (event: MessageEvent<CodexSessionWorkerRequest>) => {
 			return
 		}
 
-		const parsed = await readJsonlFile(
-			request.file,
-			progress => {
-				if (active?.id === request.id && !controller.signal.aborted) post({ type: 'progress', id: request.id, bytesRead: progress.bytesRead, records: progress.records })
-			},
-			controller.signal,
-			projectDetailRecord
-		)
-		if (active?.id !== request.id || controller.signal.aborted) return
-		const result = parseCodexSession(
-			{
-				name: request.file.name,
-				size: request.file.size,
-				lastModified: request.file.lastModified,
-				lineCount: parsed.lineCount
-			},
-			parsed.records
-		)
-		await analyzeShellProcesses(result.processes, new URL('/wasm/codex-session/', self.location.origin).href, controller.signal)
-		const fileEvidence = new FileEvidenceCollector(result.fileAudit)
-		fileEvidence.addProcesses(result.processes)
-		result.fileAudit = fileEvidence.result()
-		for (const process of result.processes) if (process.analysis) process.analysis.commands = process.analysis.commands.filter(isAuditCommand)
-		result.processes = result.processes.filter(process => process.analysis?.commands.length)
-		let shellDiagnostics = 0
-		for (const process of result.processes) {
-			if (!process.analysis || process.analysis.status === 'complete') continue
-			if (shellDiagnostics++ >= 20) continue
-			result.diagnostics.push({
-				id: `diagnostic-shell-${process.id}`,
-				severity: process.analysis.status === 'opaque' || process.analysis.structuralIssue ? 'warning' : 'info',
-				code: process.analysis.status === 'opaque' ? 'SHELL_PARSE_OPAQUE' : process.analysis.structuralIssue ? 'SHELL_STRUCTURE_ERROR' : 'SHELL_PARSE_FALLBACK',
-				message: process.analysis.notes.join('；') || 'Shell 脚本只能部分解析',
-				sourceRef: process.sourceRefs[0],
-				processId: process.id
-			})
-		}
-		if (shellDiagnostics > 20) result.diagnostics.push({
-			id: 'diagnostic-shell-overflow',
-			severity: 'info',
-			code: 'SHELL_DIAGNOSTIC_SUMMARY',
-			message: `另有 ${shellDiagnostics - 20} 个 Shell 批次只能部分解析`
+		const file = await openSessionFile(request.file, controller.signal)
+		const { result, snapshot } = await parseDetail(file, controller.signal, file === request.file, progress => {
+			if (active?.id !== request.id || controller.signal.aborted) return
+			post({ type: 'progress', id: request.id, bytesRead: sourceProgress(request.file, file, progress.bytesRead), records: progress.records })
 		})
 		if (active?.id !== request.id || controller.signal.aborted) return
-		post({ type: 'success', id: request.id, result })
+		post({ type: 'success', id: request.id, result, snapshot })
 	} catch (error) {
-		if (!controller.signal.aborted && active?.id === request.id) post({ type: 'error', id: request.id, message: error instanceof Error ? error.message : 'Session 解析失败' })
+		if (!controller.signal.aborted && active?.id === request.id)
+			post({ type: 'error', id: request.id, message: error instanceof Error ? error.message : 'Session 解析失败' })
 	} finally {
 		if (active?.id === request.id) active = undefined
 	}

@@ -26,7 +26,7 @@ import type {
 	ToolCategoryMetrics
 } from './types'
 
-type MutableTool = ToolActivity & { continuationTargetId?: string; nestedIds: string[] }
+type MutableTool = ToolActivity & { nestedIds: string[] }
 type PendingResult = { envelope: RecordEnvelope; value: unknown }
 type SegmentState = { reasoningItems: number; assistantMessages: number; startedAt?: string }
 type ToolInterval = { start: number; end: number }
@@ -577,7 +577,7 @@ export function buildSessionActivity(
 
 	return {
 		requests,
-		tools: tools.map(({ continuationTargetId: _, nestedIds: __, ...tool }) => tool),
+		tools: tools.map(({ nestedIds: _, ...tool }) => tool),
 		categories: buildCategoryMetrics(tools),
 		metrics: activityMetrics(requests, tools, performance)
 	}

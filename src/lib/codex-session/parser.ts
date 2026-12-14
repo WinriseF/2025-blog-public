@@ -1,3 +1,4 @@
+import { buildTrajectory } from './trajectory'
 import { decodeExecSource } from './exec-parser'
 import { buildSessionActivity } from './activity-analysis'
 import { FileEvidenceCollector } from './file-evidence'
@@ -207,6 +208,7 @@ export function parseCodexSession(source: SourceDescriptor, envelopes: RecordEnv
 	fileEvidence.markUnsettled('unknown')
 	const tokenUsage = buildTokenUsage(envelopes, Boolean(collected.meta.isSubagent || collected.meta.forkedFromId), diagnostics)
 	const performance = buildSessionPerformance(envelopes, tokenUsage)
+	const activity = buildSessionActivity(envelopes, tokenUsage, performance, execDecodes)
 
 	return {
 		source: { ...source, recordCount: envelopes.length },
@@ -214,7 +216,8 @@ export function parseCodexSession(source: SourceDescriptor, envelopes: RecordEnv
 		processes: processTracker.list(),
 		fileAudit: fileEvidence.result(),
 		tokenUsage,
-		activity: buildSessionActivity(envelopes, tokenUsage, performance, execDecodes),
+		activity,
+		trajectory: buildTrajectory(envelopes, activity, execDecodes),
 		performance,
 		diagnostics
 	}

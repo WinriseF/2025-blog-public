@@ -2,8 +2,25 @@ import { describe, expect, it, vi } from 'vitest'
 import { readJsonlFile } from '../../src/lib/codex-session/jsonl-reader'
 
 describe('readJsonlFile', () => {
+	it('only snapshots detail imports and preserves byte ranges, malformed lines and file metadata', async () => {
+		for (const prefix of ['', '\ufeff']) {
+			const line = JSON.stringify({ type: 'event_msg', payload: { message: '中文🌊'.repeat(25000) } })
+			const file = new File([prefix, 'invalid\r\n\r\n', line, '\n'], 'rollout.jsonl', { type: 'application/x-ndjson', lastModified: 1234 })
+			expect((await readJsonlFile(file)).source).toBe(file)
+			const { source, records } = await readJsonlFile(file, undefined, undefined, undefined, 'snapshot')
+			expect(source).not.toBe(file)
+			expect(source).toMatchObject({ name: file.name, type: file.type, lastModified: file.lastModified, size: file.size })
+			expect(Buffer.from(await source.arrayBuffer()).equals(Buffer.from(await file.arrayBuffer()))).toBe(true)
+			const { byteStart, byteEnd } = records[1].sourceRef
+			expect(await source.slice(byteStart, byteEnd).text()).toBe(line)
+		}
+	})
+
 	it('保留物理行号并在 BOM、空行和损坏行后继续', async () => {
-		const file = new File(['\ufeff{"type":"session_meta","payload":{}}\r\n\r\nnot-json\n{"type":"event_msg","payload":{"type":"task_complete"}}'], 'session.jsonl')
+		const file = new File(
+			['\ufeff{"type":"session_meta","payload":{}}\r\n\r\nnot-json\n{"type":"event_msg","payload":{"type":"task_complete"}}'],
+			'session.jsonl'
+		)
 		const parsed = await readJsonlFile(file)
 
 		expect(parsed.records).toHaveLength(3)

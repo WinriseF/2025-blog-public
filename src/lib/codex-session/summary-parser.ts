@@ -1,3 +1,4 @@
+import { hasTraceText, projectMessage } from './trajectory'
 import { summarizeSession } from './collection'
 import { buildSessionActivity, eventStatus, recordedDurationMs } from './activity-analysis'
 import { asObject, asString, recordPayload, type CodexRecord, type RecordEnvelope } from './record-utils'
@@ -12,6 +13,7 @@ type SourceDescriptor = Omit<SessionSource, 'recordCount'>
 function auditPayload(record: CodexRecord, detail: boolean) {
 	const payload = recordPayload(record)
 	const type = asString(payload.type)
+	if (detail && hasTraceText(record.type, type)) return projectMessage(record)
 	if (record.type === 'session_meta') {
 		const { id, session_id, cwd, timestamp, cli_version, model, forked_from_id, parent_session_id, source, thread_source, originator } = payload
 		return {
@@ -67,7 +69,7 @@ function auditPayload(record: CodexRecord, detail: boolean) {
 		}
 		return { type, call_id: payload.call_id, id: payload.id, result }
 	}
-	if (type === 'web_search_call') return { type, status: parseToolResult(payload).status }
+	if (type === 'web_search_call') return { type, ...(detail && { action: payload.action }), status: parseToolResult(payload).status }
 	return { type, role: asString(payload.role) }
 }
 
