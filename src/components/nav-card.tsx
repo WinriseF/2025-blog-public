@@ -61,6 +61,8 @@ function getExpandedWidth(gap: number) {
 
 export default function NavCard() {
 	const pathname = usePathname()
+	// Navigation persists across routes. Changing its animation name would replay the entrance.
+	const [homeEntry] = useState(pathname === '/')
 	const maxSM = useSize(state => state.maxSM)
 	const maxXS = useSize(state => state.maxXS)
 	const { transitioning } = useTimeTheme()
@@ -212,12 +214,13 @@ export default function NavCard() {
 	return (
 			<Card
 				key={maxSM ? 'mobile' : 'desktop'}
-				order={styles.order}
+				order={homeEntry ? styles.order : styles.order - 1}
 				width={size.width}
 				height={size.height}
 				position={position}
 				className={clsx(
 					'overflow-hidden motion-safe:transition-[left,top] motion-safe:duration-300 max-sm:top-4! max-sm:p-3',
+					!homeEntry && 'nav-enter',
 					compactIconNav ? 'p-3' : 'max-sm:size-16!',
 					pathname === '/pictures' ? 'max-sm:left-4!' : 'max-sm:left-1/2! max-sm:-translate-x-1/2'
 				)}>

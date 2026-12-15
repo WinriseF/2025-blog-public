@@ -62,6 +62,11 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
 					if (/windows|win32/i.test(navigator.userAgent)) {
 						document.documentElement.classList.add('windows');
 					}
+					if (location.pathname === '/') {
+						// Hold the prerendered cards until hydration, but release them if the app fails to load.
+						document.documentElement.classList.add('home-starting');
+						setTimeout(() => document.documentElement.classList.remove('home-starting'), 1500);
+					}
 		      `
 					}}
 				/>

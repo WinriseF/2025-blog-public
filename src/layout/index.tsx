@@ -41,6 +41,10 @@ function ThemedLayout({ children }: PropsWithChildren) {
 	const [reducedMotion, setReducedMotion] = useState<boolean | null>(null)
 
 	useEffect(() => {
+		if (init) document.documentElement.classList.remove('home-starting')
+	}, [init])
+
+	useEffect(() => {
 		const query = window.matchMedia('(prefers-reduced-motion: reduce)')
 		const update = () => setReducedMotion(query.matches)
 		update()

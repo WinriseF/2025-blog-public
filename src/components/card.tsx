@@ -1,6 +1,6 @@
 'use client'
 
-import { ANIMATION_DELAY } from '@/consts'
+import { cardEntryStyle } from '@/lib/home-position'
 import { motion, useMotionValue, useReducedMotion, useSpring } from 'motion/react'
 import { cn } from '@/lib/utils'
 import { useCallback, useEffect, useRef } from 'react'
@@ -163,7 +163,7 @@ export default function Card({ children, order, width, height, position, classNa
 			onPointerLeave={resetTilt}
 			style={{
 				...position,
-				animationDelay: `${(order - 1) * ANIMATION_DELAY}s`,
+				...cardEntryStyle(order),
 				rotateX: shouldReduceMotion ? 0 : rotateX,
 				rotateY: shouldReduceMotion ? 0 : rotateY,
 				transformPerspective: 900,

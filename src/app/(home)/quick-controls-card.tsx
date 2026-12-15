@@ -3,10 +3,10 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { Globe2 } from 'lucide-react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { ANIMATION_DELAY, CARD_SPACING } from '@/consts'
+import { CARD_SPACING } from '@/consts'
 import cardStyles from '@/config/card-styles.json'
 import siteContent from '@/config/site-content.json'
-import { homePosition } from '@/lib/home-position'
+import { cardEntryStyle, homePosition } from '@/lib/home-position'
 import { AppearanceSettings, ThemeMark } from '@/components/appearance-settings'
 import { useTimeTheme } from '@/components/time-theme-provider'
 import { cn } from '@/lib/utils'
@@ -85,7 +85,7 @@ export default function QuickControlsCard() {
 			style={{
 				top: position.top,
 				left: `clamp(12px, ${position.left}, 100% - ${width + 12}px)`,
-				animationDelay: `${(styles.order - 1) * ANIMATION_DELAY}s`
+				...cardEntryStyle(styles.order)
 			}}
 			className='card-enter absolute z-30'>
 			<motion.section

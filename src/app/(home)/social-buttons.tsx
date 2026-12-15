@@ -1,9 +1,9 @@
 'use client'
 
-import { homePosition } from '@/lib/home-position'
+import { cardEntryStyle, homePosition } from '@/lib/home-position'
 import GithubSVG from '@/svgs/github.svg'
 import Link from 'next/link'
-import { ANIMATION_DELAY, CARD_SPACING } from '@/consts'
+import { CARD_SPACING } from '@/consts'
 import cardStyles from '@/config/card-styles.json'
 import siteContent from '@/config/site-content.json'
 import JuejinSVG from '@/svgs/juejin.svg'
@@ -34,7 +34,7 @@ export default function SocialButtons() {
 	const position = homePosition(styles, hiCardStyles.width / 2 - width, hiCardStyles.height / 2 + CARD_SPACING)
 
 	const buttonMotion = (index: number) => ({
-		style: { animationDelay: `${(styles.order - 1 + index) * ANIMATION_DELAY}s` },
+		style: cardEntryStyle(styles.order + index),
 		whileHover: { scale: 1.05 },
 		whileTap: { scale: 0.95 }
 	})
