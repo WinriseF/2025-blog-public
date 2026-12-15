@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { buildCollectionAnalytics, normalizeProjectKey } from '../../src/lib/codex-session/collection'
+import { MiB, orderSessions, summarizeStorage } from '../../src/lib/codex-session/storage'
 import type { SessionSummary, SessionSummaryTokenSample } from '../../src/lib/codex-session/types'
 
 function sample(total: number, timestamp: string, cwd: string): SessionSummaryTokenSample {
@@ -175,4 +176,67 @@ it('筛选模型时仅纳入已归属的步骤，累计差额及未知模型不�
 	const session = summary('mixed', [known, unknown], false, 350)
 	expect(buildCollectionAnalytics([session], {}).total.total).toBe(350)
 	expect(buildCollectionAnalytics([session], { model: 'gpt-test' })).toMatchObject({ total: { total: 100 }, requestCount: 1, unallocatedTokens: 0 })
+})
+
+describe('多 Session 文件存储', () => {
+	function file(id: string, bytes: number, samples: SessionSummaryTokenSample[] = []) {
+		const session = summary(id, samples)
+		session.source.size = bytes
+		return session
+	}
+
+	it('空集合不产生虚假的百分位数', () => {
+		expect(summarizeStorage([])).toMatchObject({ totalBytes: 0, medianBytes: undefined, p95Bytes: undefined, averageBytes: undefined, largeCount: 0, ranked: [] })
+	})
+
+	it('按单个文件统计，区间下限包含边界且总计不重不漏', () => {
+		const files = [0, 1, 10, 50, 100, 500, 1024].map(size => file(String(size), size * MiB))
+		const storage = summarizeStorage(files)
+		expect(storage.buckets.map(item => item.count)).toEqual([1, 1, 1, 1, 1, 1, 1])
+		expect(storage.buckets.reduce((sum, b) => sum + b.bytes, 0)).toBe(storage.totalBytes)
+		expect(storage).toMatchObject({ totalBytes: 1685 * MiB, medianBytes: 50 * MiB, largeCount: 3, largeBytes: 1624 * MiB })
+		expect(storage.ranks.get('key-1024')).toBe(1)
+		expect(files[0].source.size).toBe(0)
+	})
+
+	it('偶数样本取中间两项均值，P95 取最近秩，统计前五和前十', () => {
+		const storage = summarizeStorage(Array.from({ length: 20 }, (_, i) => file(String(i), i + 1)))
+		expect(storage).toMatchObject({ averageBytes: 10.5, medianBytes: 10.5, p95Bytes: 19, top5Bytes: 90, top10Bytes: 155 })
+	})
+
+	it('与项目、模型、日期筛选联动，Token 按步骤计，文件按整份计', () => {
+		const mixed = file('mixed', MiB, [sample(120, '2026-01-01T10:00:00', '/a'), sample(200, '2026-01-02T10:00:00', '/b')])
+		const small = file('small', MiB - 1, [sample(500, '2026-01-01T12:00:00', '/a')])
+		small.source.name = 'small.jsonl.gz'
+		const files = [small, mixed]
+		const result = buildCollectionAnalytics(files, { model: 'gpt-test', dateTo: '2026-01-01', projectKey: '/a', fileSize: MiB })
+		expect(result.total.total).toBe(120)
+		expect(result.storage.totalBytes).toBe(MiB)
+		expect(result.fileProjects).toEqual([{ key: '/b', bytes: MiB, count: 1 }])
+		expect(buildCollectionAnalytics(files, { fileSize: 'underMiB' }).sessions).toEqual([small])
+		expect(buildCollectionAnalytics(files, { fileSize: 2 * MiB }).daily).toEqual([])
+	})
+
+	it('工作目录缺失时按最常见项目归属，无模型步骤的文件也计入总量', () => {
+		const s = sample(100, '2026-01-01T10:00:00', '/a')
+		const mixed = file('mixed', 10, [s, s, { ...s, cwd: '/b' }])
+		mixed.meta.cwd = undefined
+		const { fileProjects, storage } = buildCollectionAnalytics([mixed, file('no-tokens', 50)], {})
+		expect(fileProjects).toEqual([{ key: '/a', bytes: 10, count: 1 }, { key: '__unknown_project__', bytes: 50, count: 1 }])
+		expect(storage.totalBytes).toBe(60)
+	})
+
+	it('排序保持源列表不变，缺失时间排在末尾', () => {
+		const a = file('a', 1, [sample(600, '2026-01-01T12:00:00', '/a')])
+		const b = file('b', 8, [sample(100, '2026-01-02T12:00:00', '/b'), sample(100, '2026-01-02T13:00:00', '/b')])
+		const c = file('c', 3)
+		const storage = summarizeStorage([c, b, a])
+		expect(orderSessions(storage, 'newest')).toEqual([b, a, c])
+		expect(orderSessions(storage, 'oldest')).toEqual([a, b, c])
+		expect(orderSessions(storage, 'tokens')).toEqual([a, b, c])
+		expect(orderSessions(storage, 'duration')).toEqual([b, a, c])
+		expect(orderSessions(storage, 'steps')).toEqual([b, a, c])
+		expect(orderSessions(storage, 'smallest')).toEqual([a, c, b])
+		expect(orderSessions(storage, 'largest')).toEqual([b, c, a])
+	})
 })

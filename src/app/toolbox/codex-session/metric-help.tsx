@@ -78,3 +78,18 @@ export function MetricLabel({ label, help, wrap }: { label: string; help?: strin
 		{help && <MetricHelp label={label}>{help}</MetricHelp>}
 	</span>
 }
+
+export function MetricSwitch<T extends string>({ options, value, onChange }: {
+	options: Record<T, string>
+	value: T
+	onChange: (value: T) => void
+}) {
+	return <div className='flex items-center gap-1 text-xs'>
+		{(Object.keys(options) as T[]).map(key => (
+			<button type='button' key={key} aria-pressed={key === value} onClick={() => onChange(key)}
+				className='text-secondary hover:text-brand aria-pressed:bg-brand/10 aria-pressed:text-brand rounded-md px-2 py-1'>
+				{options[key]}
+			</button>
+		))}
+	</div>
+}

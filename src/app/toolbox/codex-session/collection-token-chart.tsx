@@ -197,7 +197,7 @@ export default function CollectionTokenChart({ data, dateFrom, dateTo, onRangeCh
 					</div>
 					{timeline.length > 0 && <div className='grid grid-cols-[48px_minmax(0,1fr)]'>
 						<div />
-						<RangeBrush data={timeline} dateFrom={dateFrom} dateTo={dateTo} onChange={onRangeChange} />
+						<RangeBrush key={timeline.length} data={timeline} dateFrom={dateFrom} dateTo={dateTo} onChange={onRangeChange} />
 					</div>}
 				</div>
 			</div>

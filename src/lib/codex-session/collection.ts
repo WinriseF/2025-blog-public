@@ -8,6 +8,7 @@ import type {
 	TokenTimeBucket,
 	TokenUsageNumbers
 } from './types'
+import { MiB, summarizeStorage } from './storage'
 import { summarizePerformance } from './performance'
 
 export const UNKNOWN_PROJECT = '__unknown_project__'
@@ -138,13 +139,30 @@ function sampleMatchesDate(timestamp: string | undefined, filters: SessionCollec
 	return !(filters.dateFrom && key < filters.dateFrom) && !(filters.dateTo && key > filters.dateTo)
 }
 
+// Files belong to one project even when their token samples span multiple directories.
+export function primaryProject(session: SessionSummary) {
+	const cwd = normalizeProjectKey(session.meta.cwd)
+	if (cwd !== UNKNOWN_PROJECT) return cwd
+	const counts = new Map<string, number>()
+	let best = UNKNOWN_PROJECT
+	for (const sample of session.tokenUsage.samples) {
+		const key = normalizeProjectKey(sample.cwd)
+		if (key === UNKNOWN_PROJECT) continue
+		counts.set(key, (counts.get(key) ?? 0) + 1)
+		if (counts.get(key)! > (counts.get(best) ?? 0)) best = key
+	}
+	return best
+}
+
 export function buildCollectionAnalytics(allSessions: SessionSummary[], filters: SessionCollectionFilters): SessionCollectionAnalytics {
 	const sessions = allSessions.filter(session => {
 		if (!sessionMatchesDate(session, filters)) return false
+		if (filters.fileSize === 'underMiB' ? session.source.size >= MiB : session.source.size < (filters.fileSize ?? 0)) return false
 		if (filters.projectKey && !session.projectKeys.includes(filters.projectKey)) return false
 		if (filters.model && !session.meta.models.includes(filters.model) && !session.tokenUsage.samples.some(sample => sample.model === filters.model)) return false
 		return true
 	})
+	const fileProjects = new Map<string, { key: string; bytes: number; count: number }>()
 	const total = emptyUsage()
 	const activity = emptyActivity()
 	let requestCount = 0
@@ -160,6 +178,12 @@ export function buildCollectionAnalytics(allSessions: SessionSummary[], filters:
 	}))
 
 	for (const session of sessions) {
+		const key = primaryProject(session)
+		const files = fileProjects.get(key) ?? { key, bytes: 0, count: 0 }
+		files.bytes += session.source.size
+		files.count++
+		fileProjects.set(key, files)
+
 		for (const sample of session.tokenUsage.samples) {
 			const projectKey = normalizeProjectKey(sample.cwd ?? session.meta.cwd)
 			const model = sample.model
@@ -238,6 +262,8 @@ export function buildCollectionAnalytics(allSessions: SessionSummary[], filters:
 	finalizeActivity(activity, toolShareDurationMs)
 
 	return {
+		storage: summarizeStorage(sessions),
+		fileProjects: [...fileProjects.values()],
 		sessions,
 		total,
 		requestCount,

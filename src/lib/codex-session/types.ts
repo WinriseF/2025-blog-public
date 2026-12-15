@@ -1,3 +1,5 @@
+import type { SessionOrder, StorageMetrics } from './storage'
+
 export type SourceRef = {
 	line: number
 	byteStart: number
@@ -384,6 +386,8 @@ export type SessionBatchSource = {
 }
 
 export type SessionCollectionFilters = {
+	fileSize?: number | 'underMiB'
+	order?: SessionOrder
 	dateFrom?: string
 	dateTo?: string
 	projectKey?: string
@@ -405,6 +409,8 @@ export type ProjectTokenBucket = TokenUsageNumbers & {
 }
 
 export type SessionCollectionAnalytics = {
+	storage: StorageMetrics
+	fileProjects: { key: string; bytes: number; count: number }[]
 	sessions: SessionSummary[]
 	total: TokenUsageNumbers
 	requestCount: number

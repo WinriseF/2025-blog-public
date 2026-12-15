@@ -1,31 +1,25 @@
 'use client'
 
 import { useMemo, type ReactNode } from 'react'
-import { AlertTriangle, CalendarDays, FolderKanban } from 'lucide-react'
-import { SelectMenu, type SelectMenuOption } from '@/components/ui/select-menu'
-import { buildCollectionAnalytics, localDateKey, projectLabel } from '@/lib/codex-session/collection'
+import { AlertTriangle } from 'lucide-react'
+import { SelectMenu } from '@/components/ui/select-menu'
+import { buildCollectionAnalytics, projectLabel } from '@/lib/codex-session/collection'
+import { MiB } from '@/lib/codex-session/storage'
 import type { SessionBatchFailure, SessionCollectionFilters, SessionSummary } from '@/lib/codex-session/types'
 import CollectionTokenChart from './collection-token-chart'
-import { formatCompactNumber, formatDate, formatDurationMs, formatNumber, formatPercent } from './format'
+import { formatCompactNumber, formatDurationMs, formatNumber, formatPercent } from './format'
 import { MetricLabel } from './metric-help'
 import { PerformanceStats } from './performance-stats'
-import ProjectTokenChart from './project-token-chart'
-import { VirtualList } from './virtual-list'
+import ProjectChart from './project-token-chart'
+import { StorageStats } from './storage-stats'
+import { CollectionTimeline } from './collection-timeline'
 
-function formatDuration(start?: string, end?: string) {
-	if (!start || !end) return '时长未知'
-	const duration = new Date(end).getTime() - new Date(start).getTime()
-	if (!Number.isFinite(duration) || duration < 0) return '时长未知'
-	const minutes = Math.round(duration / 60_000)
-	if (minutes < 60) return `${minutes} 分钟跨度`
-	const hours = Math.floor(minutes / 60)
-	return `${hours} 小时 ${minutes % 60} 分钟跨度`
-}
-
-function sessionToken(session: SessionSummary) {
-	const attributed = session.tokenUsage.samples.reduce((total, sample) => total + sample.total, 0)
-	return session.tokenUsage.total?.total ?? (attributed || undefined)
-}
+const filterClass = 'min-w-0 self-end [&_button>span:nth-child(2)]:truncate'
+const sizeOptions = [
+	{ value: '', label: '全部大小' },
+	{ value: 'underMiB', label: '< 1 MiB' },
+	...[1, 10, 50, 100, 250, 500, 1024].map(n => ({ value: String(n * MiB), label: n === 1024 ? '≥ 1 GiB' : '≥ ' + n + ' MiB' }))
+]
 
 type CollectionDashboardProps = {
 	sessions: SessionSummary[]
@@ -38,29 +32,27 @@ type CollectionDashboardProps = {
 }
 
 export function CollectionDashboard({ sessions, failures, ignoredFiles, onSelect, fileActions, filters, onFiltersChange }: CollectionDashboardProps) {
-	const projects = useMemo(() => [...new Set(sessions.flatMap(session => session.projectKeys))].sort(), [sessions])
-	const models = useMemo(() => [...new Set(sessions.flatMap(session => [...session.meta.models, ...session.tokenUsage.samples.flatMap(sample => sample.model ? [sample.model] : [])]))].sort(), [sessions])
-	const projectOptions = useMemo<readonly SelectMenuOption<string>[]>(() => [
-		{ value: '', label: '全部项目' },
-		...projects.map(project => ({ value: project, label: projectLabel(project) }))
-	], [projects])
-	const modelOptions = useMemo<readonly SelectMenuOption<string>[]>(() => [
-		{ value: '', label: '全部模型' },
-		...models.map(model => ({ value: model, label: model }))
-	], [models])
-	const analytics = useMemo(() => buildCollectionAnalytics(sessions, filters), [filters, sessions])
-	const chartAnalytics = useMemo(() => buildCollectionAnalytics(sessions, { projectKey: filters.projectKey, model: filters.model }), [filters.model, filters.projectKey, sessions])
-	const timeline = useMemo(() => [...analytics.sessions]
-		.sort((left, right) => (right.meta.startedAt ?? '').localeCompare(left.meta.startedAt ?? ''))
-		.map((session, index, list) => ({
-			session,
-			day: localDateKey(session.meta.startedAt) ?? '日期未知',
-			showDay: index === 0 || localDateKey(list[index - 1].meta.startedAt) !== localDateKey(session.meta.startedAt)
-		})), [analytics.sessions])
+	const { projectOptions, modelOptions } = useMemo(() => {
+		const projects = new Set<string>()
+		const models = new Set<string>()
+		for (const session of sessions) {
+			for (const key of session.projectKeys) projects.add(key)
+			for (const model of session.meta.models) models.add(model)
+			for (const sample of session.tokenUsage.samples) if (sample.model) models.add(sample.model)
+		}
+		return {
+			projectOptions: [{ value: '', label: '全部项目' }, ...[...projects].sort().map(value => ({ value, label: projectLabel(value) }))],
+			modelOptions: [{ value: '', label: '全部模型' }, ...[...models].sort().map(value => ({ value, label: value }))]
+		}
+	}, [sessions])
+	const { projectKey, model, fileSize, dateFrom, dateTo } = filters
+	const chartAnalytics = useMemo(() => buildCollectionAnalytics(sessions, { projectKey, model, fileSize }), [projectKey, model, fileSize, sessions])
+	const analytics = useMemo(() => dateFrom || dateTo ? buildCollectionAnalytics(sessions, { projectKey, model, fileSize, dateFrom, dateTo }) : chartAnalytics,
+		[projectKey, model, fileSize, dateFrom, dateTo, sessions, chartAnalytics])
 	const issueCount = failures.length + ignoredFiles
 	const partialToolTiming = analytics.activity.toolExecutionCount > 0 && (analytics.activity.toolTimeCoverage ?? 0) < 1
 	const stats: Array<{ label: string; value: string; help?: string }> = [
-		{ label: '总 Token', value: formatCompactNumber(analytics.total.total), help: '筛选时只统计能归属到所选日期、项目和模型的步骤。全部范围包含累计记录中未细分的差额。' },
+		{ label: '总 Token', value: formatCompactNumber(analytics.total.total), help: '文件大小按整份会话筛选。指定日期、项目或模型时，只统计能归属到所选范围的步骤。' },
 		{ label: 'Session', value: formatNumber(analytics.sessions.length) },
 		{ label: '活跃天数', value: formatNumber(analytics.activeDays) },
 		{ label: '项目', value: formatNumber(analytics.projects.length) },
@@ -93,6 +85,7 @@ export function CollectionDashboard({ sessions, failures, ignoredFiles, onSelect
 					</div>)}
 				</div>
 				<PerformanceStats metrics={analytics.performance} />
+				<StorageStats storage={analytics.storage} onSelect={onSelect} />
 			</header>
 
 			{(issueCount > 0 || analytics.unallocatedTokens > 0 || partialToolTiming) && <div className='mt-4 border-l-2 border-amber-400 bg-amber-400/5 px-4 py-3 text-xs leading-5 text-amber-700'>
@@ -104,44 +97,22 @@ export function CollectionDashboard({ sessions, failures, ignoredFiles, onSelect
 				{failures.length > 0 && <details className='mt-2 pl-6'><summary className='cursor-pointer'>查看失败文件</summary><ul className='mt-2 space-y-1 font-mono text-[11px]'>{failures.map(file => <li key={file.key}>{file.relativePath ?? file.name}：{file.message}</li>)}</ul></details>}
 			</div>}
 
-			<section className='mt-6 grid items-start gap-3 border-y border-border py-4 md:grid-cols-2'>
-				<SelectMenu value={filters.projectKey ?? ''} options={projectOptions} onChange={value => updateFilter('projectKey', value || undefined)} ariaLabel='筛选项目' label='项目' className='self-end' />
-				<SelectMenu value={filters.model ?? ''} options={modelOptions} onChange={value => updateFilter('model', value || undefined)} ariaLabel='筛选模型' label='模型' className='self-end' />
+			<section className='mt-6 grid items-start gap-3 border-y border-border py-4 md:grid-cols-3'>
+				<SelectMenu value={projectKey ?? ''} options={projectOptions} onChange={value => updateFilter('projectKey', value || undefined)} ariaLabel='筛选项目' label='项目' className={filterClass} />
+				<SelectMenu value={model ?? ''} options={modelOptions} onChange={value => updateFilter('model', value || undefined)} ariaLabel='筛选模型' label='模型' className={filterClass} />
+				<SelectMenu value={String(fileSize ?? '')} options={sizeOptions} onChange={value => updateFilter('fileSize', !value ? undefined : value === 'underMiB' ? value : Number(value))} ariaLabel='筛选文件大小' label='文件大小' className={filterClass} />
+				{(projectKey || model || fileSize !== undefined || dateFrom || dateTo) && <button type='button' className='justify-self-start text-xs text-brand hover:underline md:col-span-3' onClick={() => onFiltersChange({order: filters.order})}>清除筛选</button>}
 			</section>
 
 			<div className='mt-6 grid gap-6 xl:grid-cols-[minmax(0,1.45fr)_minmax(360px,0.8fr)]'>
 				<section className='min-w-0 border-y border-border py-3'>
 					<div className='mb-2 flex items-center justify-between gap-3 px-1'><h2 className='font-semibold'>Token 时间分布</h2><span className='text-secondary text-xs'>{analytics.daily.length} / {chartAnalytics.daily.length} 个活动日期</span></div>
-					{chartAnalytics.daily.length ? <CollectionTokenChart data={chartAnalytics.daily} dateFrom={filters.dateFrom} dateTo={filters.dateTo} onRangeChange={(dateFrom, dateTo) => onFiltersChange({ ...filters, dateFrom, dateTo })} /> : <div className='text-secondary flex h-72 items-center justify-center text-xs'>没有可按日期归属的 Token 样本</div>}
+					{chartAnalytics.daily.length ? <CollectionTokenChart data={chartAnalytics.daily} dateFrom={dateFrom} dateTo={dateTo} onRangeChange={(dateFrom, dateTo) => onFiltersChange({ ...filters, dateFrom, dateTo })} /> : <div className='text-secondary flex h-72 items-center justify-center text-xs'>没有可按日期归属的 Token 样本</div>}
 				</section>
-				<section className='min-w-0 border-y border-border py-3'>
-					<div className='mb-2 flex items-center justify-between gap-3 px-1'><h2 className='font-semibold'>项目分布</h2><span className='text-secondary text-xs'>前 {Math.min(analytics.projects.length, 12)} 个项目</span></div>
-					{analytics.projects.length ? <ProjectTokenChart data={analytics.projects} /> : <div className='text-secondary flex h-72 items-center justify-center text-xs'>没有可按项目归属的 Token 样本</div>}
-				</section>
+				<ProjectChart analytics={analytics} selected={projectKey} onSelect={key => updateFilter('projectKey', key)} />
 			</div>
 
-			<section className='mt-8'>
-				<div className='mb-3 flex items-center justify-between gap-3'><div className='flex items-center gap-2'><CalendarDays size={17} className='text-brand' /><h2 className='font-semibold'>Session 时间轴</h2></div><span className='text-secondary text-xs'>{formatNumber(timeline.length)} 个 Session</span></div>
-				<VirtualList
-					items={timeline}
-					estimateSize={118}
-					getKey={item => item.session.key}
-					empty='当前筛选范围内没有 Session'
-					renderItem={({ session, day, showDay }) => <div className='grid grid-cols-[92px_minmax(0,1fr)] border-b border-border max-sm:grid-cols-1'>
-						<div className='text-secondary px-3 py-4 text-xs'>{showDay ? day : ''}</div>
-						<button type='button' onClick={() => onSelect(session)} className='hover:bg-background/25 min-w-0 border-l border-border px-4 py-4 text-left transition max-sm:border-l-0 max-sm:pt-0'>
-							<div className='flex min-w-0 items-start gap-3'>
-								<span className='text-brand mt-0.5 flex size-8 shrink-0 items-center justify-center'><FolderKanban size={16} /></span>
-								<div className='min-w-0 flex-1'>
-									<div className='flex flex-wrap items-center gap-x-3 gap-y-1'><p className='truncate font-medium'>{session.projectKeys.map(projectLabel).join(' / ')}</p><span className='text-brand ml-auto font-mono text-xs' title={`${formatNumber(sessionToken(session))} Token`}>{formatCompactNumber(sessionToken(session))} Token</span></div>
-									<p className='text-secondary mt-1 truncate font-mono text-[10px]' title={session.relativePath ?? session.source.name}>{session.relativePath ?? session.source.name}</p>
-									<div className='text-secondary mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[10px]'><span>{formatDate(session.meta.startedAt)}</span><span>{formatDuration(session.meta.startedAt, session.meta.endedAt)}</span><span>{session.meta.model ?? '未知模型'}</span><span>{session.requestCount} 个模型步骤</span><span>推理 {formatPercent(session.activity.reasoningShareOfOutput)}</span><span>工具步骤 {formatPercent(session.activity.toolRequestRate)}</span>{session.tokenUsage.scope === 'possibly-inherited' && <span className='text-amber-600'>fork / subagent</span>}{session.warningCount > 0 && <span className='text-rose-500'>{session.warningCount} 个警告</span>}</div>
-								</div>
-							</div>
-						</button>
-					</div>}
-				/>
-			</section>
+			<CollectionTimeline storage={analytics.storage} order={filters.order ?? 'newest'} onOrder={value => updateFilter('order', value)} onSelect={onSelect} />
 		</div>
 	)
 }

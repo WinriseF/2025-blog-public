@@ -58,6 +58,10 @@ export const fileOperationLabels: Record<FileChangeOperation, string> = {
 	delete: '删除'
 }
 
+export function formatShare(value: number, total: number) {
+	return total ? formatPercent(value / total) : '—'
+}
+
 export function formatBytes(value: number) {
 	if (value < 1024) return `${value} B`
 	if (value < 1024 ** 2) return `${(value / 1024).toFixed(1)} KiB`
@@ -65,8 +69,10 @@ export function formatBytes(value: number) {
 	return `${(value / 1024 ** 3).toFixed(1)} GiB`
 }
 
+const decimal = new Intl.NumberFormat('zh-CN')
+
 export function formatNumber(value: number | undefined) {
-	return value === undefined ? '不可用' : new Intl.NumberFormat('zh-CN').format(value)
+	return value === undefined ? '不可用' : decimal.format(value)
 }
 
 export function formatCompactNumber(value: number | undefined) {

@@ -7,7 +7,7 @@ type VirtualListProps<T> = {
 	items: T[]
 	estimateSize: number
 	getKey: (item: T) => string
-	renderItem: (item: T) => ReactNode
+	renderItem: (item: T, index: number) => ReactNode
 	empty?: ReactNode
 	scrollToKey?: string
 }
@@ -35,7 +35,7 @@ export function VirtualList<T>({ items, estimateSize, getKey, renderItem, empty,
 							data-index={row.index}
 							className='absolute top-0 left-0 w-full'
 							style={{ transform: `translateY(${row.start}px)` }}>
-							{renderItem(item)}
+							{renderItem(item, row.index)}
 						</div>
 					)
 				})}
