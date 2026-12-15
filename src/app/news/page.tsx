@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { CalendarDays, ExternalLink, Newspaper, PlayCircle } from 'lucide-react'
+import { ArrowRight, CalendarDays, ExternalLink, Newspaper, PlayCircle } from 'lucide-react'
 import { getEnglishReadingIndex } from '@/lib/english-reading'
 import { formatNewsDate, getNewsIndex, type NewsDay } from '@/lib/news'
 import { NewsEntryDeck } from './news-entry-deck'
@@ -58,31 +58,39 @@ function NewsVideoPreview({ video }: { video: NewsDay['videos'][number] }) {
 }
 
 function NewsDaySection({ day, index }: { day: NewsDay; index: number }) {
-	const previewVideos = day.videos.slice(0, NEWS_PREVIEW_LIMIT)
+	const id = `day-${day.date}`
+	const href = `/news/${day.date}`
+	const style = { animationDelay: `${120 + Math.min(index, ENTER_ANIMATION_LIMIT) * 70}ms` }
+
+	if (day.videos.length === 0) {
+		return (
+			<Link
+				id={id}
+				href={href}
+				prefetch={false}
+				style={style}
+				className='news-panel-enter news-card group flex scroll-mt-28 flex-wrap items-center justify-between gap-2 rounded-[28px] px-5 py-4 max-sm:px-4'>
+				<h2 className='news-heading text-xl leading-7 font-semibold transition-colors max-sm:text-lg'>{formatNewsDate(day.date)}</h2>
+				<span className='news-action flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-medium transition-colors'>
+					阅读日报
+					<ArrowRight className='size-3.5' />
+				</span>
+			</Link>
+		)
+	}
 
 	return (
-		<section
-			id={`day-${day.date}`}
-			className='news-panel-enter news-card news-day-section scroll-mt-28 rounded-[28px] px-5 py-4 max-sm:px-4'
-			style={{ animationDelay: `${120 + Math.min(index, ENTER_ANIMATION_LIMIT) * 70}ms` }}>
+		<section id={id} className='news-panel-enter news-card news-day-section scroll-mt-28 rounded-[28px] px-5 py-4 max-sm:px-4' style={style}>
 			<div className='news-divider flex items-start justify-between gap-4 border-b pb-4 max-sm:flex-col'>
-				<Link
-					href={`/news/${day.date}`}
-					prefetch={false}
-					className='group min-w-0'>
+				<Link href={href} prefetch={false} className='group min-w-0'>
 					<h2 className='news-heading mt-1 text-xl leading-7 font-semibold transition-colors max-sm:text-lg'>{formatNewsDate(day.date)}</h2>
 				</Link>
 			</div>
-
-			{previewVideos.length > 0 ? (
-				<ol className='news-list divide-y'>
-					{previewVideos.map(video => (
-						<NewsVideoPreview key={`${day.date}-${video.url}`} video={video} />
-					))}
-				</ol>
-			) : (
-				<div className='news-muted py-8 text-center text-sm'>暂无视频</div>
-			)}
+			<ol className='news-list divide-y'>
+				{day.videos.slice(0, NEWS_PREVIEW_LIMIT).map(video => (
+					<NewsVideoPreview key={`${day.date}-${video.url}`} video={video} />
+				))}
+			</ol>
 		</section>
 	)
 }
@@ -110,7 +118,7 @@ function NewsDateIndex({ days, currentPage, totalPages }: { days: NewsDay[]; cur
 							href={`#day-${day.date}`}
 							className='news-index-link group flex items-center justify-between gap-3 rounded-2xl px-3 py-2 text-xs transition-colors duration-200'>
 							<span className='font-medium'>{day.date.slice(5)}</span>
-							<span className='news-muted'>{day.count}</span>
+							<span className='news-muted'>{day.videos.length ? day.count : '日报'}</span>
 						</a>
 					))}
 				</nav>
