@@ -3,7 +3,11 @@ import type { ApiCostEstimate, PerformanceMetrics, SessionSource, SessionTokenUs
 import type { CollectionView } from './collection'
 
 export type * from '@winrisef/codex-session/audit'
-export type DetailResult = SessionParseResult & { cost?: ApiCostEstimate; performanceMetrics: PerformanceMetrics }
+export type DetailResult = SessionParseResult & {
+	cost?: ApiCostEstimate
+	performanceMetrics: PerformanceMetrics
+	commandStats: { count: number; successful: number; failed: number }
+}
 export type SessionSummary = {
 	key: string
 	relativePath?: string
@@ -32,27 +36,27 @@ export type SessionCollectionFilters = {
 export type TokenTimeBucket = TimelineMetrics['daily'][number]
 export type SessionCollectionAnalytics = TimelineMetrics
 
+export type ImportProgress = {
+	currentName: string
+	bytesRead: number
+	totalBytes: number
+	decoded?: number
+	completedFiles?: number
+	totalFiles?: number
+	records?: number
+	reusedFiles?: number
+	scanning?: boolean
+}
+
 export type ParserWorkerRequest =
-	| { type: 'parse'; id: number; file: File }
-	| { type: 'parse-batch'; id: number; sources: SessionBatchSource[]; cacheId?: string }
+	| { type: 'parse'; file: File }
+	| { type: 'parse-batch'; sources: SessionBatchSource[]; cacheId?: string }
 	| { type: 'query'; id: number; filters: SessionCollectionFilters }
-	| { type: 'cancel'; id: number }
 
 export type ParserWorkerResponse =
-	| { type: 'progress'; id: number; bytesRead: number }
-	| {
-			type: 'batch-progress'
-			id: number
-			completedFiles: number
-			totalFiles: number
-			currentName: string
-			bytesRead: number
-			totalBytes: number
-			records: number
-			reusedFiles: number
-			decoded?: number
-	  }
-	| { type: 'success'; id: number; result: DetailResult; snapshot: File }
-	| { type: 'batch-success'; id: number; result: SessionBatchResult }
+	| { type: 'progress'; bytesRead: number }
+	| ({ type: 'batch-progress'; completedFiles: number } & ImportProgress)
+	| { type: 'success'; result: DetailResult; snapshot: File }
+	| { type: 'batch-success'; result: SessionBatchResult }
 	| { type: 'view'; id: number; view: CollectionView }
-	| { type: 'error'; id: number; message: string }
+	| { type: 'error'; message: string }

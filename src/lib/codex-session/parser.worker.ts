@@ -6,39 +6,38 @@ import { queryCollection, sessionCard, type Timeline } from './collection'
 import type { CachedSession, ParserWorkerRequest, ParserWorkerResponse, SessionBatchFailure, SessionSummary } from './types'
 
 let timeline: Timeline | undefined
-const controller = new AbortController()
-const { signal } = controller
-const post = (message: ParserWorkerResponse) => {
-	if (!signal.aborted) self.postMessage(message)
+const post = (message: ParserWorkerResponse) => self.postMessage(message)
+
+// Each Worker handles one import, then only timeline queries.
+let lastProgress = -Infinity
+function shouldReport() {
+	const now = performance.now()
+	if (now - lastProgress < 80) return false
+	lastProgress = now
+	return true
 }
 
-// Each selection owns one Worker. The resident timeline lives until clear or refresh.
 self.onmessage = async ({ data }: MessageEvent<ParserWorkerRequest>) => {
-	const { id } = data
 	try {
-		if (data.type === 'cancel') {
-			controller.abort()
-			timeline?.dispose()
-			return
-		}
 		if (data.type === 'query') {
-			if (timeline) post({ type: 'view', id, view: queryCollection(timeline, data.filters) })
+			if (timeline) post({ type: 'view', id: data.id, view: queryCollection(timeline, data.filters) })
 			return
 		}
 		if (data.type === 'parse') {
 			const { parseDetail, estimateApiCost } = await loadAudit()
-			let last = -Infinity
-			const { result, snapshot } = await parseDetail(data.file, {
-				signal,
-				onProgress(bytesRead) {
-					const now = performance.now()
-					if (now - last < 80) return
-					last = now
-					post({ type: 'progress', id, bytesRead })
-				}
-			})
+			const onProgress = (bytesRead: number) => {
+				if (shouldReport()) post({ type: 'progress', bytesRead })
+			}
+			const { result, snapshot } = await parseDetail(data.file, { onProgress })
 			const cost = estimateApiCost(result.tokenUsage, priceCatalog, result.meta.models.length === 1 ? result.meta.model : undefined)
-			post({ type: 'success', id, result: { ...result, cost, performanceMetrics: summarizePerformance(result.performance.turns) }, snapshot })
+			const commandStats = { count: 0, successful: 0, failed: 0 }
+			for (const process of result.processes) {
+				commandStats.count += process.analysis?.commands.length ?? 0
+				if (process.status === 'completed') commandStats.successful++
+				if (process.status === 'failed' || process.status === 'interrupted') commandStats.failed++
+			}
+			const performanceMetrics = summarizePerformance(result.performance.turns)
+			post({ type: 'success', result: { ...result, cost, commandStats, performanceMetrics }, snapshot })
 			return
 		}
 
@@ -55,25 +54,20 @@ self.onmessage = async ({ data }: MessageEvent<ParserWorkerRequest>) => {
 		let totalBytes = sources.reduce((sum, s) => sum + s.file.size, 0)
 		let completed = 0,
 			records = 0,
-			reusedFiles = 0,
-			last = -Infinity
+			reusedFiles = 0
 		for (const [index, source] of sources.entries()) {
-			signal.throwIfAborted()
 			const { key, relativePath, handle } = source
 			let { file } = source
 			const compressed = /\.(gz|zst)$/i.test(file.name)
-			const onProgress = (n: number) => {
-				const now = performance.now()
-				if (now - last < 80) return
-				last = now
+			const onProgress = (bytes: number) => {
+				if (!shouldReport()) return
 				post({
 					type: 'batch-progress',
-					id,
 					completedFiles: index,
 					totalFiles: sources.length,
 					currentName: relativePath ?? file.name,
-					bytesRead: completed + (compressed ? 0 : n),
-					decoded: compressed ? n : undefined,
+					bytesRead: completed + (compressed ? 0 : bytes),
+					decoded: compressed ? bytes : undefined,
 					totalBytes,
 					records,
 					reusedFiles
@@ -94,14 +88,13 @@ self.onmessage = async ({ data }: MessageEvent<ParserWorkerRequest>) => {
 					}
 				}
 				if (!card) {
-					const analysis = await db.analyze(file, { signal, onProgress }).catch(async error => {
+					const analysis = await db.analyze(file, { onProgress }).catch(async error => {
 						if (!handle || error?.code !== 'INPUT_READ') throw error
-						signal.throwIfAborted()
 						const latest = await handle.getFile()
 						if (latest.size === file.size && latest.lastModified === file.lastModified) throw error
 						totalBytes += latest.size - file.size
 						file = latest
-						return db.analyze(file, { signal, onProgress })
+						return db.analyze(file, { onProgress })
 					})
 					const entry = timelineFile(key, analysis)
 					card = sessionCard({ ...source, file }, entry, analysis)
@@ -111,14 +104,13 @@ self.onmessage = async ({ data }: MessageEvent<ParserWorkerRequest>) => {
 				sessions.push(card)
 				records += card.source.recordCount
 			} catch (error) {
-				signal.throwIfAborted()
 				failures.push({ key, name: file.name, relativePath, message: sessionError(error) })
 			}
 			completed += file.size
 		}
 		if (cacheId) await saveSummaries(cacheId, new Set(sessions.map(s => s.key)), changed).catch(() => {})
-		post({ type: 'batch-success', id, result: { sessions, failures, view: queryCollection(db, {}) } })
+		post({ type: 'batch-success', result: { sessions, failures, view: queryCollection(db, {}) } })
 	} catch (error) {
-		post({ type: 'error', id, message: sessionError(error) })
+		post({ type: 'error', message: sessionError(error) })
 	}
 }

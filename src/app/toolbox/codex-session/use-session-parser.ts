@@ -1,86 +1,59 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { ParserWorkerResponse, DetailResult } from '@/lib/codex-session/types'
+import type { ParserWorkerRequest, ParserWorkerResponse, DetailResult, ImportProgress } from '@/lib/codex-session/types'
 
 type ParserState =
 	| { status: 'idle' }
-	| { status: 'parsing'; file: File; bytesRead: number }
+	| { status: 'parsing'; progress: ImportProgress }
 	| { status: 'success'; file: File; result: DetailResult }
-	| { status: 'error'; file?: File; message: string }
+	| { status: 'error'; message: string }
 
 export function useSessionParser() {
 	const [state, setState] = useState<ParserState>({ status: 'idle' })
-	const workerRef = useRef<Worker | null>(null)
-	const requestRef = useRef(0)
-
-	const stopWorker = useCallback(() => {
-		workerRef.current?.terminate()
-		workerRef.current = null
+	const active = useRef<Worker | null>(null)
+	const stop = useCallback(() => {
+		active.current?.terminate()
+		active.current = null
 	}, [])
+	useEffect(() => stop, [stop])
 
-	useEffect(() => stopWorker, [stopWorker])
+	function parse(file: File) {
+		stop()
+		if (!file.size) return setState({ status: 'error', message: '文件为空，无法解析' })
+		const compressed = /\.(gz|zst)$/i.test(file.name)
+		const progress = (bytesRead: number) =>
+			setState({
+				status: 'parsing',
+				progress: { currentName: file.name, totalBytes: file.size, bytesRead, decoded: compressed ? bytesRead : undefined }
+			})
+		try {
+			const worker = new Worker(new URL('../../../lib/codex-session/parser.worker.ts', import.meta.url), { type: 'module' })
+			active.current = worker
+			const finish = (next: ParserState) => {
+				if (active.current !== worker) return
+				stop()
+				setState(next)
+			}
+			worker.onmessage = ({ data }: MessageEvent<ParserWorkerResponse>) => {
+				if (active.current !== worker) return
+				if (data.type === 'progress') progress(data.bytesRead)
+				if (data.type === 'success') finish({ status: 'success', file: data.snapshot, result: data.result })
+				if (data.type === 'error') finish({ status: 'error', message: data.message })
+			}
+			worker.onerror = event => finish({ status: 'error', message: event.message || '解析 Worker 运行失败' })
+			worker.onmessageerror = () => finish({ status: 'error', message: '无法读取解析结果' })
+			progress(0)
+			worker.postMessage({ type: 'parse', file } satisfies ParserWorkerRequest)
+		} catch (error) {
+			stop()
+			setState({ status: 'error', message: error instanceof Error ? error.message : '无法启动解析 Worker' })
+		}
+	}
 
-	const parse = useCallback(
-		(file: File) => {
-			stopWorker()
-			const id = ++requestRef.current
-			if (!file.size) {
-				setState({ status: 'error', file, message: '文件为空，无法解析' })
-				return
-			}
-
-			let worker: Worker
-			try {
-				worker = new Worker(new URL('../../../lib/codex-session/parser.worker.ts', import.meta.url), { type: 'module' })
-			} catch (error) {
-				setState({ status: 'error', file, message: `解析 Worker 初始化失败：${error instanceof Error ? error.message : '浏览器不支持 Worker'}` })
-				return
-			}
-
-			workerRef.current = worker
-			setState({ status: 'parsing', file, bytesRead: 0 })
-			worker.onmessage = (event: MessageEvent<ParserWorkerResponse>) => {
-				const response = event.data
-				if (response.id !== requestRef.current) return
-				if (response.type === 'progress') {
-					setState(current => (current.status === 'parsing' ? { ...current, bytesRead: response.bytesRead } : current))
-				} else if (response.type === 'success') {
-					setState({ status: 'success', file: response.snapshot, result: response.result })
-					stopWorker()
-				} else if (response.type === 'error') {
-					setState({ status: 'error', file, message: response.message })
-					stopWorker()
-				}
-			}
-			worker.onerror = event => {
-				if (id !== requestRef.current) return
-				setState({ status: 'error', file, message: `解析 Worker 运行失败：${event.message || '未知错误'}` })
-				stopWorker()
-			}
-			try {
-				worker.postMessage({ type: 'parse', id, file })
-			} catch (error) {
-				setState({ status: 'error', file, message: `无法把文件交给解析 Worker：${error instanceof Error ? error.message : '未知错误'}` })
-				stopWorker()
-			}
-		},
-		[stopWorker]
-	)
-
-	const cancel = useCallback(() => {
-		const id = requestRef.current
-		workerRef.current?.postMessage({ type: 'cancel', id })
-		requestRef.current++
-		stopWorker()
+	function clear() {
+		stop()
 		setState({ status: 'idle' })
-	}, [stopWorker])
-
-	const clear = useCallback(() => {
-		requestRef.current++
-		stopWorker()
-		setState({ status: 'idle' })
-	}, [stopWorker])
-
-	return { state, parse, cancel, clear }
+	}
+	return { state, parse, clear }
 }

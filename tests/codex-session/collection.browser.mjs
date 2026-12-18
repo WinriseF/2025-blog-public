@@ -4,7 +4,7 @@ import { gzipSync, zstdCompressSync } from 'node:zlib'
 import { join } from 'node:path'
 import { chromium, baseUrl } from '../database/browser-helpers.mjs'
 
-const log = readFileSync('tests/codex-session/fixtures/basic-rollout.jsonl', 'utf8')
+const log = readFileSync('tests/codex-session/fixtures/basic-rollout.jsonl', 'utf8').replace('echo hello', 'git status; git diff')
 const zipped = gzipSync(log)
 const browser = await chromium.launch({ channel: 'chrome' })
 try {
@@ -76,6 +76,10 @@ try {
 	await page.getByText('1 个 Session · 1.0 MiB', { exact: true }).waitFor()
 	assert.ok((await menu('Session 排序').innerText()).includes('文件从大到小'))
 	await storage.getByRole('button', { name: /session-4\.jsonl/ }).click()
+	await page.getByRole('button', { name: /^命令\s*2$/ }).click()
+	await page.getByPlaceholder('搜索 git、pnpm build、用途、命令或目录').fill('no matches')
+	const [download] = await Promise.all([page.waitForEvent('download'), button('导出全部命令').click()])
+	assert.equal(readFileSync(await download.path(), 'utf8'), 'git status; git diff')
 	await button('返回时间线').click()
 	await page.getByText('1 个 Session · 1.0 MiB', { exact: true }).waitFor()
 	await choose('筛选文件大小', '≥ 100 MiB')
@@ -92,6 +96,15 @@ try {
 	await button('清除筛选').click()
 	await button('拖动左侧把手调整起点').press('ArrowRight')
 	await page.getByText(/^10 个 Session ·/).waitFor()
+	const right = button('拖动右侧把手调整终点')
+	await right.scrollIntoViewIfNeeded()
+	const box = await right.boundingBox()
+	await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+	await page.mouse.down()
+	await page.mouse.move(box.x - 100, box.y + box.height / 2, { steps: 4 })
+	assert.ok(await page.getByText(/^10 个 Session ·/).isVisible())
+	await page.mouse.up()
+	await page.getByText(/^[1-9] 个 Session ·/).waitFor()
 	await choose('筛选文件大小', '≥ 1 MiB')
 	await page.getByText('1 个 Session · 1.0 MiB', { exact: true }).waitFor()
 	await checkWidth()

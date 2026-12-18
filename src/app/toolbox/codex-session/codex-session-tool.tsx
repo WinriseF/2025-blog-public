@@ -107,16 +107,10 @@ export function CodexSessionTool() {
 			/>
 		)
 	} else {
-		const progress =
-			state.status === 'parsing'
-				? 'progress' in state
-					? state.progress
-					: { currentName: state.file.name, bytesRead: state.bytesRead, totalBytes: state.file.size, decoded: /\.(gz|zst)$/i.test(state.file.name) ? state.bytesRead : undefined }
-				: undefined
 		content = (
 			<SessionImport
 				fileActions={fileActions()}
-				progress={progress}
+				progress={state.status === 'parsing' ? state.progress : undefined}
 				error={state.status === 'error' ? state.message : undefined}
 				onCancel={mode === 'detail' ? leaveDetail : state.status !== 'idle' ? clearCollection : undefined}
 			/>

@@ -11,6 +11,26 @@ function record(sequence: number, type: string, payload: Record<string, unknown>
 }
 
 describe('Codex Session performance', () => {
+	it('首响应分位数包含零延迟，吞吐量只计已完成回合', () => {
+		const turns = [900, 0, 100, 200].map((firstResponseLatencyMs, i) => ({
+			id: String(i),
+			firstResponseLatencyMs,
+			durationMs: i ? 1000 : undefined,
+			requestCount: 1,
+			outputTokens: 10
+		}))
+		expect(summarizePerformance(turns)).toMatchObject({
+			firstResponseCount: 4,
+			firstResponseAverageMs: 300,
+			firstResponseP50Ms: 100,
+			firstResponseP95Ms: 900,
+			completedTurnCount: 3,
+			outputTokensPerSecond: 10,
+			requestCount: 4,
+			outputTokens: 40
+		})
+	})
+
 	it('按用户消息、首条可见回复和回合结束计算日志性能', async () => {
 		const records = [
 			record(1, 'turn_context', { turn_id: 'turn-1', cwd: 'C:\\demo', model: 'gpt-test' }),

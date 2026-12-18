@@ -1,44 +1,44 @@
 import type { PerformanceMetrics, TurnPerformance } from './types'
 
-function timestampMs(value?: string) {
-	if (!value) return
-	const time = new Date(value).getTime()
-	return Number.isFinite(time) ? time : undefined
-}
-
-function percentile(values: number[], percentileValue: number) {
-	if (!values.length) return
-	const sorted = [...values].sort((left, right) => left - right)
-	return sorted[Math.max(Math.ceil(sorted.length * percentileValue) - 1, 0)]
+function elapsed(start?: string, end?: string) {
+	return start && end ? Date.parse(end) - Date.parse(start) : NaN
 }
 
 export function summarizePerformance(turns: TurnPerformance[]): PerformanceMetrics {
-	const firstResponses = turns.flatMap(turn => {
-		if (turn.firstResponseLatencyMs !== undefined) return [turn.firstResponseLatencyMs]
-		const start = timestampMs(turn.startedAt)
-		const response = timestampMs(turn.firstResponseAt)
-		return start !== undefined && response !== undefined && response >= start ? [response - start] : []
-	})
-	const completedTurns = turns.flatMap(turn => {
-		if (turn.durationMs !== undefined && turn.durationMs > 0) return [{ duration: turn.durationMs, outputTokens: turn.outputTokens }]
-		const start = timestampMs(turn.startedAt)
-		const end = timestampMs(turn.endedAt)
-		return start !== undefined && end !== undefined && end > start ? [{ duration: end - start, outputTokens: turn.outputTokens }] : []
-	})
-	const totalDuration = completedTurns.reduce((sum, turn) => sum + turn.duration, 0)
-	const completedOutputTokens = completedTurns.reduce((sum, turn) => sum + turn.outputTokens, 0)
-	const outputTokens = turns.reduce((sum, turn) => sum + turn.outputTokens, 0)
-
+	const latencies: number[] = []
+	let totalLatency = 0
+	let completedTurnCount = 0
+	let totalDuration = 0
+	let completedOutput = 0
+	let requestCount = 0
+	let outputTokens = 0
+	for (const turn of turns) {
+		requestCount += turn.requestCount
+		outputTokens += turn.outputTokens
+		const latency = turn.firstResponseLatencyMs ?? elapsed(turn.startedAt, turn.firstResponseAt)
+		if (latency >= 0) {
+			latencies.push(latency)
+			totalLatency += latency
+		}
+		const duration = turn.durationMs && turn.durationMs > 0 ? turn.durationMs : elapsed(turn.startedAt, turn.endedAt)
+		if (duration > 0) {
+			completedTurnCount++
+			totalDuration += duration
+			completedOutput += turn.outputTokens
+		}
+	}
+	latencies.sort((a, b) => a - b)
+	const percentile = (p: number) => latencies[Math.ceil(latencies.length * p) - 1]
 	return {
 		turnCount: turns.length,
-		firstResponseCount: firstResponses.length,
-		completedTurnCount: completedTurns.length,
-		requestCount: turns.reduce((sum, turn) => sum + turn.requestCount, 0),
+		firstResponseCount: latencies.length,
+		completedTurnCount,
+		requestCount,
 		outputTokens,
-		firstResponseAverageMs: firstResponses.length ? firstResponses.reduce((sum, value) => sum + value, 0) / firstResponses.length : undefined,
-		firstResponseP50Ms: percentile(firstResponses, 0.5),
-		firstResponseP95Ms: percentile(firstResponses, 0.95),
-		averageTurnDurationMs: completedTurns.length ? totalDuration / completedTurns.length : undefined,
-		outputTokensPerSecond: totalDuration && completedOutputTokens ? completedOutputTokens / (totalDuration / 1000) : undefined
+		firstResponseAverageMs: latencies.length ? totalLatency / latencies.length : undefined,
+		firstResponseP50Ms: percentile(0.5),
+		firstResponseP95Ms: percentile(0.95),
+		averageTurnDurationMs: completedTurnCount ? totalDuration / completedTurnCount : undefined,
+		outputTokensPerSecond: totalDuration && completedOutput ? completedOutput / (totalDuration / 1000) : undefined
 	}
 }

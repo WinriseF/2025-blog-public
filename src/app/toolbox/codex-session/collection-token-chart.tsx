@@ -1,9 +1,10 @@
 'use client'
 
-import { memo, useEffect, useMemo, useState } from 'react'
+import { memo, useMemo, useState } from 'react'
 import { RotateCcw } from 'lucide-react'
 import type { TokenTimeBucket } from '@/lib/codex-session/types'
-import { TimelineBrush, type TimelineRange } from './timeline-brush'
+import { localDateKey } from '@/lib/codex-session/collection'
+import { TimelineBrush } from './timeline-brush'
 
 const COLORS = [
 	{ key: 'freshInput', label: 'Fresh input', color: 'var(--color-brand)' },
@@ -17,13 +18,6 @@ function dateFromKey(key: string) {
 	return new Date(year, month - 1, day, 12)
 }
 
-function dateKey(date: Date) {
-	const year = date.getFullYear()
-	const month = String(date.getMonth() + 1).padStart(2, '0')
-	const day = String(date.getDate()).padStart(2, '0')
-	return `${year}-${month}-${day}`
-}
-
 function fillCalendarDays(data: TokenTimeBucket[]) {
 	if (data.length < 2) return data
 	const byDate = new Map(data.map(item => [item.key, item]))
@@ -32,7 +26,7 @@ function fillCalendarDays(data: TokenTimeBucket[]) {
 	if ((end.getTime() - cursor.getTime()) / 86_400_000 > 1095) return data
 	const result: TokenTimeBucket[] = []
 	while (cursor.getTime() <= end.getTime()) {
-		const key = dateKey(cursor)
+		const key = localDateKey(cursor)!
 		result.push(byDate.get(key) ?? { key, input: 0, freshInput: 0, cachedInput: 0, cacheWriteInput: 0, output: 0, visibleOutput: 0, reasoningOutput: 0, total: 0, sessionCount: 0, unallocated: 0 })
 		cursor.setDate(cursor.getDate() + 1)
 	}
@@ -109,57 +103,6 @@ const MainBars = memo(function MainBars({ data, maximum, labelStride }: { data: 
 	</div>
 })
 
-type RangeBrushProps = {
-	data: TokenTimeBucket[]
-	dateFrom?: string
-	dateTo?: string
-	onChange: (dateFrom?: string, dateTo?: string) => void
-}
-
-function RangeBrush({ data, dateFrom, dateTo, onChange }: RangeBrushProps) {
-	const dates = useMemo(() => data.map(item => item.key), [data])
-	const maximum = Math.max(...data.map(item => item.total), 1)
-	const initialRange = useMemo(() => {
-		const foundStart = dateFrom ? dates.findIndex(date => date >= dateFrom) : 0
-		const start = foundStart < 0 ? dates.length - 1 : foundStart
-		const last = dateTo ? dates.findLastIndex(date => date <= dateTo) : dates.length - 1
-		return { start, end: Math.min(Math.max(last + 1, start + 1), dates.length) }
-	}, [dateFrom, dateTo, dates])
-	const [range, setRangeState] = useState(initialRange)
-
-	useEffect(() => {
-		setRangeState(initialRange)
-	}, [initialRange])
-
-	const snap = ([startRatio, endRatio]: TimelineRange) => {
-		const start = Math.min(Math.max(Math.round(startRatio * dates.length), 0), dates.length - 1)
-		const end = Math.min(Math.max(Math.round(endRatio * dates.length), start + 1), dates.length)
-		return { start, end }
-	}
-	const update = (next: TimelineRange) => setRangeState(snap(next))
-	const commit = (next: TimelineRange) => {
-		const current = snap(next)
-		if (current.start === 0 && current.end === dates.length) onChange()
-		else onChange(dates[current.start], dates[current.end - 1])
-	}
-	const normalized: TimelineRange = [range.start / dates.length, range.end / dates.length]
-	const segments = data.map((item, index) => {
-		const height = Math.max((item.total / maximum) * 30, item.total ? 2 : 0)
-		return { id: item.key, x: index, width: 1, y: 34 - height, height, color: 'var(--color-brand)', opacity: 0.5 }
-	})
-	return <TimelineBrush
-		totalWidth={dates.length}
-		range={normalized}
-		segments={segments}
-		onChange={update}
-		onCommit={commit}
-		onCancel={() => setRangeState(initialRange)}
-		minimumSpan={1 / dates.length}
-		keyboardStep={1 / dates.length}
-		embedded
-	/>
-}
-
 type CollectionTokenChartProps = {
 	data: TokenTimeBucket[]
 	dateFrom?: string
@@ -197,7 +140,7 @@ export default function CollectionTokenChart({ data, dateFrom, dateTo, onRangeCh
 					</div>
 					{timeline.length > 0 && <div className='grid grid-cols-[48px_minmax(0,1fr)]'>
 						<div />
-						<RangeBrush key={timeline.length} data={timeline} dateFrom={dateFrom} dateTo={dateTo} onChange={onRangeChange} />
+						<TimelineBrush key={timeline.length} data={timeline} dateFrom={dateFrom} dateTo={dateTo} onChange={onRangeChange} />
 					</div>}
 				</div>
 			</div>

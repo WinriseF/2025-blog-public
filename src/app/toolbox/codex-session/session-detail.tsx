@@ -29,10 +29,9 @@ export function SessionDetail({ result, file, fileActions }: SessionDetailProps)
 	const [selection, setSelection] = useState<DetailSelection | null>(null)
 	const files = useMemo(() => mergeFiles(result.fileAudit), [result.fileAudit])
 	const warnings = result.diagnostics.filter(item => item.severity !== 'info').length
-	const commandCount = result.processes.reduce((total, process) => total + (process.analysis?.commands.length ?? 0), 0)
 	const tabs: Array<{ id: TabId; label: string; count?: number }> = [
 		{ id: 'activity', label: '活动', count: result.activity.metrics.requestCount },
-		{ id: 'commands', label: '命令', count: commandCount },
+		{ id: 'commands', label: '命令', count: result.commandStats.count },
 		{ id: 'files', label: '文件', count: files.length },
 		{ id: 'token', label: 'Token', count: result.tokenUsage.samples.length },
 		{ id: 'archive', label: '归档' }
@@ -74,7 +73,7 @@ export function SessionDetail({ result, file, fileActions }: SessionDetailProps)
 			<div className={selection ? 'lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(380px,0.62fr)] lg:items-start lg:gap-5' : undefined}>
 				<section className='mt-5 min-w-0'>
 					{tab === 'activity' && <TrajectoryView result={result} file={file} />}
-					{tab === 'commands' && <CommandsView processes={result.processes} sourceName={result.source.name} onSelect={setSelection} />}
+					{tab === 'commands' && <CommandsView result={result} onSelect={setSelection} />}
 					{tab === 'files' && (
 						<FilesView
 							audit={result.fileAudit}

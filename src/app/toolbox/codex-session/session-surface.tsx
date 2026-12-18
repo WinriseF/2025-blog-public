@@ -2,23 +2,13 @@
 
 import { useState, type ReactNode } from 'react'
 import { FileJson2, FolderSearch2, RotateCcw, X } from 'lucide-react'
-import type { SessionParseResult } from '@/lib/codex-session/types'
+import type { ImportProgress, DetailResult } from '@/lib/codex-session/types'
 import { formatBytes, formatCompactNumber, formatDate, formatNumber, formatPercent } from './format'
 import { MetricLabel } from './metric-help'
 
 type SessionImportProps = {
 	fileActions: ReactNode
-	progress?: {
-		currentName: string
-		bytesRead: number
-		totalBytes: number
-		records?: number
-		decoded?: number
-		completedFiles?: number
-		totalFiles?: number
-		scanning?: boolean
-		reusedFiles?: number
-	}
+	progress?: ImportProgress
 	error?: string
 	onCancel?: () => void
 }
@@ -86,18 +76,15 @@ export function SessionImport({ fileActions, progress, error, onCancel }: Sessio
 }
 
 type SessionOverviewProps = {
-	result: SessionParseResult
+	result: DetailResult
 	fileActions: ReactNode
 }
 
 export function SessionOverview({ result, fileActions }: SessionOverviewProps) {
 	const tokenTotal = result.tokenUsage.status === 'available' ? formatCompactNumber(result.tokenUsage.total?.total) : '不可用'
-	const commands = result.processes.flatMap(process => (process.analysis?.commands ?? []).map(command => ({ process, command })))
-	const auditedProcesses = [...new Map(commands.map(item => [item.process.id, item.process])).values()]
-	const successful = auditedProcesses.filter(process => process.status === 'completed').length
-	const failed = auditedProcesses.filter(process => process.status === 'failed' || process.status === 'interrupted').length
+	const { count, successful, failed } = result.commandStats
 	const stats: Array<{ label: string; value: string; help?: string }> = [
-		{ label: '关键命令', value: formatNumber(commands.length) },
+		{ label: '关键命令', value: formatNumber(count) },
 		{ label: '成功批次', value: formatNumber(successful) },
 		{ label: '失败 / 中断批次', value: formatNumber(failed) },
 		{ label: '读取文件', value: formatNumber(result.fileAudit.reads.length) },

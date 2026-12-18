@@ -3,7 +3,8 @@
 import { useDeferredValue, useMemo, useState } from 'react'
 import { Code2, Container, Download, FileText, GitBranch, Hammer, Network, Package, Search, Settings2, Terminal, X } from 'lucide-react'
 import { SelectMenu, type SelectMenuOption } from '@/components/ui/select-menu'
-import type { CommandCategory, ParsedCommand, ProcessRun } from '@/lib/codex-session/types'
+import { downloadBlob } from '@/lib/download-blob'
+import type { CommandCategory, ParsedCommand, ProcessRun, DetailResult } from '@/lib/codex-session/types'
 import type { DetailSelection } from './detail-panel'
 import { batchStatusLabel, categoryLabels, commandContexts, compactText, executionLabel, formatNumber } from './format'
 import { VirtualList } from './virtual-list'
@@ -58,25 +59,19 @@ function matchesFilter(row: CommandRow, filter: CommandFilter) {
 
 function exportCommands(processes: ProcessRun[], sourceName: string) {
 	const content = [...processes].sort((left, right) => left.sequence - right.sequence).map(process => process.command.trim()).filter(Boolean).join('\n\n')
-	const url = URL.createObjectURL(new Blob([content], { type: 'text/plain;charset=utf-8' }))
-	const anchor = document.createElement('a')
-	anchor.href = url
-	anchor.download = `${sourceName.replace(/\.jsonl$/i, '') || 'codex-session'}.commands.txt`
-	anchor.hidden = true
-	document.body.append(anchor)
-	anchor.click()
-	anchor.remove()
-	window.setTimeout(() => URL.revokeObjectURL(url), 0)
+	const name = sourceName.replace(/\.jsonl$/i, '') || 'codex-session'
+	downloadBlob(new Blob([content], { type: 'text/plain;charset=utf-8' }), name + '.commands.txt')
 }
 
-export function CommandsView({ processes, sourceName, onSelect }: { processes: ProcessRun[]; sourceName: string; onSelect: (selection: DetailSelection) => void }) {
+export function CommandsView({ result, onSelect }: { result: DetailResult; onSelect: (selection: DetailSelection) => void }) {
+	const { processes, commandStats } = result
+	const { count, successful, failed } = commandStats
 	const [query, setQuery] = useState('')
 	const [filter, setFilter] = useState<CommandFilter>('all')
 	const [signatureFilter, setSignatureFilter] = useState('')
 	const deferredQuery = useDeferredValue(query.trim().toLowerCase())
 	const allRows = useMemo<CommandRow[]>(() => processes.flatMap(process => (process.analysis?.commands ?? [])
 		.map(command => ({ id: command.id, process, command, signature: commandSignature(command) }))), [processes])
-	const auditedProcesses = useMemo(() => [...new Map(allRows.map(row => [row.process.id, row.process])).values()], [allRows])
 	const signatureCounts = useMemo(() => {
 		const counts = new Map<string, number>()
 		for (const row of allRows) counts.set(row.signature, (counts.get(row.signature) ?? 0) + 1)
@@ -92,15 +87,12 @@ export function CommandsView({ processes, sourceName, onSelect }: { processes: P
 	}), [allRows, deferredQuery, filter, signatureFilter])
 	const visibleProcesses = useMemo(() => new Set(items.map(row => row.process.id)).size, [items])
 	const visibleBatchLabel = filter === 'failed' ? '失败 / 中断批次' : filter === 'unknown' ? '结果未知批次' : '执行批次'
-	const successful = auditedProcesses.filter(process => process.status === 'completed').length
-	const failed = auditedProcesses.filter(process => process.status === 'failed' || process.status === 'interrupted').length
-	const unknown = auditedProcesses.length - successful - failed
 	const stats = [
-		['关键命令', allRows.length],
-		['执行批次', auditedProcesses.length],
+		['关键命令', count],
+		['执行批次', processes.length],
 		['成功批次', successful],
 		['失败 / 中断批次', failed],
-		['结果未知批次', unknown]
+		['结果未知批次', processes.length - successful - failed]
 	] as const
 
 	return (
@@ -132,7 +124,7 @@ export function CommandsView({ processes, sourceName, onSelect }: { processes: P
 					{query && <button type='button' onClick={() => setQuery('')} aria-label='清除命令搜索' className='text-secondary hover:text-primary'><X size={14} /></button>}
 				</label>
 				<SelectMenu value={filter} options={COMMAND_FILTER_OPTIONS} onChange={setFilter} ariaLabel='筛选命令' className='min-w-40' />
-				<button type='button' disabled={!processes.length} onClick={() => exportCommands(processes, sourceName)} title='按执行顺序导出整个 Session 的原始命令，不受当前筛选影响' className='hover:border-brand/45 hover:text-brand flex min-h-10 shrink-0 items-center gap-2 rounded-lg border border-border bg-background/25 px-3 text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-40'>
+				<button type='button' disabled={!processes.length} onClick={() => exportCommands(processes, result.source.name)} title='按执行顺序导出整个 Session 的原始命令，不受当前筛选影响' className='hover:border-brand/45 hover:text-brand flex min-h-10 shrink-0 items-center gap-2 rounded-lg border border-border bg-background/25 px-3 text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-40'>
 					<Download size={14} />导出全部命令
 				</button>
 			</div>

@@ -1,25 +1,20 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { ParserWorkerResponse, SessionBatchResult, SessionBatchSource, SessionCollectionFilters, ParserWorkerRequest } from '@/lib/codex-session/types'
+import type {
+	ImportProgress,
+	ParserWorkerResponse,
+	SessionBatchResult,
+	SessionBatchSource,
+	SessionCollectionFilters,
+	ParserWorkerRequest
+} from '@/lib/codex-session/types'
 import { walkFiles, mapLimited, yieldToPage, type LocalEntry, type LocalFile } from '@/lib/local-files/source'
 import { isSessionLog } from '@/lib/codex-session/sdk'
 
-export type CollectionProgress = {
-	completedFiles: number
-	totalFiles: number
-	currentName: string
-	bytesRead: number
-	totalBytes: number
-	records: number
-	scanning?: boolean
-	reusedFiles?: number
-	decoded?: number
-}
-
 type CollectionState =
 	| { status: 'idle' }
-	| { status: 'parsing'; progress: CollectionProgress }
+	| { status: 'parsing'; progress: ImportProgress }
 	| { status: 'success'; result: SessionBatchResult; ignoredFiles: number }
 	| { status: 'error'; message: string }
 
@@ -50,7 +45,7 @@ export function useSessionCollection(filters: SessionCollectionFilters) {
 		operation.current = controller
 		const signal = controller.signal
 		filesRef.current.clear()
-		const scanning: CollectionProgress = {
+		const scanning: ImportProgress = {
 			completedFiles: 0,
 			totalFiles: 0,
 			currentName: '正在扫描目录…',
@@ -59,7 +54,7 @@ export function useSessionCollection(filters: SessionCollectionFilters) {
 			records: 0,
 			scanning: true
 		}
-		const report = (progress: CollectionProgress) => {
+		const report = (progress: ImportProgress) => {
 			if (!signal.aborted) setState({ status: 'parsing', progress })
 		}
 		report(scanning)
@@ -124,9 +119,10 @@ export function useSessionCollection(filters: SessionCollectionFilters) {
 					setState(prev => (prev.status === 'success' ? { ...prev, result: { ...prev.result, view: response.view } } : prev))
 				} else if (response.type === 'error') fail(response.message)
 			}
+			worker.onmessageerror = () => fail('无法读取目录分析结果')
 			worker.onerror = event => fail(`解析 Worker 运行失败：${event.message || '未知错误'}`)
 			// Each job owns a fresh worker; aborting the job ignores all of its later messages.
-			worker.postMessage({ type: 'parse-batch', id: 1, sources, cacheId } satisfies ParserWorkerRequest)
+			worker.postMessage({ type: 'parse-batch', sources, cacheId } satisfies ParserWorkerRequest)
 		} catch (error) {
 			fail(error instanceof Error ? error.message : '目录读取失败')
 		}
