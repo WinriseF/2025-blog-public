@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
-import type { TraceReply, TraceTask } from '@/lib/codex-session/trajectory-reader'
-import type { TraceEvent } from '@/lib/codex-session/types'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { commandSources, type TraceReply, type TraceTask } from '@/lib/codex-session/trajectory-reader'
+import { downloadBlob } from '@/lib/download-blob'
+import type { ToolActivity, TraceEvent } from '@/lib/codex-session/types'
 
 function read(task: TraceTask, receive: (reply: TraceReply) => void) {
 	let worker: Worker | undefined
@@ -19,6 +20,29 @@ function read(task: TraceTask, receive: (reply: TraceReply) => void) {
 		fail()
 	}
 	return () => worker?.terminate()
+}
+
+export function useCommandExport(file: File, original: File, tools: ToolActivity[]) {
+	const commands = useMemo(() => commandSources(tools), [tools])
+	const [busy, setBusy] = useState(false)
+	const [error, setError] = useState('')
+	const stop = useRef<() => void>(undefined)
+	useEffect(() => () => stop.current?.(), [file])
+
+	function download() {
+		if (busy || !commands.length) return
+		setBusy(true)
+		setError('')
+		stop.current = read({ file, original, commands }, reply => {
+			setBusy(false)
+			if ('error' in reply) setError(reply.error)
+			if ('commands' in reply) {
+				const name = file.name.replace(/\.jsonl$/i, '') || 'codex-session'
+				downloadBlob(reply.commands, name + '.commands.txt')
+			}
+		})
+	}
+	return { download, busy, error, disabled: busy || !commands.length }
 }
 
 export function useInspection(file: File, event: TraceEvent) {

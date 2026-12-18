@@ -5,7 +5,25 @@ import { join } from 'node:path'
 import { chromium, baseUrl } from '../database/browser-helpers.mjs'
 
 const log = readFileSync('tests/codex-session/fixtures/basic-rollout.jsonl', 'utf8').replace('echo hello', 'git status; git diff')
+const mixed = log
+	.trim()
+	.split('\n')
+	.map(line => {
+		const row = JSON.parse(line)
+		if (row.payload.type === 'custom_tool_call') {
+			row.payload.input = "await tools.exec_command({cmd:'cat src/a.ts'}); " + row.payload.input + " await tools.exec_command({cmd:'rg hello src'});"
+		}
+		return JSON.stringify(row)
+	})
+	.join('\n')
 const zipped = gzipSync(log)
+const readOnlyLog =
+	log.replace('git status; git diff', 'cat src/a.ts') +
+	'\n' +
+	JSON.stringify({
+		type: 'response_item',
+		payload: { type: 'function_call', call_id: 'lost', name: 'write_stdin', arguments: '{"session_id":123,"chars":""}' }
+	})
 const browser = await chromium.launch({ channel: 'chrome' })
 try {
 	const page = await browser.newPage({ viewport: { width: 1360, height: 1000 }, reducedMotion: 'reduce' })
@@ -24,21 +42,22 @@ try {
 	await page.goto(baseUrl + '/toolbox/codex-session')
 	assert.equal(assets.size, 0)
 	const total = await page.evaluate(
-		async ({ log, gz }) => {
+		async ({ log, mixed, gz }) => {
 			const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('sessions', { create: true })
 			let sum = 0
 			for (let i = 0; i < 12; i++) {
 				const name = 'session-' + i + '.jsonl' + (i === 0 ? '.gz' : '')
 				const handle = await dir.getFileHandle(name, { create: true })
 				const stream = await handle.createWritable()
-				const body = log.replaceAll('demo', i % 2 === 0 ? 'alpha' : 'beta').replaceAll('2026-01-02', '2026-01-' + String(i + 1).padStart(2, '0'))
+				const raw = i === 4 ? mixed : log
+				const body = raw.replaceAll('demo', i % 2 === 0 ? 'alpha' : 'beta').replaceAll('2026-01-02', '2026-01-' + String(i + 1).padStart(2, '0'))
 				await stream.write(i === 0 ? new Uint8Array(gz) : body + ' '.repeat(i === 4 ? 1024 ** 2 : i * 8192))
 				await stream.close()
 				sum += (await handle.getFile()).size
 			}
 			return sum
 		},
-		{ log, gz: [...zipped] }
+		{ log, mixed, gz: [...zipped] }
 	)
 	const button = name => page.getByRole('button', { name, exact: true })
 	const menu = name => page.getByRole('combobox', { name, exact: true })
@@ -79,7 +98,7 @@ try {
 	await page.getByRole('button', { name: /^命令\s*2$/ }).click()
 	await page.getByPlaceholder('搜索 git、pnpm build、用途、命令或目录').fill('no matches')
 	const [download] = await Promise.all([page.waitForEvent('download'), button('导出全部命令').click()])
-	assert.equal(readFileSync(await download.path(), 'utf8'), 'git status; git diff')
+	assert.equal(readFileSync(await download.path(), 'utf8'), 'cat src/a.ts\n\ngit status; git diff\n\nrg hello src')
 	await button('返回时间线').click()
 	await page.getByText('1 个 Session · 1.0 MiB', { exact: true }).waitFor()
 	await choose('筛选文件大小', '≥ 100 MiB')
@@ -124,28 +143,53 @@ try {
 			await stream.write(new Uint8Array(bytes))
 			await stream.close()
 		},
-		[...zstdCompressSync(log)]
+		[...zstdCompressSync(readOnlyLog)]
 	)
+	// Damage an unchanged entry. Refresh must recover it in the same pass.
+	const cache = damage =>
+		page.evaluate(async damage => {
+			const db = await new Promise((resolve, reject) => {
+				const request = indexedDB.open('toolbox-local-files')
+				request.onsuccess = () => resolve(request.result)
+				request.onerror = () => reject(request.error)
+			})
+			try {
+				return await new Promise((resolve, reject) => {
+					const tx = db.transaction('session-summaries', 'readwrite')
+					const store = tx.objectStore('session-summaries')
+					const request = store.getAll()
+					request.onsuccess = () => {
+						if (!damage) return
+						const row = request.result.find(r => r.path.endsWith('session-2.jsonl'))
+						delete row.summary.card.source
+						store.put(row)
+					}
+					tx.oncomplete = () => resolve(request.result.filter(r => r.summary.card.source).length)
+					tx.onabort = () => reject(tx.error)
+				})
+			} finally {
+				db.close()
+			}
+		}, damage)
+	assert.equal(await cache(true), 11)
 	await button('刷新').click()
 	await page.getByText(/^13 个 Session ·/).waitFor()
 	assert.ok(assets.has('zstd.wasm'))
 	assert.ok((await storage.innerText()).includes('2.0 MiB'))
-	await page.waitForFunction(async () => {
-		const db = await new Promise((resolve, reject) => {
-			const request = indexedDB.open('toolbox-local-files')
-			request.onsuccess = () => resolve(request.result)
-			request.onerror = () => reject(request.error)
-		})
-		try {
-			return await new Promise((resolve, reject) => {
-				const request = db.transaction('session-summaries').objectStore('session-summaries').count()
-				request.onsuccess = () => resolve(request.result === 13)
-				request.onerror = () => reject(request.error)
-			})
-		} finally {
-			db.close()
-		}
-	})
+	assert.equal(await cache(false), 13)
+	const diagnostics = page.locator('summary').filter({ hasText: '解析诊断' })
+	await diagnostics.filter({ hasText: '1 份文件' }).waitFor()
+	await choose('筛选文件大小', '≥ 1 MiB')
+	await page.getByText(/^1 个 Session ·/).waitFor()
+	await diagnostics.waitFor({ state: 'detached' })
+	await button('清除筛选').click()
+	await page.getByTitle('new.jsonl.zst', { exact: true }).click()
+	await diagnostics.click()
+	await page.getByText('未关联到原任务的续接调用 · 1').waitFor()
+	await page.getByRole('button', { name: /^命令\s*0$/ }).click()
+	const [readDownload] = await Promise.all([page.waitForEvent('download'), button('导出全部命令').click()])
+	assert.equal(readDownload.suggestedFilename(), 'new.commands.txt')
+	assert.equal(readFileSync(await readDownload.path(), 'utf8'), 'cat src/a.ts')
 	assert.deepEqual(errors, [])
 	console.log('Session storage OK')
 } finally {

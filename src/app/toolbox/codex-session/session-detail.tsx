@@ -1,10 +1,10 @@
 'use client'
 
 import { useMemo, useState, type ReactNode } from 'react'
-import { AlertTriangle } from 'lucide-react'
 import { motion, useReducedMotion } from 'motion/react'
 import { INIT_DELAY } from '@/consts'
 import type { DetailResult } from '@/lib/codex-session/types'
+import { ParseDiagnostics } from './parse-diagnostics'
 import { CommandsView } from './commands-view'
 import { TrajectoryView } from './trajectory/trajectory-view'
 import { ArchiveView } from './archive/archive-view'
@@ -19,16 +19,16 @@ type TabId = 'activity' | 'commands' | 'files' | 'token' | 'archive'
 type SessionDetailProps = {
 	result: DetailResult
 	file: File
+	original: File
 	fileActions: ReactNode
 }
 
-export function SessionDetail({ result, file, fileActions }: SessionDetailProps) {
+export function SessionDetail({ result, file, original, fileActions }: SessionDetailProps) {
 	const shouldReduceMotion = useReducedMotion()
 	const [tab, setTab] = useState<TabId>('activity')
 	const [archiveOpened, setArchiveOpened] = useState(false)
 	const [selection, setSelection] = useState<DetailSelection | null>(null)
 	const files = useMemo(() => mergeFiles(result.fileAudit), [result.fileAudit])
-	const warnings = result.diagnostics.filter(item => item.severity !== 'info').length
 	const tabs: Array<{ id: TabId; label: string; count?: number }> = [
 		{ id: 'activity', label: '活动', count: result.activity.metrics.requestCount },
 		{ id: 'commands', label: '命令', count: result.commandStats.count },
@@ -45,12 +45,7 @@ export function SessionDetail({ result, file, fileActions }: SessionDetailProps)
 			className='max-sm:px-4'>
 			<SessionOverview result={result} fileActions={fileActions} />
 
-			{warnings > 0 && (
-				<div className='mt-4 flex items-start gap-2 border-l-2 border-amber-400 bg-amber-400/5 px-3 py-2 text-xs text-amber-700'>
-					<AlertTriangle size={15} className='mt-0.5 shrink-0' />
-					<span>解析时发现 {warnings} 个需要注意的问题；无法确认的内容没有计入关键命令或文件修改。</span>
-				</div>
-			)}
+			<ParseDiagnostics result={result} />
 
 			<nav className='border-border mt-6 flex gap-1 overflow-x-auto border-b' aria-label='Session 审计视图'>
 				{tabs.map(item => (
@@ -73,7 +68,7 @@ export function SessionDetail({ result, file, fileActions }: SessionDetailProps)
 			<div className={selection ? 'lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(380px,0.62fr)] lg:items-start lg:gap-5' : undefined}>
 				<section className='mt-5 min-w-0'>
 					{tab === 'activity' && <TrajectoryView result={result} file={file} />}
-					{tab === 'commands' && <CommandsView result={result} onSelect={setSelection} />}
+					{tab === 'commands' && <CommandsView file={file} original={original} result={result} onSelect={setSelection} />}
 					{tab === 'files' && (
 						<FilesView
 							audit={result.fileAudit}

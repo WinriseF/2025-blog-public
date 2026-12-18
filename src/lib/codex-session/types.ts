@@ -1,9 +1,11 @@
 import type { SessionOrder, TimelineFile, TimelineMetrics } from '@winrisef/codex-session'
-import type { ApiCostEstimate, PerformanceMetrics, SessionSource, SessionTokenUsage, SessionParseResult } from '@winrisef/codex-session/audit'
+import type { ApiCostEstimate, PerformanceMetrics, SessionSource, SessionTokenUsage, SessionParseResult, parseDetail } from '@winrisef/codex-session/audit'
 import type { CollectionView } from './collection'
 
 export type * from '@winrisef/codex-session/audit'
+export type ParseCoverage = Awaited<ReturnType<typeof parseDetail>>['coverage']
 export type DetailResult = SessionParseResult & {
+	coverage: ParseCoverage
 	cost?: ApiCostEstimate
 	performanceMetrics: PerformanceMetrics
 	commandStats: { count: number; successful: number; failed: number }
@@ -20,6 +22,7 @@ export type SessionSummary = {
 	scope: SessionTokenUsage['scope']
 	requestCount: number
 	warningCount: number
+	coverage: ParseCoverage
 }
 export type CachedSession = { card: SessionSummary; entry: TimelineFile }
 export type SessionBatchFailure = { key: string; name: string; relativePath?: string; message: string }

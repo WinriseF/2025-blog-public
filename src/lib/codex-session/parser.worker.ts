@@ -2,7 +2,7 @@ import { summarizePerformance } from './performance'
 import priceCatalog from '@/config/codex-api-pricing.json'
 import { loadSummaries, saveSummaries } from '@/lib/local-files/storage'
 import { loadAudit, loadSession, sessionError } from './sdk'
-import { queryCollection, sessionCard, type Timeline } from './collection'
+import { queryCollection, restoreCard, sessionCard, type Timeline } from './collection'
 import type { CachedSession, ParserWorkerRequest, ParserWorkerResponse, SessionBatchFailure, SessionSummary } from './types'
 
 let timeline: Timeline | undefined
@@ -28,7 +28,7 @@ self.onmessage = async ({ data }: MessageEvent<ParserWorkerRequest>) => {
 			const onProgress = (bytesRead: number) => {
 				if (shouldReport()) post({ type: 'progress', bytesRead })
 			}
-			const { result, snapshot } = await parseDetail(data.file, { onProgress })
+			const { result, snapshot, coverage } = await parseDetail(data.file, { onProgress })
 			const cost = estimateApiCost(result.tokenUsage, priceCatalog, result.meta.models.length === 1 ? result.meta.model : undefined)
 			const commandStats = { count: 0, successful: 0, failed: 0 }
 			for (const process of result.processes) {
@@ -37,7 +37,7 @@ self.onmessage = async ({ data }: MessageEvent<ParserWorkerRequest>) => {
 				if (process.status === 'failed' || process.status === 'interrupted') commandStats.failed++
 			}
 			const performanceMetrics = summarizePerformance(result.performance.turns)
-			post({ type: 'success', result: { ...result, cost, commandStats, performanceMetrics }, snapshot })
+			post({ type: 'success', result: { ...result, coverage, cost, commandStats, performanceMetrics }, snapshot })
 			return
 		}
 
@@ -77,17 +77,9 @@ self.onmessage = async ({ data }: MessageEvent<ParserWorkerRequest>) => {
 				onProgress(0)
 				const hit = cached?.get(key)
 				cached?.delete(key)
-				let card: SessionSummary | undefined
-				if (hit?.entry?.id === key && hit.entry.size === file.size && hit.card?.key === key && hit.card.source.lastModified === file.lastModified) {
-					try {
-						db.put(hit.entry)
-						card = hit.card
-						reusedFiles++
-					} catch {
-						// A stale or invalid cached entry must not hide a readable file.
-					}
-				}
-				if (!card) {
+				let card = restoreCard(db, source, hit)
+				if (card) reusedFiles++
+				else {
 					const analysis = await db.analyze(file, { onProgress }).catch(async error => {
 						if (!handle || error?.code !== 'INPUT_READ') throw error
 						const latest = await handle.getFile()

@@ -1,4 +1,5 @@
-import { analyze } from './fixtures'
+import { commandInput, commandSources } from '../../src/lib/codex-session/trajectory-reader'
+import { call, analyze } from './fixtures'
 import { analyzeDetail, inspectTrace, searchTrace } from '@winrisef/codex-session/audit'
 import { readFileSync } from 'node:fs'
 import { expect, it } from 'vitest'
@@ -153,4 +154,29 @@ it('attaches one usage sample to an assistant even if its mirrored message arriv
 	expect(trajectory.map(e => e.kind)).toEqual(['context', 'assistant'])
 	expect(trajectory[1].refs.map(ref => ref.line)).toEqual([3, 2, 4])
 	expect(trajectory[1].step?.outputTokens).toBe(1)
+})
+
+it('命令导出只读取调用记录，保留顺序、重复命令及直接参数，不重复解包同一行', async () => {
+	const { file, activity } = await parse([
+		user('前置中文🌊'),
+		{ type: 'response_item', payload: { type: 'function_call_output', call_id: 'a', output: 'not a command' } },
+		call('a', 'exec_command', { cmd: 'cat a.ts' }),
+		{
+			type: 'response_item',
+			payload: {
+				type: 'custom_tool_call',
+				call_id: 'b',
+				name: 'exec',
+				input: "await tools.exec_command({cmd:'rg 中文'}); await tools.exec_command({cmd:'git diff'})"
+			}
+		},
+		call('c', 'shell_command', { command: 'cat a.ts' }),
+		call('d', 'write_stdin', { session_id: 42, chars: 'do not export' }),
+		{ type: 'response_item', payload: { type: 'local_shell_call', call_id: 'e', action: { type: 'exec', command: ['cat', 'file name.txt'] } } }
+	])
+	const refs = commandSources(activity.tools.toReversed())
+	expect(refs.map(r => r.line)).toEqual([3, 4, 5, 7])
+	const input = commandInput(file, refs)
+	const { result } = await analyzeDetail(input, { shell: false })
+	expect(result.processes.map(p => p.command)).toEqual(['cat a.ts', 'rg 中文', 'git diff', 'cat a.ts', 'cat "file name.txt"'])
 })

@@ -99,6 +99,7 @@ export function CodexSessionTool() {
 				key={`${detail.state.result.meta.id ?? detail.state.file.name}-${detail.state.file.lastModified}`}
 				result={detail.state.result}
 				file={detail.state.file}
+				original={detail.state.original}
 				fileActions={fileActions(
 					<LocalButton onClick={leaveDetail} className={backToTimeline ? 'hover:text-brand' : 'hover:border-rose-400/50 hover:text-rose-500'}>
 						{backToTimeline ? <ArrowLeft size={14} /> : <Trash2 size={14} />} {backToTimeline ? '返回时间线' : '清空'}

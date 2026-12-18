@@ -9,6 +9,7 @@ import type { SessionBatchFailure, SessionCollectionFilters, SessionSummary } fr
 import CollectionTokenChart from './collection-token-chart'
 import { formatCompactNumber, formatDurationMs, formatNumber, formatPercent } from './format'
 import { MetricLabel } from './metric-help'
+import { ParseDiagnostics } from './parse-diagnostics'
 import { PerformanceStats } from './performance-stats'
 import ProjectChart from './project-token-chart'
 import { StorageStats } from './storage-stats'
@@ -89,6 +90,7 @@ export function CollectionDashboard({ view, sessions, failures, ignoredFiles, on
 				<StorageStats storage={storage} onSelect={onSelect} />
 			</header>
 
+			<ParseDiagnostics sessions={storage.ordered} />
 			{(issueCount > 0 || analytics.unallocatedTokens > 0 || partialToolTiming) && <div className='mt-4 border-l-2 border-amber-400 bg-amber-400/5 px-4 py-3 text-xs leading-5 text-amber-700'>
 				<div className='flex items-start gap-2'><AlertTriangle size={15} className='mt-0.5 shrink-0' /><div>
 					{analytics.unallocatedTokens > 0 && <p>其中 {formatNumber(analytics.unallocatedTokens)} Token 缺少模型步骤级细分，已按 Session 的结束时间和最终项目计入分布。</p>}

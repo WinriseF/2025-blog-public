@@ -6,7 +6,7 @@ import type { ParserWorkerRequest, ParserWorkerResponse, DetailResult, ImportPro
 type ParserState =
 	| { status: 'idle' }
 	| { status: 'parsing'; progress: ImportProgress }
-	| { status: 'success'; file: File; result: DetailResult }
+	| { status: 'success'; file: File; original: File; result: DetailResult }
 	| { status: 'error'; message: string }
 
 export function useSessionParser() {
@@ -38,7 +38,7 @@ export function useSessionParser() {
 			worker.onmessage = ({ data }: MessageEvent<ParserWorkerResponse>) => {
 				if (active.current !== worker) return
 				if (data.type === 'progress') progress(data.bytesRead)
-				if (data.type === 'success') finish({ status: 'success', file: data.snapshot, result: data.result })
+				if (data.type === 'success') finish({ status: 'success', file: data.snapshot, original: file, result: data.result })
 				if (data.type === 'error') finish({ status: 'error', message: data.message })
 			}
 			worker.onerror = event => finish({ status: 'error', message: event.message || '解析 Worker 运行失败' })

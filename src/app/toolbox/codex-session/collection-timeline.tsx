@@ -4,6 +4,7 @@ import { localDateKey, projectLabel } from '@/lib/codex-session/collection'
 import { largeFileBytes, MiB, type SessionOrder, type StorageMetrics } from '@/lib/codex-session/storage'
 import type { SessionSummary } from '@/lib/codex-session/types'
 import { formatBytes, formatCompactNumber, formatDate, formatNumber, formatPercent, formatShare } from './format'
+import { hasCoverageGaps } from './parse-diagnostics'
 import { VirtualList } from './virtual-list'
 
 const orderOptions = [
@@ -114,6 +115,7 @@ export function CollectionTimeline({ storage, order, onOrder, onSelect }: Timeli
 										<span>推理 {formatPercent(activity.reasoningShareOfOutput)}</span>
 										<span>工具步骤 {formatPercent(activity.toolRequestRate)}</span>
 										{session.scope === 'possibly-inherited' && <span className='text-amber-600'>fork / subagent</span>}
+										{hasCoverageGaps(session.coverage) && <span className='text-amber-600'>解析受限</span>}
 										{session.warningCount > 0 && <span className='text-rose-500'>{session.warningCount} 个警告</span>}
 									</div>
 								</div>

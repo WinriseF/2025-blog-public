@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs'
 import { expect, it } from 'vitest'
 import { analyzeDetail } from '@winrisef/codex-session/audit'
-import { timelineFile } from '@winrisef/codex-session'
+import { createTimeline, timelineFile } from '@winrisef/codex-session'
 import { analyze } from './fixtures'
-import { sessionCard } from '../../src/lib/codex-session/collection'
+import { restoreCard, sessionCard } from '../../src/lib/codex-session/collection'
 
 it('keeps summary statistics, late call associations and byte references without retaining log bodies', async () => {
 	const fixture = readFileSync(new URL('./fixtures/basic-rollout.jsonl', import.meta.url), 'utf8')
@@ -51,4 +51,27 @@ it('日志详情和目录汇总对同一批工具、乱序返回及文本耗时�
 	expect(summary.activity).toMatchObject(Object.fromEntries(Object.entries(detail.activity.metrics).map(([key, value]) => [key, value ?? null])))
 	expect(summary.activity).toMatchObject({ logicalToolCallCount: 3, toolExecutionCount: 2, toolDurationMs: 700 })
 	expect(summary.requests[0]).toMatchObject({ toolCallCount: 3, toolExecutionCount: 2, toolDurationMs: detail.activity.requests[0].toolDurationMs })
+})
+
+it('only restores complete cached cards and never inserts a rejected entry into the timeline', async () => {
+	const db = await createTimeline()
+	try {
+		const file = new File([readFileSync(new URL('./fixtures/basic-rollout.jsonl', import.meta.url))], 'a.jsonl')
+		const source = { file, key: 'a' }
+		const analysis = await db.analyze(file)
+		const entry = timelineFile(source.key, analysis)
+		const card = sessionCard(source, entry, analysis)
+		for (const path of ['source', 'meta', 'activity', 'coverage', 'projectKeys']) {
+			const damaged = structuredClone(card)
+			Reflect.deleteProperty(damaged, path)
+			expect(restoreCard(db, source, { card: damaged, entry })).toBeUndefined()
+		}
+		expect(restoreCard(db, source, { card, entry: { ...entry, samples: [] } })).toBeUndefined()
+		expect(restoreCard(db, source, { card, entry: { ...entry, size: 0 } })).toBeUndefined()
+		expect(db.query({}).sourceIds).toEqual([])
+		expect(restoreCard(db, source, { card, entry })).toEqual(card)
+		expect(db.query({}).sourceIds).toEqual(['a'])
+	} finally {
+		db.dispose()
+	}
 })
