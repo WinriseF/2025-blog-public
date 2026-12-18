@@ -1,5 +1,6 @@
 'use client'
 
+import { toast } from 'sonner'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type {
 	ImportProgress,
@@ -29,6 +30,7 @@ export function useSessionCollection(filters: SessionCollectionFilters) {
 		operation.current?.abort()
 		operation.current = null
 		resident.current = null
+		filesRef.current.clear()
 		query.current = 0
 	}, [])
 
@@ -44,7 +46,6 @@ export function useSessionCollection(filters: SessionCollectionFilters) {
 		const controller = new AbortController()
 		operation.current = controller
 		const signal = controller.signal
-		filesRef.current.clear()
 		const scanning: ImportProgress = {
 			completedFiles: 0,
 			totalFiles: 0,
@@ -75,13 +76,13 @@ export function useSessionCollection(filters: SessionCollectionFilters) {
 						const snapshot = await file.getFile()
 						if (signal.aborted) return
 						filesRef.current.set(path, file)
-						sources.push({ key: path, file: snapshot, handle: file.handle, relativePath: path })
+						sources.push({ key: path, file: snapshot, handle: file.handle })
 					} catch (error) {
-						failures.push({ key: path, name: file.name, relativePath: path, message: error instanceof Error ? error.message : '文件读取失败' })
+						failures.push({ key: path, message: error instanceof Error ? error.message : '文件读取失败' })
 					}
 				})
 				batch.length = 0
-				report({ ...scanning, totalFiles: filesRef.current.size + failures.length })
+				report({ ...scanning, totalFiles: sources.length + failures.length })
 				await yieldToPage()
 			}
 			for await (const entry of walkFiles(source, signal)) {
@@ -95,26 +96,33 @@ export function useSessionCollection(filters: SessionCollectionFilters) {
 			if (batch.length) await flush()
 			if (signal.aborted) return
 			const totalFiles = sources.length + failures.length
-			if (!totalFiles) return fail('没有找到可解析的 JSONL 文件')
-			const completed = failures.length
-			const totalBytes = sources.reduce((total, item) => total + item.file.size, 0)
+			if (!totalFiles) {
+				if (!ignoredFiles) return fail('未读到任何文件。文件夹可能为空，或浏览器限制了访问。请直接拖入 sessions 文件夹。')
+				return fail(`已扫描 ${ignoredFiles} 个文件，未发现支持的日志格式。请拖入 sessions 文件夹或其中的日期文件夹。`)
+			}
 			const worker = new Worker(new URL('../../../lib/codex-session/parser.worker.ts', import.meta.url), { type: 'module' })
 			resident.current = worker
 			signal.addEventListener('abort', () => worker.terminate(), { once: true })
 			report({
-				completedFiles: completed,
+				completedFiles: failures.length,
 				totalFiles,
-				currentName: sources[0]?.relativePath ?? '正在载入摘要…',
+				currentName: sources[0]?.key ?? '正在载入摘要…',
 				bytesRead: 0,
-				totalBytes,
+				totalBytes: sources.reduce((total, item) => total + item.file.size, 0),
 				records: 0
 			})
 			worker.onmessage = (event: MessageEvent<ParserWorkerResponse>) => {
 				const response = event.data
 				if (signal.aborted) return
-				if (response.type === 'batch-progress') report({ ...response, completedFiles: completed + response.completedFiles, totalFiles })
+				if (response.type === 'batch-progress') report({ ...response, completedFiles: failures.length + response.completedFiles, totalFiles })
 				else if (response.type === 'batch-success') {
-					setState({ status: 'success', result: { ...response.result, failures: [...failures, ...response.result.failures] }, ignoredFiles })
+					const failed = [...failures, ...response.result.failures]
+					if (failed.length) {
+						const message = `${failed.length} 个文件导入失败，可在导入明细中查看原因。`
+						if (response.result.sessions.length) toast.warning(message)
+						else toast.error(message)
+					}
+					setState({ status: 'success', result: { ...response.result, failures: failed }, ignoredFiles })
 				} else if (response.type === 'view' && response.id === query.current) {
 					setState(prev => (prev.status === 'success' ? { ...prev, result: { ...prev.result, view: response.view } } : prev))
 				} else if (response.type === 'error') fail(response.message)
@@ -130,7 +138,6 @@ export function useSessionCollection(filters: SessionCollectionFilters) {
 
 	function clear() {
 		stop()
-		filesRef.current.clear()
 		setState({ status: 'idle' })
 	}
 	const fileFor = (key: string) => filesRef.current.get(key)?.getFile()

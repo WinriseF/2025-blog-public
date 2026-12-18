@@ -1,3 +1,4 @@
+import { toast } from 'sonner'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { downloadBlob } from '@/lib/download-blob'
 import type { SessionCompressionRecord as Entry, SessionCompressionRuleId as Rule, SessionParseResult } from '@/lib/codex-session/types'
@@ -24,7 +25,11 @@ export function useArchive(file: File, result: SessionParseResult) {
 	const [prepared, setPrepared] = useState<Prepared>()
 	const [verified, setVerified] = useState<Verified>()
 	const [preview, setPreview] = useState<Preview>()
-	const [error, setError] = useState('')
+	const [failed, setFailed] = useState(false)
+	const fail = useCallback((message: string) => {
+		setFailed(true)
+		toast.error(message)
+	}, [])
 	const [busy, setBusy] = useState('正在分析')
 	const [progress, setProgress] = useState(0)
 	const rows = scan?.rows ?? []
@@ -35,16 +40,16 @@ export function useArchive(file: File, result: SessionParseResult) {
 		const id = ++channel.current
 		if (isPreview) setPreview(undefined)
 		else {
-			setError('')
+			setFailed(false)
 			setBusy(task.type === 'scan' ? '正在分析' : task.type === 'prepare' ? '计算体积' : task.type === 'verify' ? '重新解析并检查' : '正在生成')
 		}
 		try {
 			worker.current?.postMessage({ task, id } satisfies ArchiveRequest)
 		} catch {
 			setBusy('')
-			setError('无法发送归档请求')
+			fail('无法发送归档请求')
 		}
-	}, [])
+	}, [fail])
 	useEffect(() => {
 		setProgress(0)
 		setData(undefined)
@@ -55,14 +60,14 @@ export function useArchive(file: File, result: SessionParseResult) {
 		try {
 			current = new Worker(new URL('../../../../lib/codex-session/archive/archive.worker.ts', import.meta.url), { type: 'module' })
 		} catch {
-			setError('无法启动归档处理器')
+			fail('无法启动归档处理器')
 			setBusy('')
 			return
 		}
 		worker.current = current
 		current.onerror = () => {
 			setBusy('')
-			setError('归档处理失败，请重新分析')
+			fail('归档处理失败，请重新分析')
 		}
 		current.onmessage = ({ data }: MessageEvent<ArchiveResponse>) => {
 			const { reply, id } = data
@@ -92,7 +97,7 @@ export function useArchive(file: File, result: SessionParseResult) {
 					downloadBlob(reply.blob, name + reply.suffix)
 					break
 				case 'error':
-					setError(reply.message)
+					fail(reply.message)
 					break
 			}
 		}
@@ -101,7 +106,7 @@ export function useArchive(file: File, result: SessionParseResult) {
 			worker.current = null
 			current.terminate()
 		}
-	}, [file, name, reload, run])
+	}, [file, name, reload, run, fail])
 	useEffect(() => {
 		if (!draft) return
 		const timer = setTimeout(() => run({ type: 'prepare', edits: draft }), 90)
@@ -115,7 +120,7 @@ export function useArchive(file: File, result: SessionParseResult) {
 		setVerified(undefined)
 		setPreview(undefined)
 		setBusy('计算体积')
-		setError('')
+		setFailed(false)
 		setDraft(next)
 	}
 	function preset(preset: Preset) {
@@ -173,7 +178,7 @@ export function useArchive(file: File, result: SessionParseResult) {
 		verified,
 		preview,
 		progress,
-		error,
+		failed,
 		busy,
 		run,
 		preset,
@@ -186,7 +191,7 @@ export function useArchive(file: File, result: SessionParseResult) {
 			active.current++
 			worker.current?.postMessage({ id: active.current, task: { type: 'cancel' } } satisfies ArchiveRequest)
 			setBusy('')
-			if (!scan) setError('已取消分析')
+			if (!scan) toast.info('已取消分析')
 		},
 		reset: () => setReload(n => n + 1),
 		dismiss: () => setVerified(undefined),

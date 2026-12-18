@@ -23,7 +23,7 @@ const presets = [
 
 export function ArchiveView({ file, result, active }: { file: File; result: SessionParseResult; active: boolean }) {
 	const archive = useArchive(file, result)
-	const { scan, rows, draft, prepared, busy, error, run } = archive
+	const { scan, rows, draft, prepared, busy, failed, run } = archive
 	const [raw, setRaw] = useState(false)
 	const [filter, setFilter] = useState('')
 	const [showRules, setShowRules] = useState(false)
@@ -82,11 +82,8 @@ export function ArchiveView({ file, result, active }: { file: File; result: Sess
 	if (!stats || !scan || !draft)
 		return (
 			<section className={css.placeholder}>
-				{error ? (
-					<>
-						<p>{error}</p>
-						<button onClick={archive.reset}>重新分析</button>
-					</>
+				{!busy ? (
+					<button onClick={archive.reset}>重新分析</button>
 				) : (
 					<>
 						<LoaderCircle className='animate-spin' size={20} />
@@ -110,7 +107,7 @@ export function ArchiveView({ file, result, active }: { file: File; result: Sess
 					<div className={css.size}>
 						<span>{formatBytes(file.size)}</span>
 						<ArrowRight size={17} />
-						<strong>{prepared ? formatBytes(prepared.blob.size) : '计算中…'}</strong>
+						<strong>{prepared ? formatBytes(prepared.blob.size) : busy ? '计算中…' : '—'}</strong>
 						{prepared && (
 							<b className={saved < 0 ? css.warning : css.good}>
 								{saved < 0 ? '增加' : '节省'} {formatBytes(Math.abs(saved))} · {progressRatio(Math.abs(saved), file.size).toFixed(1)}%
@@ -118,6 +115,7 @@ export function ArchiveView({ file, result, active }: { file: File; result: Sess
 						)}
 					</div>
 					<div className={css.export}>
+						{failed && <button onClick={archive.reset}>重新分析</button>}
 						{busy && busy !== '计算体积' && <button onClick={archive.cancel}>取消</button>}
 						<label>
 							<input type='checkbox' checked={gzip} onChange={e => setGzip(e.target.checked)} /> Gzip
@@ -208,11 +206,6 @@ export function ArchiveView({ file, result, active }: { file: File; result: Sess
 					</div>
 				)}
 			</div>
-			{error && (
-				<p role='alert' className={css.warning}>
-					{error} <button onClick={archive.reset}>重新分析</button>
-				</p>
-			)}
 			<div className={css.filters}>
 				<button aria-pressed={!raw} onClick={() => setRaw(false)}>
 					执行轨迹

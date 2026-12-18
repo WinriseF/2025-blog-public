@@ -120,15 +120,17 @@ function fromLegacy(entry: FileSystemEntry): LocalEntry {
 
 type DropItem = DataTransferItem & { getAsFileSystemHandle?: () => Promise<LocalHandle | null> }
 
-export async function readDrop(transfer: DataTransfer, input: InputMode = 'mixed'): Promise<LocalEntry | null> {
+export async function readDrop(transfer: DataTransfer, input: InputMode = 'mixed', directoryMode: 'handle' | 'entry' = 'handle'): Promise<LocalEntry | null> {
 	// All handles, legacy entries and File snapshots must be captured in the drop event's synchronous turn.
 	const files = Array.from(transfer.files)
 	const items = Array.from(transfer.items).filter(item => item.kind === 'file')
 	const captured = (
 		await Promise.all(
 			items.map(async item => {
-				const pending = (item as DropItem).getAsFileSystemHandle?.()
 				const legacy = item.webkitGetAsEntry?.()
+				// A dropped directory entry supports read-only imports without requesting a persistent handle.
+				if (directoryMode === 'entry' && legacy?.isDirectory) return fromLegacy(legacy)
+				const pending = (item as DropItem).getAsFileSystemHandle?.()
 				const file = item.getAsFile()
 				const handle = await pending?.catch(() => null)
 				return handle ? fromHandle(handle) : legacy ? fromLegacy(legacy) : file

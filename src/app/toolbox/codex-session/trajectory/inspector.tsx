@@ -36,7 +36,7 @@ const tabLabels = { overview: '概览', input: '输入', output: '输出', raw: 
 type InspectorTab = keyof typeof tabLabels
 
 export function Inspector({ file, event, audit, close }: { file: File; event: TraceEvent; audit: FileAudit; close: () => void }) {
-	const { data, error } = useInspection(file, event)
+	const { data, loading } = useInspection(file, event)
 	const [tab, setTab] = useState<InspectorTab>('overview')
 	const [change, setChange] = useState<FileChange>()
 	const { step, tool } = event
@@ -72,8 +72,7 @@ export function Inspector({ file, event, audit, close }: { file: File; event: Tr
 				)}
 			</nav>
 			<div className={css.inside} key={tab}>
-				{error && <p role='alert'>{error}</p>}
-				{!data && !error && <p>正在读取记录…</p>}
+				{loading && <p>正在读取记录…</p>}
 				{tab === 'overview' && (
 					<>
 						<p className='text-secondary mb-3 text-xs'>

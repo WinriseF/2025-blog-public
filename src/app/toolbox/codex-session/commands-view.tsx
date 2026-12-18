@@ -123,7 +123,6 @@ export function CommandsView({ file, original, result, onSelect }: { file: File;
 					<Download size={14} />{exporter.busy ? '正在导出…' : '导出全部命令'}
 				</button>
 			</div>
-			{exporter.error && <p role='alert' className='mb-2 text-xs text-rose-500'>{exporter.error}</p>}
 			<p className='text-secondary mb-3 text-[11px]'>当前显示 <span className='font-semibold text-primary'>{formatNumber(items.length)}</span> 条关键命令，来自 <span className='font-semibold text-primary'>{formatNumber(visibleProcesses)}</span> 个{visibleBatchLabel}</p>
 
 			<VirtualList

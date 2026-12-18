@@ -132,7 +132,7 @@ export function useLocalFiles<T extends LocalTool>(
 			if (!event.dataTransfer.types.includes('Files')) return
 			event.preventDefault()
 			void run(async signal => {
-				const source = await readDrop(event.dataTransfer, input)
+				const source = await readDrop(event.dataTransfer, input, tool === 'codex-session' ? 'entry' : 'handle')
 				if (!source) throw new Error('没有可读取的文件或目录')
 				await open({ source }, 'select', signal)
 			})

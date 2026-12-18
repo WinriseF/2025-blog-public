@@ -1,6 +1,5 @@
 'use client'
 
-import { AlertTriangle } from 'lucide-react'
 import type { SessionActivity } from '@/lib/codex-session/types'
 import { formatDurationMs, formatNumber, formatPercent, toolCategoryColors, toolCategoryLabels } from './format'
 import { MetricLabel } from './metric-help'
@@ -46,13 +45,6 @@ export function ActivityStats({ activity }: { activity: SessionActivity }) {
 					</div>
 				))}
 			</div>
-
-			{metrics.toolExecutionCount > 0 && metrics.toolTimeCoverage !== undefined && metrics.toolTimeCoverage < 0.8 && (
-				<div className='flex items-start gap-2 border-l-2 border-amber-400 bg-amber-400/5 px-4 py-3 text-xs leading-5 text-amber-700'>
-					<AlertTriangle size={15} className='mt-0.5 shrink-0' />
-					<span>只有 {formatPercent(metrics.toolTimeCoverage)} 的工具执行批次具有可靠耗时；墙钟占比只统计已确认区间，不能视为完整成本。</span>
-				</div>
-			)}
 
 			<section className='grid gap-4 lg:grid-cols-2'>
 				<div className='border-border border-y px-3 py-4'>

@@ -1,3 +1,4 @@
+import { toast } from 'sonner'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { commandSources, type TraceReply, type TraceTask } from '@/lib/codex-session/trajectory-reader'
 import { downloadBlob } from '@/lib/download-blob'
@@ -7,6 +8,7 @@ function read(task: TraceTask, receive: (reply: TraceReply) => void) {
 	let worker: Worker | undefined
 	const finish = (reply: TraceReply) => {
 		worker?.terminate()
+		if ('error' in reply) toast.error(reply.error)
 		receive(reply)
 	}
 	const fail = () => finish({ error: '无法启动 Session 读取器' })
@@ -25,24 +27,21 @@ function read(task: TraceTask, receive: (reply: TraceReply) => void) {
 export function useCommandExport(file: File, original: File, tools: ToolActivity[]) {
 	const commands = useMemo(() => commandSources(tools), [tools])
 	const [busy, setBusy] = useState(false)
-	const [error, setError] = useState('')
 	const stop = useRef<() => void>(undefined)
 	useEffect(() => () => stop.current?.(), [file])
 
 	function download() {
 		if (busy || !commands.length) return
 		setBusy(true)
-		setError('')
 		stop.current = read({ file, original, commands }, reply => {
 			setBusy(false)
-			if ('error' in reply) setError(reply.error)
 			if ('commands' in reply) {
 				const name = file.name.replace(/\.jsonl$/i, '') || 'codex-session'
 				downloadBlob(reply.commands, name + '.commands.txt')
 			}
 		})
 	}
-	return { download, busy, error, disabled: busy || !commands.length }
+	return { download, busy, disabled: busy || !commands.length }
 }
 
 export function useInspection(file: File, event: TraceEvent) {
@@ -50,7 +49,7 @@ export function useInspection(file: File, event: TraceEvent) {
 	useEffect(() => read({ file, event }, setReply), [file, event])
 	return {
 		data: reply && 'inspection' in reply ? reply.inspection : undefined,
-		error: reply && 'error' in reply ? reply.error : undefined
+		loading: !reply
 	}
 }
 
@@ -86,5 +85,9 @@ export function useSearch(file: File, query: string) {
 		}, 280)
 		return () => clearTimeout(timer)
 	}, [file, query])
-	return match?.file === file && match.query === query ? match : undefined
+	const result = match?.file === file && match.query === query ? match : undefined
+	useEffect(() => {
+		if (result?.error) toast.error(result.error)
+	}, [result])
+	return result
 }

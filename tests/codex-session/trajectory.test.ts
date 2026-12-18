@@ -180,3 +180,19 @@ it('命令导出只读取调用记录，保留顺序、重复命令及直接参�
 	const { result } = await analyzeDetail(input, { shell: false })
 	expect(result.processes.map(p => p.command)).toEqual(['cat a.ts', 'rg 中文', 'git diff', 'cat a.ts', 'cat "file name.txt"'])
 })
+
+it('命令导出保留跨记录辅助函数定义与覆盖，忽略普通消息和命令返回', async () => {
+	const exec = (call_id: string, input: string) => ({ type: 'response_item', payload: { type: 'custom_tool_call', name: 'exec', call_id, input } })
+	const { file, activity } = await parse([
+		exec('define', "store('run','v=>tools.exec_command({cmd:v})')"),
+		user('不导出'),
+		exec('first', "eval(load('run'))('git status')"),
+		exec('update', "store('run',`v=>tools.exec_command({cmd:'cat '+v})`)"),
+		exec('second', "eval(load('run'))('a.ts')"),
+		exec('end', "text('done')")
+	])
+	const refs = commandSources(activity.tools)
+	expect(refs.map(r => r.line)).toEqual([1, 3, 4, 5])
+	const { result } = await analyzeDetail(commandInput(file, refs), { shell: false })
+	expect(result.processes.map(p => p.command)).toEqual(['git status', 'cat a.ts'])
+})

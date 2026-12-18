@@ -1,6 +1,6 @@
 import type { TraceIndex } from '@winrisef/codex-session/audit'
 import { commandInput, type TraceTask, type TraceReply } from './trajectory-reader'
-import { loadAudit, sessionError } from './sdk'
+import { isCompressedLog, loadAudit, sessionError } from './sdk'
 
 // One search Worker per immutable snapshot. Reuse a bounded index across edits.
 let index: Promise<TraceIndex | undefined> | undefined
@@ -23,7 +23,7 @@ self.onmessage = async ({ data }: MessageEvent<TraceTask>) => {
 				// Reuse the File selected at import, never reopen a potentially changed path.
 				if (error?.code !== 'INPUT_READ' && error?.name !== 'NotReadableError') throw error
 				const { original, commands } = data
-				const input = /\.(gz|zst)$/i.test(original.name) ? original : commandInput(original, commands)
+				const input = isCompressedLog(original.name) ? original : commandInput(original, commands)
 				return sdk.analyzeDetail(input, options)
 			})
 			const commands = result.processes

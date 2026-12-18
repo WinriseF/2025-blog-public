@@ -12,7 +12,6 @@ export type DetailResult = SessionParseResult & {
 }
 export type SessionSummary = {
 	key: string
-	relativePath?: string
 	source: SessionSource
 	primary: string
 	projectKeys: string[]
@@ -25,9 +24,10 @@ export type SessionSummary = {
 	coverage: ParseCoverage
 }
 export type CachedSession = { card: SessionSummary; entry: TimelineFile }
-export type SessionBatchFailure = { key: string; name: string; relativePath?: string; message: string }
+export type SessionBatchFailure = { key: string; message: string }
 export type SessionBatchResult = { sessions: SessionSummary[]; failures: SessionBatchFailure[]; view: CollectionView }
-export type SessionBatchSource = { key: string; file: File; handle?: FileSystemFileHandle; relativePath?: string }
+// The relative path uniquely identifies a file throughout scanning, caching and drill-down.
+export type SessionBatchSource = { key: string; file: File; handle?: FileSystemFileHandle }
 export type SessionCollectionFilters = {
 	fileSize?: number | 'underMiB'
 	order?: SessionOrder

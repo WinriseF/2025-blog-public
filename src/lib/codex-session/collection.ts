@@ -1,5 +1,5 @@
-import type { TimelineAnalysis, TimelineFile, TimelineFilter, createTimeline } from '@winrisef/codex-session'
-import type { CachedSession, SessionBatchSource, SessionCollectionFilters, SessionSummary } from './types'
+import type { TimelineFileReport, TimelineFile, TimelineFilter, createTimeline } from '@winrisef/codex-session'
+import type { CachedSession, ParseCoverage, SessionBatchSource, SessionCollectionFilters, SessionSummary } from './types'
 import { MiB } from './storage'
 
 export type Timeline = Awaited<ReturnType<typeof createTimeline>>
@@ -23,40 +23,40 @@ export function localDateKey(timestamp?: string | Date) {
 	return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-')
 }
 
+export const emptyCoverage: ParseCoverage = { opaqueExecs: 0, partialExecs: 0, unlinkedContinuations: 0, unlinkedResults: 0, truncatedFields: 0 }
+export const coverageKeys = Object.keys(emptyCoverage) as (keyof ParseCoverage)[]
+
 // Keep steps and turns in the Worker. Only this card is needed for the virtual list.
-export function sessionCard(
-	source: SessionBatchSource,
-	entry: TimelineFile,
-	{ summary, activity, truncatedFields, opaqueExecs, unlinkedContinuations, unlinkedResults }: TimelineAnalysis
-): SessionSummary {
-	const { file, key, relativePath } = source
-	const projects = new Set([normalizeProjectKey(entry.cwd)])
-	const counts = new Map<string, number>()
+export function sessionCard(source: SessionBatchSource, entry: TimelineFile, report: TimelineFileReport): SessionSummary {
+	const { lineCount, recordCount, scope, stepCount, warningCount, reasoningShareOfOutput, toolRequestRate } = report
+	const coverage = { ...emptyCoverage }
+	for (const key of coverageKeys) coverage[key] = report[key]
+	const { file, key } = source
 	let primary = normalizeProjectKey(entry.cwd)
+	const projects = new Map([[primary, 0]])
 	const models = new Set(entry.models)
 	for (const step of entry.samples) {
 		if (step.model) models.add(step.model)
+		if (!step.cwd || step.cwd === entry.cwd) continue
 		const project = normalizeProjectKey(step.cwd)
-		projects.add(project)
-		if (project === UNKNOWN_PROJECT || entry.cwd) continue
-		const count = (counts.get(project) ?? 0) + 1
-		counts.set(project, count)
-		if (count > (counts.get(primary) ?? 0)) primary = project
+		if (project === UNKNOWN_PROJECT) continue
+		const count = (projects.get(project) ?? 0) + 1
+		projects.set(project, count)
+		if (!entry.cwd && count > (projects.get(primary) ?? 0)) primary = project
 	}
 	if (projects.size > 1) projects.delete(UNKNOWN_PROJECT)
 	return {
 		key,
-		relativePath,
 		primary,
-		projectKeys: [...projects],
-		source: { name: file.name, lastModified: file.lastModified, size: file.size, lineCount: summary.lineCount, recordCount: summary.recordCount },
+		projectKeys: [...projects.keys()],
+		source: { name: file.name, lastModified: file.lastModified, size: file.size, lineCount, recordCount },
 		meta: { startedAt: entry.startedAt ?? undefined, endedAt: entry.endedAt ?? undefined, model: entry.model ?? undefined, models: [...models] },
 		tokens: entry.total ?? undefined,
-		scope: summary.tokenUsage.scope,
-		requestCount: activity.requestCount,
-		warningCount: summary.diagnostics.warningCount ?? summary.diagnostics.count,
-		coverage: { truncatedFields, opaqueExecs, unlinkedContinuations, unlinkedResults },
-		activity: { reasoningShareOfOutput: activity.reasoningShareOfOutput ?? undefined, toolRequestRate: activity.toolRequestRate ?? undefined }
+		scope,
+		requestCount: stepCount,
+		warningCount,
+		coverage,
+		activity: { reasoningShareOfOutput: reasoningShareOfOutput ?? undefined, toolRequestRate: toolRequestRate ?? undefined }
 	}
 }
 
@@ -67,28 +67,17 @@ function strings(value: unknown) {
 const isCount = (value: number) => Number.isSafeInteger(value) && value >= 0
 
 // Validate the display card before mutating the resident index. The SDK validates the timeline entry on put.
-export function restoreCard(db: Timeline, { key, file, relativePath }: SessionBatchSource, hit?: CachedSession) {
+export function restoreCard(db: Timeline, { key, file }: SessionBatchSource, hit?: CachedSession) {
 	const card = hit?.card
 	const entry = hit?.entry
-	if (!card || !entry || card.key !== key || entry.id !== key || entry.size !== file.size || card.relativePath !== relativePath) return
+	if (!card || !entry || card.key !== key || entry.id !== key || entry.size !== file.size) return
 	const { source, meta, activity, coverage } = card
 	if (!source || source.name !== file.name || source.size !== file.size || source.lastModified !== file.lastModified) return
 	if (!meta || !activity || !coverage || !strings(meta.models) || !strings(card.projectKeys) || typeof card.primary !== 'string') return
 	if (![meta.model, meta.startedAt, meta.endedAt].every(value => value === undefined || typeof value === 'string')) return
 	if (![activity.reasoningShareOfOutput, activity.toolRequestRate, card.tokens].every(value => value === undefined || Number.isFinite(value))) return
-	if (
-		![
-			source.lineCount,
-			source.recordCount,
-			card.warningCount,
-			card.requestCount,
-			coverage.truncatedFields,
-			coverage.opaqueExecs,
-			coverage.unlinkedContinuations,
-			coverage.unlinkedResults
-		].every(isCount)
-	)
-		return
+	if (![source.lineCount, source.recordCount, card.warningCount, card.requestCount].every(isCount)) return
+	if (!coverageKeys.every(field => isCount(coverage[field]))) return
 	if (card.requestCount !== entry.samples?.length || card.tokens !== (entry.total ?? undefined)) return
 	try {
 		db.put(entry)

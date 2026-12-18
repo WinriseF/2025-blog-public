@@ -197,7 +197,7 @@ export function TraceExplorer({ result, file, metrics, filter, onMatches, target
 				{current && inspector(current, () => setSelected(undefined))}
 			</div>
 			<footer title='单击色块查看详情，拖选聚焦，滚轮缩放，右键拖动平移，双击恢复全览'>
-				{found?.error || (focus ? '选中 ' + focus.size + ' 条记录' : weighted ? (metrics ? '体积分布' : '耗时 · 已压缩空档') : '事件顺序')}
+				{focus ? '选中 ' + focus.size + ' 条记录' : weighted ? (metrics ? '体积分布' : '耗时 · 已压缩空档') : '事件顺序'}
 				{footer ?? (
 					<>
 						<span>

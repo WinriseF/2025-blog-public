@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs'
 import { expect, it } from 'vitest'
 import { analyzeDetail } from '@winrisef/codex-session/audit'
-import { createTimeline, timelineFile } from '@winrisef/codex-session'
+import { createTimeline } from '@winrisef/codex-session'
 import { analyze } from './fixtures'
-import { restoreCard, sessionCard } from '../../src/lib/codex-session/collection'
+import { importSessions } from '../../src/lib/codex-session/import-sessions'
+import { restoreCard } from '../../src/lib/codex-session/collection'
 
 it('keeps summary statistics, late call associations and byte references without retaining log bodies', async () => {
 	const fixture = readFileSync(new URL('./fixtures/basic-rollout.jsonl', import.meta.url), 'utf8')
@@ -20,8 +21,11 @@ it('keeps summary statistics, late call associations and byte references without
 	const body = records.map((record, i) => JSON.stringify({ timestamp: new Date(1700000000000 + i * 1000).toISOString(), ...record })).join('\r\n')
 	const file = new File(['\ufeff', fixture.trimEnd(), '\r\n\r\nbroken\n', body], 'summary.jsonl')
 	const analysis = await analyze(file)
-	const entry = timelineFile('s', analysis)
-	const card = sessionCard({ key: 's', file }, entry, analysis)
+	const db = await createTimeline()
+	const {
+		changed: [{ card, entry }]
+	} = await importSessions(db, [{ key: 's', file }], new Map(), () => {})
+	db.dispose()
 	const detail = (await analyzeDetail(file, { shell: false })).result
 	expect(card.source).toEqual(detail.source)
 	expect(analysis.summary.invalidRecords).toBe(1)
@@ -58,9 +62,13 @@ it('only restores complete cached cards and never inserts a rejected entry into 
 	try {
 		const file = new File([readFileSync(new URL('./fixtures/basic-rollout.jsonl', import.meta.url))], 'a.jsonl')
 		const source = { file, key: 'a' }
-		const analysis = await db.analyze(file)
-		const entry = timelineFile(source.key, analysis)
-		const card = sessionCard(source, entry, analysis)
+		const {
+			changed: [{ card, entry }]
+		} = await importSessions(db, [source], new Map(), () => {})
+		db.clear()
+		const legacy = structuredClone(card)
+		Reflect.deleteProperty(legacy.coverage, 'partialExecs')
+		expect(restoreCard(db, source, { card: legacy, entry })).toBeUndefined()
 		for (const path of ['source', 'meta', 'activity', 'coverage', 'projectKeys']) {
 			const damaged = structuredClone(card)
 			Reflect.deleteProperty(damaged, path)
@@ -71,6 +79,49 @@ it('only restores complete cached cards and never inserts a rejected entry into 
 		expect(db.query({}).sourceIds).toEqual([])
 		expect(restoreCard(db, source, { card, entry })).toEqual(card)
 		expect(db.query({}).sourceIds).toEqual(['a'])
+	} finally {
+		db.dispose()
+	}
+})
+
+it('并行导入复用未变文件，单独重试写入中的文件，失败文件不影响其他摘要', async () => {
+	const db = await createTimeline()
+	try {
+		const raw = readFileSync(new URL('./fixtures/basic-rollout.jsonl', import.meta.url))
+		const cached = { key: 'cached', file: new File([raw], 'cached.jsonl') }
+		const first = await importSessions(db, [cached], new Map(), () => {})
+		db.clear()
+		const latest = new File([raw], 'live.jsonl', { lastModified: 2 })
+		let retried = 0
+		const live = {
+			key: 'live',
+			file: new File([raw], 'live.jsonl', { lastModified: 1 }),
+			handle: {
+				getFile: async () => {
+					retried++
+					return latest
+				}
+			} as FileSystemFileHandle
+		}
+		Object.defineProperty(live.file, 'stream', {
+			value: () => {
+				throw new Error('unreadable')
+			}
+		})
+		const invalid = { key: 'bad', file: new File(['!'], 'bad.jsonl') }
+		const sizes: number[] = []
+		const { sessions, failures, changed } = await importSessions(db, [cached, invalid, live], new Map([['cached', first.changed[0]]]), p => {
+			expect(p.reusedFiles).toBe(1)
+			sizes.push(p.bytesRead)
+		})
+		expect(retried).toBe(1)
+		expect(failures.map(f => f.key)).toEqual(['bad'])
+		expect(changed.map(c => c.card.key)).toEqual(['live'])
+		expect(changed[0].card.source.lastModified).toBe(2)
+		expect(sessions).toHaveLength(2)
+		expect(db.query().storage.totalBytes).toBe(raw.length * 2)
+		expect(sizes).toEqual([...sizes].sort((a, b) => a - b))
+		expect(sizes.at(-1)).toBe(raw.length * 2 + 1)
 	} finally {
 		db.dispose()
 	}

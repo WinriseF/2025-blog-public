@@ -78,11 +78,10 @@ export function CollectionTimeline({ storage, order, onOrder, onSelect }: Timeli
 				getKey={session => session.key}
 				empty='当前筛选范围内没有 Session'
 				renderItem={(session, index) => {
-					const { meta, source, activity } = session
+					const { meta, activity, key: path } = session
 					const day = localDateKey(meta.startedAt)
 					const showDay = !chronological || !index || day !== localDateKey(timeline[index - 1].meta.startedAt)
 					const tokens = session.tokens
-					const path = session.relativePath ?? source.name
 					return (
 						<div className='border-border grid grid-cols-[108px_minmax(0,1fr)] border-b max-sm:grid-cols-1'>
 							<div className='text-secondary flex flex-col gap-1 px-3 py-4 text-xs whitespace-nowrap'>

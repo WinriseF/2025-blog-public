@@ -17,8 +17,11 @@ const mixed = log
 	})
 	.join('\n')
 const zipped = gzipSync(log)
+const exec = (call_id, input) => JSON.stringify({type: 'response_item', payload: {type: 'custom_tool_call', name: 'exec', call_id, input}})
 const readOnlyLog =
 	log.replace('git status; git diff', 'cat src/a.ts') +
+	'\n' + exec('define', "store('read', `name => tools.read_file({path:'${load('missing')}'+name})`)") +
+	'\n' + exec('use', "eval(load('read'))('demo.md')") +
 	'\n' +
 	JSON.stringify({
 		type: 'response_item',
@@ -41,9 +44,28 @@ try {
 	})
 	await page.goto(baseUrl + '/toolbox/codex-session')
 	assert.equal(assets.size, 0)
+	const button = name => page.getByRole('button', { name, exact: true })
+	await page.getByText('将 sessions 文件夹拖到这里').waitFor()
+	await page.getByText(String.raw`%USERPROFILE%\.codex\sessions`, { exact: true }).waitFor()
+	await page.getByText('~/.codex/sessions', { exact: true }).waitFor()
+	await page.evaluate(async () => {
+		await (await navigator.storage.getDirectory()).getDirectoryHandle('sessions', { create: true })
+	})
+	await button('选择目录').click()
+	const errorsToast = page.locator('[data-sonner-toaster][data-x-position="right"][data-y-position="bottom"] [data-sonner-toast][data-type="error"]')
+	await errorsToast.filter({ hasText: '未读到任何文件' }).waitFor()
+	await page.evaluate(async () => {
+		const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('sessions')
+		await dir.getFileHandle('notes.txt', { create: true })
+	})
+	await button('刷新').click()
+	await errorsToast.filter({ hasText: '已扫描 1 个文件，未发现支持的日志格式' }).waitFor()
+	assert.equal(assets.size, 0)
+	assert.equal(await page.locator('section [role=alert]').count(), 0)
 	const total = await page.evaluate(
 		async ({ log, mixed, gz }) => {
-			const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('sessions', { create: true })
+			const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('sessions')
+			await dir.removeEntry('notes.txt')
 			let sum = 0
 			for (let i = 0; i < 12; i++) {
 				const name = 'session-' + i + '.jsonl' + (i === 0 ? '.gz' : '')
@@ -51,7 +73,7 @@ try {
 				const stream = await handle.createWritable()
 				const raw = i === 4 ? mixed : log
 				const body = raw.replaceAll('demo', i % 2 === 0 ? 'alpha' : 'beta').replaceAll('2026-01-02', '2026-01-' + String(i + 1).padStart(2, '0'))
-				await stream.write(i === 0 ? new Uint8Array(gz) : body + ' '.repeat(i === 4 ? 1024 ** 2 : i * 8192))
+				await stream.write(i === 0 ? new Uint8Array(gz) : body + ' '.repeat(i === 4 ? 1024 ** 2 : 768 * 1024 + i * 512))
 				await stream.close()
 				sum += (await handle.getFile()).size
 			}
@@ -59,9 +81,9 @@ try {
 		},
 		{ log, mixed, gz: [...zipped] }
 	)
-	const button = name => page.getByRole('button', { name, exact: true })
 	const menu = name => page.getByRole('combobox', { name, exact: true })
 	const choose = async (name, label) => {
+		await menu(name).evaluate(element => element.scrollIntoView({ block: 'center', behavior: 'instant' }))
 		await menu(name).click()
 		await page.getByRole('option', { name: label, exact: true }).click()
 	}
@@ -69,6 +91,9 @@ try {
 	const storage = page.getByRole('region', { name: '文件存储' })
 	await storage.waitFor()
 	assert.ok(assets.has('session.wasm'))
+	assert.ok(assets.has('timeline-batch.js'))
+	const parallel = await page.evaluate(() => navigator.hardwareConcurrency > 2 && (navigator.deviceMemory ?? 8) > 4)
+	if (parallel) assert.ok(assets.has('timeline-worker.js'), 'Expected the parallel timeline helper for an import over 8 MiB')
 	assert.ok(!assets.has('zstd.wasm') && !assets.has('images.wasm'))
 	assert.ok((await storage.innerText()).includes((total / 1024 ** 2).toFixed(1) + ' MiB'))
 	await button('展开存储分析').click()
@@ -179,6 +204,9 @@ try {
 	assert.equal(await cache(false), 13)
 	const diagnostics = page.locator('summary').filter({ hasText: '解析诊断' })
 	await diagnostics.filter({ hasText: '1 份文件' }).waitFor()
+	await diagnostics.click()
+	await page.getByText('已识别工具但部分参数未知的 exec 记录 · 1').waitFor()
+	await diagnostics.click()
 	await choose('筛选文件大小', '≥ 1 MiB')
 	await page.getByText(/^1 个 Session ·/).waitFor()
 	await diagnostics.waitFor({ state: 'detached' })
@@ -186,6 +214,7 @@ try {
 	await page.getByTitle('new.jsonl.zst', { exact: true }).click()
 	await diagnostics.click()
 	await page.getByText('未关联到原任务的续接调用 · 1').waitFor()
+	await page.getByText('已识别工具但部分参数未知的 exec 记录 · 1').waitFor()
 	await page.getByRole('button', { name: /^命令\s*0$/ }).click()
 	const [readDownload] = await Promise.all([page.waitForEvent('download'), button('导出全部命令').click()])
 	assert.equal(readDownload.suggestedFilename(), 'new.commands.txt')

@@ -105,7 +105,7 @@ function StorageDetails({ storage, onSelect }: Props) {
 						type='button'
 						onClick={() => onSelect(session)}
 						className='hover:text-brand flex w-full items-center gap-2 py-1 text-left tabular-nums'
-						title={'打开 ' + (session.relativePath ?? session.source.name)}>
+						title={'打开 ' + session.key}>
 						<span className='text-secondary w-5 shrink-0'>{i + 1}</span>
 						<span className='min-w-0 flex-1'>
 							<span className='block truncate'>{projectLabel(session.primary)}</span>

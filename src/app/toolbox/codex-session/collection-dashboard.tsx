@@ -1,11 +1,10 @@
 'use client'
 
 import { useMemo, type ReactNode } from 'react'
-import { AlertTriangle } from 'lucide-react'
 import { SelectMenu } from '@/components/ui/select-menu'
-import { type CollectionView, projectLabel } from '@/lib/codex-session/collection'
+import { projectLabel } from '@/lib/codex-session/collection'
 import { MiB, storageView } from '@/lib/codex-session/storage'
-import type { SessionBatchFailure, SessionCollectionFilters, SessionSummary } from '@/lib/codex-session/types'
+import type { SessionBatchResult, SessionCollectionFilters, SessionSummary } from '@/lib/codex-session/types'
 import CollectionTokenChart from './collection-token-chart'
 import { formatCompactNumber, formatDurationMs, formatNumber, formatPercent } from './format'
 import { MetricLabel } from './metric-help'
@@ -22,10 +21,7 @@ const sizeOptions = [
 	...[1, 10, 50, 100, 250, 500, 1024].map(n => ({ value: String(n * MiB), label: n === 1024 ? '≥ 1 GiB' : '≥ ' + n + ' MiB' }))
 ]
 
-type CollectionDashboardProps = {
-	view: CollectionView
-	sessions: SessionSummary[]
-	failures: SessionBatchFailure[]
+type CollectionDashboardProps = SessionBatchResult & {
 	ignoredFiles: number
 	onSelect: (session: SessionSummary) => void
 	fileActions: ReactNode
@@ -91,14 +87,17 @@ export function CollectionDashboard({ view, sessions, failures, ignoredFiles, on
 			</header>
 
 			<ParseDiagnostics sessions={storage.ordered} />
-			{(issueCount > 0 || analytics.unallocatedTokens > 0 || partialToolTiming) && <div className='mt-4 border-l-2 border-amber-400 bg-amber-400/5 px-4 py-3 text-xs leading-5 text-amber-700'>
-				<div className='flex items-start gap-2'><AlertTriangle size={15} className='mt-0.5 shrink-0' /><div>
-					{analytics.unallocatedTokens > 0 && <p>其中 {formatNumber(analytics.unallocatedTokens)} Token 缺少模型步骤级细分，已按 Session 的结束时间和最终项目计入分布。</p>}
-					{partialToolTiming && <p>工具耗时覆盖率为 {formatPercent(analytics.activity.toolTimeCoverage)}；工具耗时 / 步骤墙钟只统计能够确认时间区间的执行批次。</p>}
-					{issueCount > 0 && <p>{failures.length} 个文件失败、{ignoredFiles} 个非 JSONL 文件被忽略。</p>}
-				</div></div>
-				{failures.length > 0 && <details className='mt-2 pl-6'><summary className='cursor-pointer'>查看失败文件</summary><ul className='mt-2 space-y-1 font-mono text-[11px]'>{failures.map(file => <li key={file.key}>{file.relativePath ?? file.name}：{file.message}</li>)}</ul></details>}
-			</div>}
+			{issueCount > 0 && (
+				<details className='text-secondary mt-3 text-xs leading-5'>
+					<summary className='cursor-pointer'>导入明细 · 成功 {sessions.length} · 失败 {failures.length} · 忽略 {ignoredFiles}</summary>
+					{ignoredFiles > 0 && <p>已忽略 {ignoredFiles} 个非日志文件。</p>}
+					<ul className='mt-1 space-y-1 break-all font-mono'>
+						{failures.map(file => <li key={file.key}>{file.key}：{file.message}</li>)}
+					</ul>
+				</details>
+			)}
+			{analytics.unallocatedTokens > 0 && <p className='text-secondary mt-3 text-xs'>{formatNumber(analytics.unallocatedTokens)} Token 缺少模型步骤级细分，已按 Session 的结束时间和最终项目计入分布。</p>}
+			{partialToolTiming && <p className='text-secondary mt-3 text-xs'>工具耗时覆盖率为 {formatPercent(analytics.activity.toolTimeCoverage)}，仅统计能确认时间区间的执行批次。</p>}
 
 			<section className='mt-6 grid items-start gap-3 border-y border-border py-4 md:grid-cols-3'>
 				<SelectMenu value={projectKey ?? ''} options={projectOptions} onChange={value => updateFilter('projectKey', value || undefined)} ariaLabel='筛选项目' label='项目' className={filterClass} />

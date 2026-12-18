@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { isCompressedLog } from '@/lib/codex-session/sdk'
 import type { ParserWorkerRequest, ParserWorkerResponse, DetailResult, ImportProgress } from '@/lib/codex-session/types'
 
 type ParserState =
@@ -21,7 +22,7 @@ export function useSessionParser() {
 	function parse(file: File) {
 		stop()
 		if (!file.size) return setState({ status: 'error', message: '文件为空，无法解析' })
-		const compressed = /\.(gz|zst)$/i.test(file.name)
+		const compressed = isCompressedLog(file.name)
 		const progress = (bytesRead: number) =>
 			setState({
 				status: 'parsing',

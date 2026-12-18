@@ -6,10 +6,20 @@ export type TraceReply = { lines: number[]; query: string } | { inspection: Insp
 // Several nested commands can share one exec record. Feed that record to the SDK only once.
 const commandTools = new Set(['exec_command', 'shell_command', 'local_shell_call'])
 export function commandSources(tools: ToolActivity[]) {
+	// A stored helper can be defined or overwritten in any earlier exec cell.
 	const lines = new Map<number, SourceRef>()
+	let lastNested = 0
 	for (const tool of tools) {
 		const ref = tool.sourceRefs[0]
-		if (ref && tool.origin !== 'event' && commandTools.has(tool.normalizedName)) lines.set(ref.line, ref)
+		if (!ref || tool.origin === 'event' || !commandTools.has(tool.normalizedName)) continue
+		lines.set(ref.line, ref)
+		if (tool.origin === 'exec-nested') lastNested = Math.max(lastNested, ref.line)
+	}
+	if (lastNested) {
+		for (const tool of tools) {
+			const ref = tool.sourceRefs[0]
+			if (tool.origin === 'direct' && tool.normalizedName === 'exec' && ref && ref.line < lastNested) lines.set(ref.line, ref)
+		}
 	}
 	return [...lines.values()].sort((a, b) => a.byteStart - b.byteStart)
 }

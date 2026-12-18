@@ -1,28 +1,33 @@
 'use client'
 
 import { useState, type ReactNode } from 'react'
-import { FileJson2, FolderSearch2, RotateCcw, X } from 'lucide-react'
+import { Copy, FolderInput, RotateCcw, X } from 'lucide-react'
+import { copyToClipboard } from '@/lib/copy-to-clipboard'
 import type { ImportProgress, DetailResult } from '@/lib/codex-session/types'
 import { formatBytes, formatCompactNumber, formatDate, formatNumber, formatPercent } from './format'
 import { MetricLabel } from './metric-help'
 
+const sessionFolders = [
+	{ platform: 'Windows', path: String.raw`%USERPROFILE%\.codex\sessions` },
+	{ platform: 'macOS / Linux', path: '~/.codex/sessions' }
+]
+
 type SessionImportProps = {
 	fileActions: ReactNode
 	progress?: ImportProgress
-	error?: string
 	onCancel?: () => void
 }
 
-export function SessionImport({ fileActions, progress, error, onCancel }: SessionImportProps) {
+export function SessionImport({ fileActions, progress, onCancel }: SessionImportProps) {
 	const [dragging, setDragging] = useState(false)
 	const decodedOnly = progress?.decoded !== undefined && !progress.totalFiles
 	const percent = progress?.totalBytes && !decodedOnly ? Math.min((progress.bytesRead / progress.totalBytes) * 100, 100) : 0
 
 	return (
-		<section className='mx-auto flex min-h-[520px] max-w-3xl flex-col justify-center px-4 py-10 max-sm:min-h-[calc(100dvh-8rem)]'>
-			<div className='mb-7 text-center'>
+		<section className='mx-auto flex min-h-[480px] max-w-2xl flex-col justify-center px-4 py-6 max-sm:min-h-[calc(100dvh-8rem)]'>
+			<div className='mb-6 text-center'>
 				<h1 className='text-3xl font-semibold tracking-tight max-sm:text-2xl'>Codex Session 审计</h1>
-				<p className='text-secondary mx-auto mt-3 max-w-xl leading-6'>统计本次 Session 真正运行的关键命令、明确读取和修改的文件，以及记录的 Token 用量。</p>
+				<p className='text-secondary mt-2 leading-6'>汇总 Token 用量和存储占用，查看每次会话的命令与文件读写记录。</p>
 			</div>
 
 			{progress ? (
@@ -53,24 +58,33 @@ export function SessionImport({ fileActions, progress, error, onCancel }: Sessio
 					onDragLeave={() => setDragging(false)}
 					onDragOver={event => event.preventDefault()}
 					onDrop={() => setDragging(false)}
-					className={`group flex flex-col items-center rounded-3xl border border-dashed px-6 py-12 text-center transition ${dragging ? 'border-brand bg-brand/10' : 'border-brand/35 bg-brand/5 hover:border-brand/65 hover:bg-brand/10'}`}>
-					<span className='border-brand/25 bg-article text-brand flex size-16 items-center justify-center rounded-2xl border shadow-sm'>
-						<FileJson2 size={29} />
+					className={`flex flex-col items-center rounded-2xl border border-dashed px-6 py-8 text-center transition ${dragging ? 'border-brand bg-brand/10' : 'border-brand/35 bg-brand/5 hover:border-brand/65 hover:bg-brand/10'}`}>
+					<span className='text-brand flex size-12 items-center justify-center rounded-xl bg-brand/10'>
+						<FolderInput size={26} />
 					</span>
-					<span className='mt-5 text-base font-semibold'>选择或拖入 Codex Session 文件 / 目录</span>
-					<div className='mt-5'>{fileActions}</div>
+					<span className='mt-3 text-lg font-semibold'>将 sessions 文件夹拖到这里</span>
+					<p className='text-secondary mt-1 text-xs leading-5'>自动扫描子文件夹，也可单独导入 .jsonl、.jsonl.gz 或 .jsonl.zst 文件。</p>
+					<div className='mt-5 [&>div]:items-center [&>div]:gap-3 [&>div>div]:justify-center'>{fileActions}</div>
 				</div>
 			)}
 
-			<div className='text-secondary mt-3 flex items-start gap-3 rounded-xl border border-border bg-background/35 px-4 py-3 text-xs leading-5'>
-				<FolderSearch2 size={16} className='mt-0.5 shrink-0 text-brand' />
-				<div>
-					<p>支持 .jsonl、.jsonl.gz 和 .jsonl.zst 文件。默认位置如下</p>
-					<p className='mt-1 break-all font-mono text-[11px]'>Windows：C:\\Users\\你的用户名\\.codex\\sessions\\年\\月\\日\\rollout-*.jsonl</p>
-					<p className='mt-1 break-all font-mono text-[11px]'>macOS / Linux：~/.codex/sessions/年/月/日/rollout-*.jsonl</p>
-				</div>
-			</div>
-			{error && <div className='mt-4 flex items-center justify-between gap-3 rounded-xl border border-rose-400/30 bg-rose-400/5 px-4 py-3 text-sm text-rose-500'><span>{error}</span>{onCancel && <button type='button' onClick={onCancel} className='shrink-0 rounded-full border border-rose-400/30 px-3 py-1.5 text-xs'>返回</button>}</div>}
+			<dl className='border-border mt-6 grid gap-y-4 text-center text-xs sm:grid-cols-2 sm:divide-x'>
+				{sessionFolders.map(({ platform, path }) => (
+					<div key={platform}>
+						<dt className='text-secondary'>{platform} 默认目录</dt>
+						<dd className='mt-1 flex items-center justify-center gap-1'>
+							<code className='select-all'>{path}</code>
+							<button
+								type='button'
+								aria-label={`复制 ${platform} 路径`}
+								className='text-secondary hover:text-brand rounded p-1.5 transition-colors'
+								onClick={() => void copyToClipboard(path, '已复制目录路径')}>
+								<Copy size={13} />
+							</button>
+						</dd>
+					</div>
+				))}
+			</dl>
 		</section>
 	)
 }

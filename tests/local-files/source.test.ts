@@ -105,6 +105,16 @@ describe('local file sources', () => {
 		await expect(readDrop(transfer)).rejects.toThrow('部分拖入项无法读取')
 	})
 
+	it('uses dropped directory entries without requesting handles when importing read-only', async () => {
+		const handle = { kind: 'directory', name: 'sessions' }
+		const getAsFileSystemHandle = vi.fn(async () => handle)
+		const item = { kind: 'file', getAsFileSystemHandle, webkitGetAsEntry: () => ({ isDirectory: true, name: 'sessions' }), getAsFile: () => null }
+		const transfer = { files: [], items: [item] } as unknown as DataTransfer
+		expect(await readDrop(transfer, 'mixed', 'entry')).toMatchObject({ kind: 'directory', name: 'sessions' })
+		expect(getAsFileSystemHandle).not.toHaveBeenCalled()
+		expect((await readDrop(transfer))?.handle).toBe(handle)
+	})
+
 	it('reads all legacy directory batches, including entries after the first 100', async () => {
 		const entries = Array.from({ length: 231 }, (_, index) => ({
 			isFile: true,

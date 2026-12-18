@@ -1,36 +1,37 @@
 import { useMemo } from 'react'
+import { coverageKeys, emptyCoverage } from '@/lib/codex-session/collection'
 import type { DetailResult, ParseCoverage, SessionSummary } from '@/lib/codex-session/types'
 import { formatNumber } from './format'
 
 const labels: Record<keyof ParseCoverage, string> = {
 	opaqueExecs: '无法静态识别内部调用的 exec 记录',
+	partialExecs: '已识别工具但部分参数未知的 exec 记录',
 	unlinkedContinuations: '未关联到原任务的续接调用',
 	unlinkedResults: '未关联到调用的工具结果',
 	truncatedFields: '超出解析上限的字段'
 }
-const keys = Object.keys(labels) as (keyof ParseCoverage)[]
 
 export function hasCoverageGaps(coverage: ParseCoverage) {
-	return keys.some(key => coverage[key] > 0)
+	return coverageKeys.some(key => coverage[key] > 0)
 }
 
 export function ParseDiagnostics({ sessions, result }: { sessions: SessionSummary[]; result?: never } | { result: DetailResult; sessions?: never }) {
 	const { counts, affected } = useMemo(() => {
 		if (result) return { counts: result.coverage, affected: 0 }
-		const counts: ParseCoverage = { opaqueExecs: 0, unlinkedContinuations: 0, unlinkedResults: 0, truncatedFields: 0 }
+		const counts = { ...emptyCoverage }
 		let affected = 0
 		for (const { coverage } of sessions) {
 			if (hasCoverageGaps(coverage)) affected++
-			for (const key of keys) counts[key] += coverage[key]
+			for (const key of coverageKeys) counts[key] += coverage[key]
 		}
 		return { counts, affected }
 	}, [sessions, result])
 	const warnings = result?.diagnostics.filter(d => d.severity !== 'info') ?? []
-	const gaps = keys.filter(key => counts[key] > 0)
+	const gaps = coverageKeys.filter(key => counts[key] > 0)
 	if (!gaps.length && !warnings.length) return null
 
 	return (
-		<details className='mt-4 border-l-2 border-amber-400 bg-amber-400/5 px-4 py-3 text-xs leading-5 text-amber-700'>
+		<details className='text-secondary mt-3 text-xs leading-5'>
 			<summary className='cursor-pointer font-medium'>
 				解析诊断
 				{affected > 0 && ' · ' + formatNumber(affected) + ' 份文件存在解析限制'}
