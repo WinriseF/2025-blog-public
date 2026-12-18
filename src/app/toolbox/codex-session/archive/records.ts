@@ -72,19 +72,3 @@ export function category(row: Entry) {
 	if (row.kind === 'user' || row.kind === 'assistant') return 'chat'
 	return 'other'
 }
-export function breakdown(rows: Entry[], size: number) {
-	const bytes: Record<string, number> = { other: size }
-
-	let count = 0
-	for (const row of rows) {
-		bytes.other -= row.byteSize
-		const key = category(row)
-		bytes[key] = (bytes[key] ?? 0) + row.byteSize - row.mediaBytes
-		for (const item of row.media) {
-			const group = item.type.startsWith('image/') ? 'image' : 'media'
-			bytes[group] = (bytes[group] ?? 0) + item.bytes
-			if (group === 'image') count++
-		}
-	}
-	return { bytes, count, largest: [...rows].sort((a, b) => b.byteSize - a.byteSize).slice(0, 8) }
-}

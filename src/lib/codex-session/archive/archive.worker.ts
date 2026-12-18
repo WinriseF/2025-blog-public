@@ -1,9 +1,6 @@
-import { scanSessionCompression } from './scan'
-import { conversation, prepare, readRow, type Edits, type CachedEdit } from './export'
-import { processRecord } from './transform'
-import { gzip } from './gzip'
-import { compareAudit, compareMedia } from './validation'
-import { parseDetail } from '../detail'
+import priceCatalog from '@/config/codex-api-pricing.json'
+import type { Edits, CachedEdit } from '@winrisef/codex-session/audit'
+import { loadAudit, sessionError } from '../sdk'
 import type { SessionCompressionScan } from '../types'
 import type { ArchiveRequest, ArchiveResponse, Reply } from './protocol'
 
@@ -29,11 +26,19 @@ self.onmessage = async ({ data }: MessageEvent<ArchiveRequest>) => {
 		if (!signal.aborted) self.postMessage({ id, reply, preview: key === 'preview' } satisfies ArchiveResponse)
 	}
 	try {
+		const { scanSessionCompression, prepare, readRow, processRecord, analyzeDetail, compareAudit, compareMedia, conversation, gzip, breakdown, presetPlan } =
+			await loadAudit()
+		signal.throwIfAborted()
 		switch (task.type) {
 			case 'scan':
 				file = task.file
 				scan = await scanSessionCompression(file, p => send({ type: 'progress', bytes: p.bytesRead }), signal)
-				send({ type: 'scan', scan })
+				send({
+					type: 'scan',
+					scan,
+					stats: breakdown(scan.rows, file.size),
+					plans: { audit: presetPlan(scan.rows, 'audit'), deep: presetPlan(scan.rows, 'deep') }
+				})
 				break
 			case 'prepare':
 				edits = task.edits
@@ -55,8 +60,8 @@ self.onmessage = async ({ data }: MessageEvent<ArchiveRequest>) => {
 			}
 			case 'verify': {
 				const output = new File([task.blob], file.name)
-				const { result } = await parseDetail(output, signal)
-				const checks = await compareAudit(task.baseline, file, result, output, signal)
+				const { result } = await analyzeDetail(output, { signal, maxRecordBytes: 512 * 1024 ** 2 })
+				const checks = await compareAudit(task.baseline, file, result, output, signal, priceCatalog)
 				checks.push(await compareMedia(file, scan.rows, edits, cache, signal))
 				send({ type: 'verified', checks, gzip: task.gzip, blob: task.gzip ? await gzip(output, signal) : output })
 				break
@@ -69,6 +74,6 @@ self.onmessage = async ({ data }: MessageEvent<ArchiveRequest>) => {
 				break
 		}
 	} catch (e) {
-		send({ type: 'error', message: e instanceof Error ? e.message : '归档处理失败' })
+		send({ type: 'error', message: sessionError(e) })
 	}
 }

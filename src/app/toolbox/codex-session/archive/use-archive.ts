@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { downloadBlob } from '@/lib/download-blob'
-import type { SessionCompressionScan, SessionCompressionRecord as Entry, SessionCompressionRuleId as Rule, SessionParseResult } from '@/lib/codex-session/types'
+import type { SessionCompressionRecord as Entry, SessionCompressionRuleId as Rule, SessionParseResult } from '@/lib/codex-session/types'
 import type { ArchiveRequest, ArchiveResponse, Preview, Task, Reply } from '@/lib/codex-session/archive/protocol'
-import type { Edits, Prepared } from '@/lib/codex-session/archive/export'
-import { choose, defaults, dropRules, presetPlan, setMedia, type Preset, type OutputOptions } from '@/lib/codex-session/archive/rules'
+import type { Edits, Prepared } from '@winrisef/codex-session/audit'
+import { choose, defaults, dropRules, setMedia, type Preset, type OutputOptions } from '@/lib/codex-session/archive/rules'
 
 type Draft = Edits & { preset: Preset }
 type Verified = Extract<Reply, { type: 'verified' }>
 
-function newDraft(rows: Entry[], preset: Preset): Draft {
-	return { preset, options: defaults, keep: new Map(), plan: presetPlan(rows, preset) }
+type Scan = Extract<Reply, { type: 'scan' }>
+function newDraft(plans: Scan['plans'], preset: Preset): Draft {
+	return { preset, options: defaults, keep: new Map(), plan: preset === 'custom' ? new Map() : plans[preset] }
 }
 
 export function useArchive(file: File, result: SessionParseResult) {
@@ -17,7 +18,8 @@ export function useArchive(file: File, result: SessionParseResult) {
 	const active = useRef(0)
 	const inspecting = useRef(0)
 	const [reload, setReload] = useState(0)
-	const [scan, setScan] = useState<SessionCompressionScan>()
+	const [data, setData] = useState<Scan>()
+	const scan = data?.scan
 	const [draft, setDraft] = useState<Draft>()
 	const [prepared, setPrepared] = useState<Prepared>()
 	const [verified, setVerified] = useState<Verified>()
@@ -45,7 +47,7 @@ export function useArchive(file: File, result: SessionParseResult) {
 	}, [])
 	useEffect(() => {
 		setProgress(0)
-		setScan(undefined)
+		setData(undefined)
 		setDraft(undefined)
 		setPrepared(undefined)
 		setVerified(undefined)
@@ -72,9 +74,9 @@ export function useArchive(file: File, result: SessionParseResult) {
 			if (!data.preview) setBusy('')
 			switch (reply.type) {
 				case 'scan': {
-					setScan(reply.scan)
+					setData(reply)
 					setBusy('计算体积')
-					setDraft(newDraft(reply.scan.rows, 'audit'))
+					setDraft(newDraft(reply.plans, 'audit'))
 					break
 				}
 				case 'prepared':
@@ -117,7 +119,7 @@ export function useArchive(file: File, result: SessionParseResult) {
 		setDraft(next)
 	}
 	function preset(preset: Preset) {
-		apply(preset === 'custom' && draft ? { ...draft, preset } : newDraft(rows, preset))
+		if (data) apply(preset === 'custom' && draft ? { ...draft, preset } : newDraft(data.plans, preset))
 	}
 
 	function edit(targets: Entry[], update: (row: Entry, plan: Edits['plan'], keep: Edits['keep']) => void) {
@@ -164,6 +166,7 @@ export function useArchive(file: File, result: SessionParseResult) {
 	}
 	return {
 		scan,
+		stats: data?.stats,
 		rows,
 		draft,
 		prepared,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { estimateApiCost } from '../../src/lib/codex-session/api-cost'
+import { estimateApiCost } from './fixtures'
 import type { SessionTokenUsage, TokenUsageSample, TokenUsageNumbers } from '../../src/lib/codex-session/types'
 
 function sample(index: number, model: string, input: number, cachedInput: number, cacheWriteInput: number, output: number): TokenUsageSample {
@@ -19,24 +19,24 @@ function sample(index: number, model: string, input: number, cachedInput: number
 }
 
 function usage(samples: TokenUsageSample[]): SessionTokenUsage {
-	const total = samples.reduce<TokenUsageNumbers>((sum, item) => ({
-		input: sum.input + item.input,
-		freshInput: sum.freshInput + item.freshInput,
-		cachedInput: sum.cachedInput + item.cachedInput,
-		cacheWriteInput: sum.cacheWriteInput + item.cacheWriteInput,
-		output: sum.output + item.output,
-		reasoningOutput: sum.reasoningOutput + item.reasoningOutput,
-		total: sum.total + item.total
-	}), { input: 0, freshInput: 0, cachedInput: 0, cacheWriteInput: 0, output: 0, reasoningOutput: 0, total: 0 })
+	const total = samples.reduce<TokenUsageNumbers>(
+		(sum, item) => ({
+			input: sum.input + item.input,
+			freshInput: sum.freshInput + item.freshInput,
+			cachedInput: sum.cachedInput + item.cachedInput,
+			cacheWriteInput: sum.cacheWriteInput + item.cacheWriteInput,
+			output: sum.output + item.output,
+			reasoningOutput: sum.reasoningOutput + item.reasoningOutput,
+			total: sum.total + item.total
+		}),
+		{ input: 0, freshInput: 0, cachedInput: 0, cacheWriteInput: 0, output: 0, reasoningOutput: 0, total: 0 }
+	)
 	return { status: 'available', scope: 'session', total, samples }
 }
 
 describe('estimateApiCost', () => {
 	it('分别计价普通、缓存、写入和 Output，并在长上下文步骤切换单价', () => {
-		const result = estimateApiCost(usage([
-			sample(1, 'gpt-6-sol', 200_000, 140_000, 20_000, 10_000),
-			sample(2, 'gpt-6-sol', 300_000, 0, 0, 10_000)
-		]))
+		const result = estimateApiCost(usage([sample(1, 'gpt-6-sol', 200_000, 140_000, 20_000, 10_000), sample(2, 'gpt-6-sol', 300_000, 0, 0, 10_000)]))
 		expect(result?.steps[0].cost).toBeCloseTo(0.258)
 		expect(result?.steps[1].cost).toBeCloseTo(1.35)
 		expect(result?.total).toBeCloseTo(1.608)
@@ -47,10 +47,7 @@ describe('estimateApiCost', () => {
 		['gpt-6.2-sol', 0.28, 0.510004],
 		['gpt-6.1-terra', 0.14, 0.255002]
 	] as const)('%s 在 272,000 和 272,001 个输入 Token 时按对应档位计价', (model, shortCost, longCost) => {
-		const result = estimateApiCost(usage([
-			sample(1, model, 272_000, 200_000, 32_000, 10_000),
-			sample(2, model, 272_001, 200_000, 32_000, 10_000)
-		]))
+		const result = estimateApiCost(usage([sample(1, model, 272_000, 200_000, 32_000, 10_000), sample(2, model, 272_001, 200_000, 32_000, 10_000)]))
 		expect(result?.steps[0].cost).toBeCloseTo(shortCost, 8)
 		expect(result?.steps[1].cost).toBeCloseTo(longCost, 8)
 	})

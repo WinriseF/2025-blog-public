@@ -1,7 +1,7 @@
 'use client'
 
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import type { ApiCostStep } from '@/lib/codex-session/api-cost'
+import type { ApiCostStep } from '@winrisef/codex-session/audit'
 import { formatUsd } from './format'
 
 export default function ApiCostChart({ steps }: { steps: ApiCostStep[] }) {

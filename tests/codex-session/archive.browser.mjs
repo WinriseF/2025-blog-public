@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { gunzipSync } from 'node:zlib'
+import { gunzipSync, zstdCompressSync } from 'node:zlib'
 import { join } from 'node:path'
 import { chromium, baseUrl } from '../database/browser-helpers.mjs'
 
@@ -59,7 +59,8 @@ try {
 			return readFileSync(await artifact.path())
 		}
 		try {
-			await open('rollout-test.jsonl', buffer)
+			if (mobile) await open('rollout-test.jsonl', buffer)
+			else await open('rollout-test.jsonl.zst', zstdCompressSync(buffer))
 			await button('归档').click()
 			await button('检查并导出').waitFor()
 			await shot('audit')

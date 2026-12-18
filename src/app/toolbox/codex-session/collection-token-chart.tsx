@@ -33,7 +33,7 @@ function fillCalendarDays(data: TokenTimeBucket[]) {
 	const result: TokenTimeBucket[] = []
 	while (cursor.getTime() <= end.getTime()) {
 		const key = dateKey(cursor)
-		result.push(byDate.get(key) ?? { key, input: 0, freshInput: 0, cachedInput: 0, cacheWriteInput: 0, output: 0, reasoningOutput: 0, total: 0, sessionCount: 0, unallocated: 0 })
+		result.push(byDate.get(key) ?? { key, input: 0, freshInput: 0, cachedInput: 0, cacheWriteInput: 0, output: 0, visibleOutput: 0, reasoningOutput: 0, total: 0, sessionCount: 0, unallocated: 0 })
 		cursor.setDate(cursor.getDate() + 1)
 	}
 	return result

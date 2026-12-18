@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { commandSignature, commandSubcommand, commandSummary, isAuditCommand, normalizeCommandName, tokenizeCommand } from '../../src/lib/codex-session/command-semantics'
+import { commandSignature, commandSubcommand, commandSummary, isAuditCommand, normalizeCommandName, tokenizeCommand } from '@winrisef/codex-session/audit'
 
 describe('command semantics', () => {
 	it('保留引号参数并提取 Git 子命令', () => {
@@ -14,9 +14,20 @@ describe('command semantics', () => {
 	})
 
 	it('只把用户关心的实际执行命令纳入审计', () => {
-		for (const [normalizedName, category] of [['git', 'git'], ['docker', 'docker'], ['pnpm', 'package'], ['cargo', 'build'], ['node', 'runtime']] as const)
+		for (const [normalizedName, category] of [
+			['git', 'git'],
+			['docker', 'docker'],
+			['pnpm', 'package'],
+			['cargo', 'build'],
+			['node', 'runtime']
+		] as const)
 			expect(isAuditCommand({ normalizedName, category })).toBe(true)
-		for (const [normalizedName, category] of [['rg', 'search'], ['get-content', 'file'], ['ls', 'file'], ['write-output', 'system']] as const)
+		for (const [normalizedName, category] of [
+			['rg', 'search'],
+			['get-content', 'file'],
+			['ls', 'file'],
+			['write-output', 'system']
+		] as const)
 			expect(isAuditCommand({ normalizedName, category })).toBe(false)
 	})
 

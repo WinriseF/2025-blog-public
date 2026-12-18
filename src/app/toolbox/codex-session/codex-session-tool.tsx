@@ -10,20 +10,21 @@ import type { SessionCollectionFilters, SessionSummary } from '@/lib/codex-sessi
 import { CollectionDashboard } from './collection-dashboard'
 import { SessionDetail } from './session-detail'
 import { SessionImport } from './session-surface'
+import { isSessionLog } from '@/lib/codex-session/sdk'
 import { useSessionCollection } from './use-session-collection'
 import { useSessionParser } from './use-session-parser'
 
 type ToolMode = 'import' | 'collection' | 'detail'
 
 function isSessionFile(source: LocalEntry): source is LocalFile {
-	return source.kind === 'file' && /\.jsonl(\.gz)?$/i.test(source.name)
+	return source.kind === 'file' && isSessionLog(source.name)
 }
 
 export function CodexSessionTool() {
 	const detail = useSessionParser()
-	const collection = useSessionCollection()
 	const [mode, setMode] = useState<ToolMode>('import')
 	const [collectionFilters, setCollectionFilters] = useState<SessionCollectionFilters>({})
+	const collection = useSessionCollection(collectionFilters)
 	const opening = useRef(0)
 	const backToTimeline = collection.state.status === 'success'
 
@@ -71,13 +72,14 @@ export function CodexSessionTool() {
 		setMode('import')
 	}
 
-	const fileActions = (extra?: ReactNode) => <LocalFileActions access={access} accept='.jsonl,.jsonl.gz,application/x-ndjson'>{extra}</LocalFileActions>
+	const fileActions = (extra?: ReactNode) => <LocalFileActions access={access} accept='.jsonl,.jsonl.gz,.jsonl.zst,application/x-ndjson'>{extra}</LocalFileActions>
 	const state = mode === 'detail' ? detail.state : collection.state
 	let content
 
 	if (mode === 'collection' && collection.state.status === 'success') {
 		content = (
 			<CollectionDashboard
+				view={collection.state.result.view}
 				sessions={collection.state.result.sessions}
 				failures={collection.state.result.failures}
 				ignoredFiles={collection.state.ignoredFiles}
@@ -109,7 +111,7 @@ export function CodexSessionTool() {
 			state.status === 'parsing'
 				? 'progress' in state
 					? state.progress
-					: { currentName: state.file.name, bytesRead: state.bytesRead, totalBytes: state.file.size, records: state.records }
+					: { currentName: state.file.name, bytesRead: state.bytesRead, totalBytes: state.file.size, decoded: /\.(gz|zst)$/i.test(state.file.name) ? state.bytesRead : undefined }
 				: undefined
 		content = (
 			<SessionImport

@@ -10,7 +10,7 @@ import { TraceExplorer } from '../trajectory/trajectory-view'
 import { ArchiveInspector } from './archive-inspector'
 import { Review, RulePanel } from './archive-controls'
 import { useArchive } from './use-archive'
-import { archiveEvents, breakdown, categories, category } from './records'
+import { archiveEvents, categories, category } from './records'
 import css from './archive.module.css'
 
 const sizeOptions = [{ value: '0', label: '全部大小' }, ...[8192, 65536, 1048576].map(n => ({ value: String(n), label: '≥ ' + formatBytes(n) }))]
@@ -36,7 +36,7 @@ export function ArchiveView({ file, result, active }: { file: File; result: Sess
 	const [min, setMin] = useState(0)
 	const [gzip, setGzip] = useState(false)
 	const panel = useRef<HTMLDivElement>(null)
-	const stats = useMemo(() => breakdown(rows, file.size), [rows, file])
+	const stats = archive.stats
 	const toolOptions = useMemo(() => {
 		const tools = [...new Set(rows.flatMap(r => (r.toolName ? [r.toolName] : [])))].sort()
 		return [{ value: '', label: '全部工具' }, ...tools.map(name => ({ value: name, label: name }))]
@@ -79,7 +79,7 @@ export function ArchiveView({ file, result, active }: { file: File; result: Sess
 		setTarget({ id: row.id })
 		panel.current?.scrollIntoView({ block: 'nearest' })
 	}
-	if (!scan || !draft)
+	if (!stats || !scan || !draft)
 		return (
 			<section className={css.placeholder}>
 				{error ? (

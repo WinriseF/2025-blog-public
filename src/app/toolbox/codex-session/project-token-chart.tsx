@@ -17,7 +17,7 @@ type Props = {
 }
 
 function topProjects({ projects, fileProjects }: SessionCollectionAnalytics, mode: Mode, selected?: string) {
-	if (mode === 'total') return projects.slice(0, 12).map(p => ({ key: p.key, label: p.label, value: p.total }))
+	if (mode === 'total') return projects.slice(0, 12).map(p => ({ key: p.key, label: projectLabel(p.key), value: p.total }))
 
 	const rows = []
 	let other = 0

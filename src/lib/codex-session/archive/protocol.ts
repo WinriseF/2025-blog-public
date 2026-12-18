@@ -1,6 +1,5 @@
 import type { SessionCompressionScan, SessionParseResult, TraceEvent } from '../types'
-import type { Edits, Prepared } from './export'
-import type { Check } from './validation'
+import type { Edits, Prepared, Check, breakdown, Plan } from '@winrisef/codex-session/audit'
 
 export type ArchiveRequest = { id: number; task: Task }
 export type ArchiveResponse = { id: number; reply: Reply; preview: boolean }
@@ -17,7 +16,7 @@ export type Task =
 export type Preview = { before: string; after: string; image?: string }
 
 export type Reply =
-	| { type: 'scan'; scan: SessionCompressionScan }
+	| { type: 'scan'; scan: SessionCompressionScan; stats: ReturnType<typeof breakdown>; plans: Record<'audit' | 'deep', Plan> }
 	| { type: 'progress'; bytes: number }
 	| { type: 'prepared'; value: Prepared }
 	| { type: 'preview'; value: Preview }

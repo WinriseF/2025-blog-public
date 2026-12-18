@@ -3,7 +3,7 @@
 import dynamic from 'next/dynamic'
 import { ExternalLink } from 'lucide-react'
 import priceCatalog from '@/config/codex-api-pricing.json'
-import type { ApiCostEstimate } from '@/lib/codex-session/api-cost'
+import type { ApiCostEstimate } from '@winrisef/codex-session/audit'
 import { formatNumber, formatUsd } from './format'
 
 const ApiCostChart = dynamic(() => import('./api-cost-chart'), { ssr: false, loading: () => <div className='text-secondary flex h-64 items-center justify-center text-xs'>正在加载费用走势...</div> })

@@ -24,7 +24,7 @@ export default defineConfig({
 			reportsDirectory: './coverage',
 			reporter: ['text', 'html', 'lcov'],
 			include: ['src/**/*.{ts,tsx}'],
-			exclude: ['src/**/*.worker.ts', 'src/**/*.test.*', '**/types.ts', 'src/lib/codex-session/browser-node-stub.ts']
+			exclude: ['src/**/*.worker.ts', 'src/**/*.test.*', '**/types.ts']
 		}
 	}
 })

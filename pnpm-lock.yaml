@@ -42,15 +42,12 @@ importers:
       '@tanstack/react-virtual':
         specifier: ^3.14.9
         version: 3.14.9(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@winrisef/codex-session':
+        specifier: 0.1.1
+        version: 0.1.1
       '@winrisef/markdown-editor':
         specifier: workspace:*
         version: link:packages/markdown-editor
-      acorn:
-        specifier: ^8.18.0
-        version: 8.18.0
-      acorn-walk:
-        specifier: ^8.3.5
-        version: 8.3.5
       buffer:
         specifier: 6.0.3
         version: 6.0.3
@@ -150,9 +147,6 @@ importers:
       sonner:
         specifier: ^2.0.7
         version: 2.0.8(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      strip-ansi:
-        specifier: ^7.2.0
-        version: 7.2.0
       swr:
         specifier: ^2.3.6
         version: 2.4.2(react@19.3.1)
@@ -171,9 +165,6 @@ importers:
       unique-names-generator:
         specifier: ^4.7.1
         version: 4.7.1
-      web-tree-sitter:
-        specifier: 0.26.12
-        version: 0.26.12
       zod:
         specifier: ^4.4.3
         version: 4.4.3
@@ -181,9 +172,6 @@ importers:
         specifier: ^5.0.8
         version: 5.0.14(@types/react@19.3.0)(immer@11.1.16)(react@19.3.1)(use-sync-external-store@1.6.0(react@19.3.1))
     devDependencies:
-      '@lumis-sh/wasm-bash':
-        specifier: 0.26.4
-        version: 0.26.4
       '@netlify/plugin-nextjs':
         specifier: ^5.16.8
         version: 5.16.8
@@ -1132,9 +1120,6 @@ packages:
   '@lezer/markdown@1.8.3':
     resolution: {integrity: sha512-rI5BN6IpWmigtUPwvWvFck8/nptMhyYshEKCnyponMu8B+lBlt1d9rMbwHm4ejS+wd1fwd6P7hgAWZirfZ1lYg==}
 
-  '@lumis-sh/wasm-bash@0.26.4':
-    resolution: {integrity: sha512-LjVl21eahkWEOBcYyTWSRNntHXvU3fwSN0YU0B6dw9CfVrzGAkRViCFoa6+VJZ5NH3qFy862FbOmU7lRdGlmBA==}
-
   '@marijn/find-cluster-break@1.0.4':
     resolution: {integrity: sha512-Wy0V7+SGUjnF9/TkiM1hKVDPj7jKXduPNboMVtHTA8dySMURWqfg/JZ9E2Sq8JgSJmkl7k7Qe9FLeMSrSraWmQ==}
 
@@ -1959,22 +1944,12 @@ packages:
   '@vitest/utils@4.1.12':
     resolution: {integrity: sha512-Q3awXrwOfEV+qc3WmO5ONyE0yO7Q1gQ9/oyHxGLZ/pl7N3NO/ZztqQwKLuwMkV+CA1JYSIeO3gkHnRDIo4AVaA==}
 
-  acorn-walk@8.3.5:
-    resolution: {integrity: sha512-HEHNfbars9v4pgpW6SO1KSPkfoS0xVOM/9UzkJltjlsHZmJasxg8aXkuZa7SMf8vKGIBhpUsPluQSqhJFCqebw==}
-    engines: {node: '>=0.4.0'}
-
-  acorn@8.18.0:
-    resolution: {integrity: sha512-lGq+9yr1/GuAWaVYIHRjvvySG5/4VfKIvC8EWxStPdcDh/Ka7FG3twP6v4d5BkravUilhIAsG4Qj83t02LWUPQ==}
-    engines: {node: '>=0.4.0'}
-    hasBin: true
+  '@winrisef/codex-session@0.1.1':
+    resolution: {integrity: sha512-mY0xRAHO20ihpwCYj922jvz3Y8oVpx23WqT3/uXQ0PrjQcuiCuYMPqtPAIs6O1JvDZrEvrVFZZpYDlz+Lydofg==}
 
   ansi-regex@5.0.1:
     resolution: {integrity: sha512-quJQXlTSUGL2LH9SUXo8VwsY4soanhgo6LNSm84E1LBcE8s3O0wpdiRzyR9z/ZZJMlMWv37qOOb9pdJlMUEKFQ==}
     engines: {node: '>=8'}
-
-  ansi-regex@6.2.2:
-    resolution: {integrity: sha512-Bq3SmSpyFHaWjPk8If9yc6svM8c56dB5BAtW4Qbw5jHTwwXXcTLoRMkpDJp6VL0XzlWaCHTXrkFURMYmD0sLqg==}
-    engines: {node: '>=12'}
 
   ansi-styles@4.3.0:
     resolution: {integrity: sha512-zbB9rCJAT1rbjiVDb2hqKFHNYLxgtk8NURxZ3IZwD3F6NtxbXZQCnnSi1Lkx+IDohdPlFp222wVALIheZJQSEg==}
@@ -3295,10 +3270,6 @@ packages:
     resolution: {integrity: sha512-AuvKTrTfQNYNIctbR1K/YGTR1756GycPsg7b9bdV9Duqur4gv6aKqHXah67Z8ImS7WEz5QVcOtlfW2rZEugt6w==}
     engines: {node: '>=8'}
 
-  strip-ansi@7.2.0:
-    resolution: {integrity: sha512-yDPMNjp4WyfYBkHnjIRLfca1i6KMyGCtsVgoKe/z1+6vukgaENdgGBZt+ZmKPc4gavvEZ5OgHfHdrazhgNyG7w==}
-    engines: {node: '>=12'}
-
   style-mod@4.1.5:
     resolution: {integrity: sha512-WQ2llCZa9sZSkJA+aOwpg5DkfbAXFKGh//t3MRTBeruFiSBC+GXUmbBzrw3bXyboCWAbtCW9InDfBsXrRD/rAg==}
 
@@ -3553,9 +3524,6 @@ packages:
 
   w3c-keyname@2.2.8:
     resolution: {integrity: sha512-dpojBhNsCNN7T82Tm7k26A6G9ML3NkhDsnw9n/eoxSRlVBB4CEtIQ/KTCLI2Fwf3ataSXRhYFkQi3SlnFwPvPQ==}
-
-  web-tree-sitter@0.26.12:
-    resolution: {integrity: sha512-fvqTNZQBGUgUgfP0mHw+iHf9Yf6bRQrp0A3pSf2v/hSKxkT1beCoIWoLVmlPL7O6dmySfSb/t1aJoJvrgTRStw==}
 
   which-module@2.0.1:
     resolution: {integrity: sha512-iBdZ57RDvnOR9AGBhML2vFZf7h8vmBjhoaZqODJBFWHVtKkDmKuHai3cx5PgVMrX5YDNp27AofYbAwctSS+vhQ==}
@@ -4655,8 +4623,6 @@ snapshots:
       '@lezer/common': 1.5.7
       '@lezer/highlight': 1.2.5
 
-  '@lumis-sh/wasm-bash@0.26.4': {}
-
   '@marijn/find-cluster-break@1.0.4': {}
 
   '@mediabunny/aac-encoder@1.55.2(mediabunny@1.55.2)':
@@ -5418,15 +5384,9 @@ snapshots:
       convert-source-map: 2.0.0
       tinyrainbow: 3.1.1
 
-  acorn-walk@8.3.5:
-    dependencies:
-      acorn: 8.18.0
-
-  acorn@8.18.0: {}
+  '@winrisef/codex-session@0.1.1': {}
 
   ansi-regex@5.0.1: {}
-
-  ansi-regex@6.2.2: {}
 
   ansi-styles@4.3.0:
     dependencies:
@@ -6686,10 +6646,6 @@ snapshots:
     dependencies:
       ansi-regex: 5.0.1
 
-  strip-ansi@7.2.0:
-    dependencies:
-      ansi-regex: 6.2.2
-
   style-mod@4.1.5: {}
 
   style-to-js@1.1.21:
@@ -6891,8 +6847,6 @@ snapshots:
       - msw
 
   w3c-keyname@2.2.8: {}
-
-  web-tree-sitter@0.26.12: {}
 
   which-module@2.0.1: {}
 

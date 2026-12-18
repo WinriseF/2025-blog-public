@@ -47,3 +47,4 @@ AGENTS.md
 .pnpm-store
 .agents
 skills-lock.json
+/public/wasm/codex-session/

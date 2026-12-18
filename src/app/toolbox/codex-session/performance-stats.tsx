@@ -1,21 +1,22 @@
+import type { TimelineMetrics } from '@winrisef/codex-session'
 import type { PerformanceMetrics } from '@/lib/codex-session/types'
 import { formatNumber } from './format'
 
-function formatMilliseconds(value?: number) {
-	if (value === undefined) return '不可用'
+function formatMilliseconds(value?: number | null) {
+	if (value == null) return '不可用'
 	if (value < 1000) return `${Math.round(value)} ms`
 	if (value < 60_000) return `${(value / 1000).toFixed(value < 10_000 ? 1 : 0)} s`
 	if (value < 3_600_000) return `${(value / 60_000).toFixed(1)} 分`
 	return `${(value / 3_600_000).toFixed(1)} 小时`
 }
 
-export function PerformanceStats({ metrics }: { metrics: PerformanceMetrics }) {
+export function PerformanceStats({ metrics }: { metrics: PerformanceMetrics | TimelineMetrics['performance'] }) {
 	const stats = [
 		['首响应 P50', formatMilliseconds(metrics.firstResponseP50Ms)],
 		['首响应 P95', formatMilliseconds(metrics.firstResponseP95Ms)],
 		['首响应平均', formatMilliseconds(metrics.firstResponseAverageMs)],
 		['平均回合耗时', formatMilliseconds(metrics.averageTurnDurationMs)],
-		['端到端 Output/s', metrics.outputTokensPerSecond === undefined ? '不可用' : metrics.outputTokensPerSecond.toFixed(1)],
+		['端到端 Output/s', metrics.outputTokensPerSecond == null ? '不可用' : metrics.outputTokensPerSecond.toFixed(1)],
 		['Output / 模型步骤', metrics.requestCount ? formatNumber(Math.round(metrics.outputTokens / metrics.requestCount)) : '不可用']
 	]
 

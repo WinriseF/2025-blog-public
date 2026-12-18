@@ -1,8 +1,7 @@
-import { useMemo } from 'react'
 import { CalendarDays, FolderKanban } from 'lucide-react'
 import { SelectMenu } from '@/components/ui/select-menu'
 import { localDateKey, projectLabel } from '@/lib/codex-session/collection'
-import { largeFileBytes, MiB, orderSessions, sessionToken, type SessionOrder, type StorageMetrics } from '@/lib/codex-session/storage'
+import { largeFileBytes, MiB, type SessionOrder, type StorageMetrics } from '@/lib/codex-session/storage'
 import type { SessionSummary } from '@/lib/codex-session/types'
 import { formatBytes, formatCompactNumber, formatDate, formatNumber, formatPercent, formatShare } from './format'
 import { VirtualList } from './virtual-list'
@@ -30,7 +29,7 @@ function formatDuration(start?: string, end?: string) {
 function FileSize({ session, storage }: { session: SessionSummary; storage: StorageMetrics }) {
 	const { size, name, lineCount } = session.source
 	const title = [
-		formatNumber(size) + ' B · ' + (/\.gz$/i.test(name) ? 'JSONL.GZ' : 'JSONL'),
+		formatNumber(size) + ' B · ' + (/\.zst$/i.test(name) ? 'JSONL.ZST' : /\.gz$/i.test(name) ? 'JSONL.GZ' : 'JSONL'),
 		'占当前集合 ' + formatShare(size, storage.totalBytes),
 		'大小排名 ' + storage.ranks.get(session.key) + ' / ' + storage.ranked.length,
 		formatNumber(lineCount) + ' 行'
@@ -58,7 +57,7 @@ type TimelineProps = {
 
 export function CollectionTimeline({ storage, order, onOrder, onSelect }: TimelineProps) {
 	const chronological = order === 'newest' || order === 'oldest'
-	const timeline = useMemo(() => orderSessions(storage, order), [storage, order])
+	const timeline = storage.ordered
 	return (
 		<section className='mt-8'>
 			<div className='mb-3 flex flex-wrap items-center justify-between gap-3'>
@@ -81,7 +80,7 @@ export function CollectionTimeline({ storage, order, onOrder, onSelect }: Timeli
 					const { meta, source, activity } = session
 					const day = localDateKey(meta.startedAt)
 					const showDay = !chronological || !index || day !== localDateKey(timeline[index - 1].meta.startedAt)
-					const tokens = sessionToken(session)
+					const tokens = session.tokens
 					const path = session.relativePath ?? source.name
 					return (
 						<div className='border-border grid grid-cols-[108px_minmax(0,1fr)] border-b max-sm:grid-cols-1'>
@@ -114,7 +113,7 @@ export function CollectionTimeline({ storage, order, onOrder, onSelect }: Timeli
 										<span>{session.requestCount} 个模型步骤</span>
 										<span>推理 {formatPercent(activity.reasoningShareOfOutput)}</span>
 										<span>工具步骤 {formatPercent(activity.toolRequestRate)}</span>
-										{session.tokenUsage.scope === 'possibly-inherited' && <span className='text-amber-600'>fork / subagent</span>}
+										{session.scope === 'possibly-inherited' && <span className='text-amber-600'>fork / subagent</span>}
 										{session.warningCount > 0 && <span className='text-rose-500'>{session.warningCount} 个警告</span>}
 									</div>
 								</div>

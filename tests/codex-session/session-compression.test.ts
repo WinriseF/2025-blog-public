@@ -1,8 +1,6 @@
-import { presetPlan } from '../../src/lib/codex-session/archive/rules'
-import { readJsonlFile } from '../../src/lib/codex-session/jsonl-reader'
+import { presetPlan, compressSessionRecords, scanSessionCompression } from '@winrisef/codex-session/audit'
 import { describe, expect, it } from 'vitest'
-import { compressSessionRecords, scanSessionCompression } from '../../src/lib/codex-session/session-compression'
-import { recordPayload, type RecordEnvelope } from '../../src/lib/codex-session/record-utils'
+import { recordPayload, type RecordEnvelope } from './fixtures'
 import type { SessionCompressionRuleId, SessionCompressionSelection } from '../../src/lib/codex-session/types'
 
 function record(sequence: number, type: string, payload: Record<string, unknown>): RecordEnvelope {
@@ -49,7 +47,10 @@ function file(input: RecordEnvelope[]) {
 
 async function compress(input: RecordEnvelope[], selections: SessionCompressionSelection[]) {
 	const { blob, report } = await compressSessionRecords(file(input), selections)
-	const { records } = await readJsonlFile(new File([blob], 'compressed.jsonl'))
+	const records = (await blob.text())
+		.trim()
+		.split('\n')
+		.map(line => ({ record: JSON.parse(line) }))
 	return { records: records.slice(1), report }
 }
 

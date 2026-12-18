@@ -1,11 +1,6 @@
+import { analyzeDetail, prepare, defaults, presetPlan, scanSessionCompression, compareAudit } from '@winrisef/codex-session/audit'
+import catalog from '../../src/config/codex-api-pricing.json'
 import { expect, it } from 'vitest'
-import { prepare } from '../../src/lib/codex-session/archive/export'
-import { defaults, presetPlan } from '../../src/lib/codex-session/archive/rules'
-import { scanSessionCompression } from '../../src/lib/codex-session/archive/scan'
-import { compareAudit } from '../../src/lib/codex-session/archive/validation'
-import { readJsonlFile } from '../../src/lib/codex-session/jsonl-reader'
-import { parseCodexSession } from '../../src/lib/codex-session/parser'
-import { projectDetailRecord } from '../../src/lib/codex-session/summary-parser'
 
 const message = (extra = {}, role = 'user') => ({ type: 'response_item', payload: { type: 'message', role, content: '继续', ...extra } })
 const mirror = (extra = {}, type = 'user_message') => ({ type: 'event_msg', payload: { type, message: '继续', ...extra } })
@@ -17,8 +12,7 @@ function file(records: unknown[]) {
 }
 
 async function parse(source: File) {
-	const { records, lineCount } = await readJsonlFile(source, undefined, undefined, projectDetailRecord)
-	return parseCodexSession({ name: source.name, size: source.size, lastModified: 0, lineCount }, records)
+	return (await analyzeDetail(source, { shell: false })).result
 }
 
 async function audit(records: unknown[]) {
@@ -30,7 +24,7 @@ async function audit(records: unknown[]) {
 	const output = new File([blob], source.name)
 	const before = await parse(source)
 	const after = await parse(output)
-	const checks = await compareAudit(before, source, after, output)
+	const checks = await compareAudit(before, source, after, output, undefined, catalog)
 	expect(checks.filter(c => !c.equal)).toEqual([])
 	return { rows, plan, before, after, output }
 }
@@ -80,6 +74,6 @@ it('仍然检出工具调用原文和续接目标的变化', async () => {
 	const after = await parse(output)
 	before.activity.tools[2].continuationTargetId = before.activity.tools[0].id
 	after.activity.tools[2].continuationTargetId = after.activity.tools[1].id
-	const checks = await compareAudit(before, source, after, output)
+	const checks = await compareAudit(before, source, after, output, undefined, catalog)
 	expect(checks.filter(c => !c.equal).map(c => c.label)).toEqual(['工具调用原文', '工具与关联'])
 })

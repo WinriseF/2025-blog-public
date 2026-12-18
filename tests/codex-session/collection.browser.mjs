@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { gzipSync } from 'node:zlib'
+import { gzipSync, zstdCompressSync } from 'node:zlib'
 import { join } from 'node:path'
 import { chromium, baseUrl } from '../database/browser-helpers.mjs'
 
@@ -11,12 +11,18 @@ try {
 	const page = await browser.newPage({ viewport: { width: 1360, height: 1000 }, reducedMotion: 'reduce' })
 	page.setDefaultTimeout(12000)
 	const errors = []
+	const assets = new Set()
+	page.on('response', response => {
+		const path = new URL(response.url()).pathname
+		if (path.includes('/wasm/codex-session/')) assets.add(path.split('/').pop())
+	})
 	page.on('pageerror', e => errors.push(e.message))
 	await page.addInitScript(() => {
 		localStorage.setItem('blog-pinned-theme', 'night')
 		window.showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle('sessions')
 	})
 	await page.goto(baseUrl + '/toolbox/codex-session')
+	assert.equal(assets.size, 0)
 	const total = await page.evaluate(
 		async ({ log, gz }) => {
 			const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('sessions', { create: true })
@@ -43,6 +49,8 @@ try {
 	await button('选择目录').click()
 	const storage = page.getByRole('region', { name: '文件存储' })
 	await storage.waitFor()
+	assert.ok(assets.has('session.wasm'))
+	assert.ok(!assets.has('zstd.wasm') && !assets.has('images.wasm'))
 	assert.ok((await storage.innerText()).includes((total / 1024 ** 2).toFixed(1) + ' MiB'))
 	await button('展开存储分析').click()
 	const values = storage.locator('dd')
@@ -61,7 +69,7 @@ try {
 		if (process.env.TRACE_SHOTS) await page.screenshot({ path: join(process.env.TRACE_SHOTS, 'sessions-desktop-' + name + '.png'), fullPage: true })
 	}
 	await choose('Session 排序', '文件从大到小')
-	await page.getByTitle('session-4.jsonl', { exact: true }).waitFor()
+	await page.locator('[data-index="0"] p[title="session-4.jsonl"]').waitFor()
 	assert.equal(await page.locator('[data-index="0"] p[title]').first().getAttribute('title'), 'session-4.jsonl')
 	await shot('expanded')
 	await choose('筛选文件大小', '≥ 1 MiB')
@@ -74,7 +82,7 @@ try {
 	await page.getByText('当前筛选范围内没有 Session').waitFor()
 	await button('清除筛选').click()
 	await choose('Session 排序', '文件从小到大')
-	await page.getByTitle('session-0.jsonl.gz', { exact: true }).waitFor()
+	await page.locator('[data-index="0"] p[title="session-0.jsonl.gz"]').waitFor()
 	assert.ok(await page.locator('[data-index="0"] span[title*="JSONL.GZ"]').count())
 	await button('Session 数').click()
 	await page.getByRole('button', { name: 'alpha 5' }).click()
@@ -87,6 +95,44 @@ try {
 	await choose('筛选文件大小', '≥ 1 MiB')
 	await page.getByText('1 个 Session · 1.0 MiB', { exact: true }).waitFor()
 	await checkWidth()
+	await button('清除筛选').click()
+	await page.getByText(/^12 个 Session ·/).waitFor()
+	await page.evaluate(
+		async bytes => {
+			const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('sessions')
+			const existing = await dir.getFileHandle('session-4.jsonl')
+			const current = await existing.getFile()
+			const append = await existing.createWritable({ keepExistingData: true })
+			await append.seek(current.size)
+			await append.write(' '.repeat(1024 ** 2))
+			await append.close()
+			const handle = await dir.getFileHandle('new.jsonl.zst', { create: true })
+			const stream = await handle.createWritable()
+			await stream.write(new Uint8Array(bytes))
+			await stream.close()
+		},
+		[...zstdCompressSync(log)]
+	)
+	await button('刷新').click()
+	await page.getByText(/^13 个 Session ·/).waitFor()
+	assert.ok(assets.has('zstd.wasm'))
+	assert.ok((await storage.innerText()).includes('2.0 MiB'))
+	await page.waitForFunction(async () => {
+		const db = await new Promise((resolve, reject) => {
+			const request = indexedDB.open('toolbox-local-files')
+			request.onsuccess = () => resolve(request.result)
+			request.onerror = () => reject(request.error)
+		})
+		try {
+			return await new Promise((resolve, reject) => {
+				const request = db.transaction('session-summaries').objectStore('session-summaries').count()
+				request.onsuccess = () => resolve(request.result === 13)
+				request.onerror = () => reject(request.error)
+			})
+		} finally {
+			db.close()
+		}
+	})
 	assert.deepEqual(errors, [])
 	console.log('Session storage OK')
 } finally {

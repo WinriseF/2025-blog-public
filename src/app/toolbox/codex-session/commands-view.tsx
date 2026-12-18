@@ -3,7 +3,6 @@
 import { useDeferredValue, useMemo, useState } from 'react'
 import { Code2, Container, Download, FileText, GitBranch, Hammer, Network, Package, Search, Settings2, Terminal, X } from 'lucide-react'
 import { SelectMenu, type SelectMenuOption } from '@/components/ui/select-menu'
-import { commandSignature, isAuditCommand } from '@/lib/codex-session/command-semantics'
 import type { CommandCategory, ParsedCommand, ProcessRun } from '@/lib/codex-session/types'
 import type { DetailSelection } from './detail-panel'
 import { batchStatusLabel, categoryLabels, commandContexts, compactText, executionLabel, formatNumber } from './format'
@@ -26,6 +25,11 @@ const COMMAND_FILTER_OPTIONS: readonly SelectMenuOption<CommandFilter>[] = [
 	{ value: 'failed', label: '失败 / 中断批次内命令' },
 	{ value: 'unknown', label: '结果未知批次内命令' }
 ]
+
+function commandSignature(command: { normalizedName: string; subcommand?: string }) {
+	const name = command.normalizedName === 'docker-compose' ? 'docker compose' : command.normalizedName
+	return `${name}${command.subcommand ? ` ${command.subcommand}` : ''}`.trim().replace(/\s+/g, ' ')
+}
 
 function CategoryIcon({ category }: { category: CommandCategory }) {
 	if (category === 'git') return <GitBranch size={16} />
@@ -71,7 +75,6 @@ export function CommandsView({ processes, sourceName, onSelect }: { processes: P
 	const [signatureFilter, setSignatureFilter] = useState('')
 	const deferredQuery = useDeferredValue(query.trim().toLowerCase())
 	const allRows = useMemo<CommandRow[]>(() => processes.flatMap(process => (process.analysis?.commands ?? [])
-		.filter(isAuditCommand)
 		.map(command => ({ id: command.id, process, command, signature: commandSignature(command) }))), [processes])
 	const auditedProcesses = useMemo(() => [...new Map(allRows.map(row => [row.process.id, row.process])).values()], [allRows])
 	const signatureCounts = useMemo(() => {

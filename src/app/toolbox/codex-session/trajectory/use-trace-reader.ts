@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { TraceReply, TraceTask } from '@/lib/codex-session/trajectory-reader'
 import type { TraceEvent } from '@/lib/codex-session/types'
 
@@ -31,20 +31,36 @@ export function useInspection(file: File, event: TraceEvent) {
 }
 
 export function useSearch(file: File, query: string) {
-	const [match, setMatch] = useState<{ query: string; lines: Set<number>; error?: string }>()
+	const worker = useRef<Worker | null>(null)
+	const [match, setMatch] = useState<{ file: File; query: string; lines: Set<number>; error?: string }>()
+	useEffect(
+		() => () => {
+			worker.current?.terminate()
+			worker.current = null
+		},
+		[file]
+	)
 	useEffect(() => {
 		if (!query) return
-		let cancel: (() => void) | undefined
 		const timer = setTimeout(() => {
-			cancel = read({ file, query }, reply => {
-				if ('lines' in reply) setMatch({ query, lines: new Set(reply.lines) })
-				if ('error' in reply) setMatch({ query, lines: new Set(), error: reply.error })
-			})
+			const fail = () => {
+				worker.current?.terminate()
+				worker.current = null
+				setMatch({ file, query, lines: new Set(), error: '无法启动 Session 搜索器' })
+			}
+			try {
+				const current = (worker.current ??= new Worker(new URL('../../../../lib/codex-session/trajectory.worker.ts', import.meta.url), { type: 'module' }))
+				current.onerror = current.onmessageerror = fail
+				current.onmessage = ({ data }: MessageEvent<TraceReply>) => {
+					if ('query' in data && data.query === query)
+						setMatch('lines' in data ? { file, query, lines: new Set(data.lines) } : { file, query, lines: new Set(), error: data.error })
+				}
+				current.postMessage({ file, query } satisfies TraceTask)
+			} catch {
+				fail()
+			}
 		}, 280)
-		return () => {
-			clearTimeout(timer)
-			cancel?.()
-		}
+		return () => clearTimeout(timer)
 	}, [file, query])
-	return match?.query === query ? match : undefined
+	return match?.file === file && match.query === query ? match : undefined
 }

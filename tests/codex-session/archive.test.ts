@@ -1,10 +1,19 @@
 import { expect, it } from 'vitest'
-import { scanSessionCompression } from '../../src/lib/codex-session/archive/scan'
-import { conversation, prepare, type CachedEdit } from '../../src/lib/codex-session/archive/export'
-import { compareMedia } from '../../src/lib/codex-session/archive/validation'
-import { defaults, presetPlan, setMedia, choose } from '../../src/lib/codex-session/archive/rules'
-import { gzip, openSessionFile, sourceProgress } from '../../src/lib/codex-session/archive/gzip'
-import { breakdown } from '../../src/app/toolbox/codex-session/archive/records'
+import {
+	scanSessionCompression,
+	conversation,
+	prepare,
+	type CachedEdit,
+	compareMedia,
+	defaults,
+	presetPlan,
+	setMedia,
+	choose,
+	gzip,
+	openSessionFile,
+	sourceProgress,
+	breakdown
+} from '@winrisef/codex-session/audit'
 
 const photo = 'data:image/png;base64,' + 'X'.repeat(100000)
 const image = { type: 'input_image', image_url: photo }

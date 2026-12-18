@@ -2,7 +2,6 @@
 
 import { useState, type ReactNode } from 'react'
 import { FileJson2, FolderSearch2, RotateCcw, X } from 'lucide-react'
-import { isAuditCommand } from '@/lib/codex-session/command-semantics'
 import type { SessionParseResult } from '@/lib/codex-session/types'
 import { formatBytes, formatCompactNumber, formatDate, formatNumber, formatPercent } from './format'
 import { MetricLabel } from './metric-help'
@@ -13,7 +12,8 @@ type SessionImportProps = {
 		currentName: string
 		bytesRead: number
 		totalBytes: number
-		records: number
+		records?: number
+		decoded?: number
 		completedFiles?: number
 		totalFiles?: number
 		scanning?: boolean
@@ -25,7 +25,8 @@ type SessionImportProps = {
 
 export function SessionImport({ fileActions, progress, error, onCancel }: SessionImportProps) {
 	const [dragging, setDragging] = useState(false)
-	const percent = progress?.totalBytes ? Math.min((progress.bytesRead / progress.totalBytes) * 100, 100) : 0
+	const decodedOnly = progress?.decoded !== undefined && !progress.totalFiles
+	const percent = progress?.totalBytes && !decodedOnly ? Math.min((progress.bytesRead / progress.totalBytes) * 100, 100) : 0
 
 	return (
 		<section className='mx-auto flex min-h-[520px] max-w-3xl flex-col justify-center px-4 py-10 max-sm:min-h-[calc(100dvh-8rem)]'>
@@ -41,7 +42,9 @@ export function SessionImport({ fileActions, progress, error, onCancel }: Sessio
 							<p className='truncate font-medium'>{progress.currentName}</p>
 							<p className='text-secondary mt-1 text-xs'>
 								{progress.scanning ? `已发现 ${progress.totalFiles ?? 0} 个 JSONL 文件 · ` : progress.totalFiles ? `${progress.completedFiles ?? 0} / ${progress.totalFiles} 个文件 · ` : ''}
-								{progress.scanning ? '正在读取文件信息' : `${formatBytes(progress.bytesRead)} / ${formatBytes(progress.totalBytes)} · ${progress.records.toLocaleString('zh-CN')} 条记录`}
+								{progress.scanning ? '正在读取文件信息' : decodedOnly ? `已解压 ${formatBytes(progress.decoded!)}` : `${formatBytes(progress.bytesRead)} / ${formatBytes(progress.totalBytes)}`}
+								{!decodedOnly && progress.decoded !== undefined && ` · 当前已解压 ${formatBytes(progress.decoded)}`}
+								{!!progress.records && ` · 已完成 ${progress.records.toLocaleString('zh-CN')} 条记录`}
 								{!!progress.reusedFiles && ` · 复用 ${progress.reusedFiles} 个摘要`}
 							</p>
 						</div>
@@ -50,7 +53,7 @@ export function SessionImport({ fileActions, progress, error, onCancel }: Sessio
 						</button>
 					</div>
 					<div className='mt-5 h-2 overflow-hidden rounded-full bg-border/50'>
-						<div className='bg-brand h-full rounded-full transition-[width] duration-150' style={{ width: `${percent}%` }} />
+						<div className={decodedOnly ? 'bg-brand h-full animate-pulse' : 'bg-brand h-full rounded-full transition-[width] duration-150'} style={decodedOnly ? undefined : { width: `${percent}%` }} />
 					</div>
 					<p className='text-secondary mt-3 text-xs'>{progress.scanning ? '仅扫描文件名和元数据。' : '正在 Worker 中流式解析，页面仍可交互。'}</p>
 				</div>
@@ -72,7 +75,7 @@ export function SessionImport({ fileActions, progress, error, onCancel }: Sessio
 			<div className='text-secondary mt-3 flex items-start gap-3 rounded-xl border border-border bg-background/35 px-4 py-3 text-xs leading-5'>
 				<FolderSearch2 size={16} className='mt-0.5 shrink-0 text-brand' />
 				<div>
-					<p>请选择 <code className='text-primary font-mono'>rollout-*.jsonl</code> 或 .jsonl.gz 文件。默认位置：</p>
+					<p>支持 .jsonl、.jsonl.gz 和 .jsonl.zst 文件。默认位置如下</p>
 					<p className='mt-1 break-all font-mono text-[11px]'>Windows：C:\\Users\\你的用户名\\.codex\\sessions\\年\\月\\日\\rollout-*.jsonl</p>
 					<p className='mt-1 break-all font-mono text-[11px]'>macOS / Linux：~/.codex/sessions/年/月/日/rollout-*.jsonl</p>
 				</div>
@@ -89,7 +92,7 @@ type SessionOverviewProps = {
 
 export function SessionOverview({ result, fileActions }: SessionOverviewProps) {
 	const tokenTotal = result.tokenUsage.status === 'available' ? formatCompactNumber(result.tokenUsage.total?.total) : '不可用'
-	const commands = result.processes.flatMap(process => (process.analysis?.commands ?? []).filter(isAuditCommand).map(command => ({ process, command })))
+	const commands = result.processes.flatMap(process => (process.analysis?.commands ?? []).map(command => ({ process, command })))
 	const auditedProcesses = [...new Map(commands.map(item => [item.process.id, item.process])).values()]
 	const successful = auditedProcesses.filter(process => process.status === 'completed').length
 	const failed = auditedProcesses.filter(process => process.status === 'failed' || process.status === 'interrupted').length

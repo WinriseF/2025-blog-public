@@ -1,16 +1,13 @@
+import { analyze } from './fixtures'
+import { analyzeDetail, inspectTrace, searchTrace } from '@winrisef/codex-session/audit'
 import { readFileSync } from 'node:fs'
 import { expect, it } from 'vitest'
-import { readJsonlFile } from '../../src/lib/codex-session/jsonl-reader'
-import { parseCodexSession } from '../../src/lib/codex-session/parser'
-import { projectDetailRecord, projectSummaryRecord } from '../../src/lib/codex-session/summary-parser'
-import { inspectTrace, searchTrace } from '../../src/lib/codex-session/trajectory-reader'
 import { indexTrace, matchEvents, visibleRows } from '../../src/app/toolbox/codex-session/trajectory/trace-rows'
 import { layoutBars, project, projectSize, viewport, zoomTo } from '../../src/app/toolbox/codex-session/trajectory/timeline-layout'
 
 async function parse(lines: unknown[]) {
 	const file = new File(['\ufeff', lines.map(line => JSON.stringify(line)).join('\r\n')], 'test.jsonl')
-	const { records, lineCount } = await readJsonlFile(file, undefined, undefined, projectDetailRecord)
-	const result = parseCodexSession({ name: file.name, lastModified: 0, size: file.size, lineCount }, records)
+	const { result } = await analyzeDetail(file, { shell: false })
 	return { file, ...result }
 }
 const turn = (turn_id: string) => ({ type: 'turn_context', payload: { turn_id } })
@@ -29,7 +26,7 @@ it('pairs mirrored messages in either order within each turn, retaining repeated
 	expect(JSON.stringify(trajectory)).not.toContain('last-segment')
 	expect((await inspectTrace(file, prompts[0])).message).toBe(prompt)
 	expect(await searchTrace(file, 'last-segment')).toEqual([2, 3, 4, 5, 7])
-	expect(JSON.stringify(projectSummaryRecord(user(prompt)))).not.toContain('蓝色')
+	expect(JSON.stringify(await analyze(file))).not.toContain('蓝色')
 })
 
 it('keeps attachment counts while excluding inline images and reasoning from search and previews', async () => {

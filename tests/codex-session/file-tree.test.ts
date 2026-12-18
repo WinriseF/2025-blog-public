@@ -1,28 +1,25 @@
 import { expect, it } from 'vitest'
 import { fileRows, fileTree, filterFiles, flatFileRows, mergeFiles } from '../../src/app/toolbox/codex-session/file-tree'
-import { FileEvidenceCollector } from '../../src/lib/codex-session/file-evidence'
+import { call, detail, patch } from './fixtures'
 
-const context = { sequence: 1, cwd: '/work/demo', sourceRefs: [] }
-
-function sample() {
-	const collector = new FileEvidenceCollector()
-	collector.addToolCall('read_file', { path: 'src/app/view.ts' }, context)
-	collector.addToolCall('read_file', { path: 'src/app/view.ts' }, { ...context, sequence: 2 })
-	collector.addToolCall('read_file', { path: '/work/demo-other/view.ts' }, context)
-	collector.addPatchApplyEnd(
-		{
+const context = { cwd: '/work/demo' }
+async function sample() {
+	const { fileAudit } = await detail([
+		{ type: 'turn_context', payload: context },
+		call('a', 'read_file', { path: 'src/app/view.ts' }),
+		call('b', 'read_file', { path: 'src/app/view.ts' }),
+		call('c', 'read_file', { path: '/work/demo-other/view.ts' }),
+		patch({
 			'src/app/view.ts': { type: 'update', unified_diff: '-a\n+b\n+c' },
 			'src/old.ts': { type: 'update', move_path: 'src/app/new.ts' },
 			'README.md': { type: 'add', unified_diff: '+file' }
-		},
-		true,
-		context
-	)
-	return mergeFiles(collector.result())
+		})
+	])
+	return mergeFiles(fileAudit)
 }
 
-it('按完整路径合并读写，紧凑目录只统计本目录和后代，项目同前缀不混入', () => {
-	const files = sample()
+it('按完整路径合并读写，紧凑目录只统计本目录和后代，项目同前缀不混入', async () => {
+	const files = await sample()
 	expect(files).toHaveLength(4)
 	const { roots, keys } = fileTree(files, context.cwd + '/')
 	expect(roots.map(dir => dir.name)).toEqual(['demo', '项目外文件'])
@@ -36,16 +33,16 @@ it('按完整路径合并读写，紧凑目录只统计本目录和后代，项�
 	expect(fileRows(roots, new Set([rows[1].key])).map(r => r.name)).toContain('README.md')
 })
 
-it('按变更类型和原始文件路径查找，读取和全部不继承变更筛选', () => {
-	const files = sample()
+it('按变更类型和原始文件路径查找，读取和全部不继承变更筛选', async () => {
+	const files = await sample()
 	expect(filterFiles(files, 'changes', 'src/old.ts', 'move').map(f => f.path)).toEqual(['/work/demo/src/app/new.ts'])
 	expect(filterFiles(files, 'changes', 'old.ts', 'modify')).toHaveLength(0)
 	expect(filterFiles(files, 'reads', 'view', 'move')).toHaveLength(2)
 	expect(filterFiles(files, 'all', 'SRC\\app', 'create')).toHaveLength(2)
 })
 
-it('文件树与平级列表共用文件标识，同名文件的详情仍然独立', () => {
-	const files = filterFiles(sample(), 'all', 'view.ts', 'all')
+it('文件树与平级列表共用文件标识，同名文件的详情仍然独立', async () => {
+	const files = filterFiles(await sample(), 'all', 'view.ts', 'all')
 	const tree = fileTree(files, context.cwd)
 	const leaves = fileRows(tree.roots, new Set()).filter(row => row.kind === 'file')
 	const flat = flatFileRows(files)
@@ -55,11 +52,10 @@ it('文件树与平级列表共用文件标识，同名文件的详情仍然独�
 	expect(flat.every(row => row.depth === 0)).toBe(true)
 })
 
-it('Windows 驱动器和目录不区分大小写，同名的不同文件按路径区分', () => {
-	const collector = new FileEvidenceCollector()
-	for (const path of ['C:/Demo/Src/one.ts', 'c:/demo/src/two.ts', 'D:/Demo/Src/one.ts']) collector.addToolCall('read_file', { path }, context)
-	collector.addPatchApplyEnd({ 'c:/demo/src/ONE.ts': { type: 'update' } }, true, context)
-	const files = mergeFiles(collector.result())
+it('Windows 驱动器和目录不区分大小写，同名的不同文件按路径区分', async () => {
+	const paths = ['C:/Demo/Src/one.ts', 'c:/demo/src/two.ts', 'D:/Demo/Src/one.ts']
+	const { fileAudit } = await detail([...paths.map(path => call(path, 'read_file', { path })), patch({ 'c:/demo/src/ONE.ts': { type: 'update' } })])
+	const files = mergeFiles(fileAudit)
 	const { roots } = fileTree(files, 'C:\\Demo')
 	expect(files).toHaveLength(3)
 	expect(roots.map(r => r.count)).toEqual([2, 1])

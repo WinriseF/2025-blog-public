@@ -1,8 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildSessionActivity } from '../../src/lib/codex-session/activity-analysis'
-import { buildSessionPerformance } from '../../src/lib/codex-session/performance'
-import type { RecordEnvelope } from '../../src/lib/codex-session/record-utils'
-import { buildTokenUsage } from '../../src/lib/codex-session/token-usage'
+import { parse, type RecordEnvelope } from './fixtures'
 
 function record(sequence: number, type: string, payload: Record<string, unknown>): RecordEnvelope {
 	return {
@@ -22,15 +19,13 @@ function tokenRecord(sequence: number, output = 30, reasoning = 10): RecordEnvel
 	})
 }
 
-function analyze(records: RecordEnvelope[]) {
-	const usage = buildTokenUsage(records, false, [])
-	const performance = buildSessionPerformance(records, usage)
-	return buildSessionActivity(records, usage, performance)
+async function analyze(records: RecordEnvelope[]) {
+	return (await parse(records)).activity
 }
 
 describe('Codex Session activity analysis', () => {
-	it('计算思考占比、工具请求率和记录耗时', () => {
-		const activity = analyze([
+	it('计算思考占比、工具请求率和记录耗时', async () => {
+		const activity = await analyze([
 			record(1, 'turn_context', { turn_id: 'turn-1' }),
 			record(2, 'event_msg', { type: 'user_message' }),
 			record(3, 'response_item', { type: 'reasoning', content: [], summary: [] }),
@@ -54,12 +49,21 @@ describe('Codex Session activity analysis', () => {
 		expect(activity.requests[0]).toMatchObject({ reasoningItemCount: 1, toolCallCount: 1, toolDurationMs: 500 })
 	})
 
-	it('解包单个 exec 内嵌调用而不重复统计外层包装', () => {
-		const activity = analyze([
+	it('解包单个 exec 内嵌调用而不重复统计外层包装', async () => {
+		const activity = await analyze([
 			record(1, 'turn_context', { turn_id: 'turn-1' }),
 			record(2, 'event_msg', { type: 'user_message' }),
-			record(3, 'response_item', { type: 'custom_tool_call', name: 'exec', call_id: 'outer', input: "await tools.web__run({ search_query: [{ q: 'demo' }] })" }),
-			record(5, 'response_item', { type: 'custom_tool_call_output', call_id: 'outer', output: [{ type: 'input_text', text: 'Script completed\nWall time 2.0 seconds' }] }),
+			record(3, 'response_item', {
+				type: 'custom_tool_call',
+				name: 'exec',
+				call_id: 'outer',
+				input: "await tools.web__run({ search_query: [{ q: 'demo' }] })"
+			}),
+			record(5, 'response_item', {
+				type: 'custom_tool_call_output',
+				call_id: 'outer',
+				output: [{ type: 'input_text', text: 'Script completed\nWall time 2.0 seconds' }]
+			}),
 			tokenRecord(6),
 			record(7, 'event_msg', { type: 'task_complete', turn_id: 'turn-1', duration_ms: 5000 })
 		])
@@ -68,12 +72,21 @@ describe('Codex Session activity analysis', () => {
 		expect(activity.metrics).toMatchObject({ logicalToolCallCount: 1, toolExecutionCount: 1, timedToolExecutionCount: 1, toolDurationMs: 2000 })
 	})
 
-	it('并行内嵌工具共享批次耗时但不伪造每个工具耗时', () => {
-		const activity = analyze([
+	it('并行内嵌工具共享批次耗时但不伪造每个工具耗时', async () => {
+		const activity = await analyze([
 			record(1, 'turn_context', { turn_id: 'turn-1' }),
 			record(2, 'event_msg', { type: 'user_message' }),
-			record(3, 'response_item', { type: 'custom_tool_call', name: 'exec', call_id: 'outer', input: "await Promise.all([tools.exec_command({ cmd: 'a' }), tools.web__run({ search_query: [{ q: 'b' }] })])" }),
-			record(6, 'response_item', { type: 'custom_tool_call_output', call_id: 'outer', output: [{ type: 'input_text', text: 'Script completed\nWall time 3.0 seconds' }] }),
+			record(3, 'response_item', {
+				type: 'custom_tool_call',
+				name: 'exec',
+				call_id: 'outer',
+				input: "await Promise.all([tools.exec_command({ cmd: 'a' }), tools.web__run({ search_query: [{ q: 'b' }] })])"
+			}),
+			record(6, 'response_item', {
+				type: 'custom_tool_call_output',
+				call_id: 'outer',
+				output: [{ type: 'input_text', text: 'Script completed\nWall time 3.0 seconds' }]
+			}),
 			tokenRecord(7),
 			record(8, 'event_msg', { type: 'task_complete', turn_id: 'turn-1', duration_ms: 6000 })
 		])
@@ -84,8 +97,8 @@ describe('Codex Session activity analysis', () => {
 		expect(activity.metrics).toMatchObject({ logicalToolCallCount: 2, toolExecutionCount: 1, timedToolExecutionCount: 1, toolDurationMs: 3000 })
 	})
 
-	it('工具并行执行时按区间并集计算墙钟时间', () => {
-		const activity = analyze([
+	it('工具并行执行时按区间并集计算墙钟时间', async () => {
+		const activity = await analyze([
 			record(1, 'turn_context', { turn_id: 'turn-1' }),
 			record(2, 'event_msg', { type: 'user_message' }),
 			record(3, 'response_item', { type: 'function_call', name: 'shell_command', call_id: 'a', arguments: '{}' }),
@@ -99,11 +112,10 @@ describe('Codex Session activity analysis', () => {
 		expect(activity.metrics.toolDurationMs).toBe(5000)
 		expect(activity.metrics.toolTimeShare).toBe(0.5)
 	})
-
 })
 
-it('工具记录晚于回合结束时，仅把回合窗口内的区间计入墙钟占比', () => {
-	const activity = analyze([
+it('工具记录晚于回合结束时，仅把回合窗口内的区间计入墙钟占比', async () => {
+	const activity = await analyze([
 		record(1, 'turn_context', { turn_id: 'one' }),
 		record(2, 'response_item', { type: 'function_call', call_id: 'a', name: 'read_file' }),
 		record(4, 'event_msg', { type: 'task_complete', turn_id: 'one', duration_ms: 2000 }),

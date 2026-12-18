@@ -4,9 +4,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { AlertTriangle } from 'lucide-react'
 import { motion, useReducedMotion } from 'motion/react'
 import { INIT_DELAY } from '@/consts'
-import { isAuditCommand } from '@/lib/codex-session/command-semantics'
-import { summarizePerformance } from '@/lib/codex-session/performance'
-import type { SessionParseResult } from '@/lib/codex-session/types'
+import type { DetailResult } from '@/lib/codex-session/types'
 import { CommandsView } from './commands-view'
 import { TrajectoryView } from './trajectory/trajectory-view'
 import { ArchiveView } from './archive/archive-view'
@@ -19,7 +17,7 @@ import { TokenView } from './token-view'
 type TabId = 'activity' | 'commands' | 'files' | 'token' | 'archive'
 
 type SessionDetailProps = {
-	result: SessionParseResult
+	result: DetailResult
 	file: File
 	fileActions: ReactNode
 }
@@ -31,7 +29,7 @@ export function SessionDetail({ result, file, fileActions }: SessionDetailProps)
 	const [selection, setSelection] = useState<DetailSelection | null>(null)
 	const files = useMemo(() => mergeFiles(result.fileAudit), [result.fileAudit])
 	const warnings = result.diagnostics.filter(item => item.severity !== 'info').length
-	const commandCount = result.processes.reduce((total, process) => total + (process.analysis?.commands.filter(isAuditCommand).length ?? 0), 0)
+	const commandCount = result.processes.reduce((total, process) => total + (process.analysis?.commands.length ?? 0), 0)
 	const tabs: Array<{ id: TabId; label: string; count?: number }> = [
 		{ id: 'activity', label: '活动', count: result.activity.metrics.requestCount },
 		{ id: 'commands', label: '命令', count: commandCount },
@@ -89,8 +87,8 @@ export function SessionDetail({ result, file, fileActions }: SessionDetailProps)
 					{tab === 'token' && (
 						<TokenView
 							usage={result.tokenUsage}
-							performance={summarizePerformance(result.performance.turns)}
-							fallbackModel={result.meta.models.length === 1 ? result.meta.model : undefined}
+							performance={result.performanceMetrics}
+							cost={result.cost}
 							onSelect={setSelection}
 						/>
 					)}

@@ -85,8 +85,8 @@ export function formatCompactNumber(value: number | undefined) {
 	return `${Number(scaled.toFixed(digits))}${unit.suffix}`
 }
 
-export function formatPercent(value: number | undefined, digits = 1) {
-	return value === undefined ? '不可用' : `${(value * 100).toFixed(digits)}%`
+export function formatPercent(value: number | null | undefined, digits = 1) {
+	return value == null ? '不可用' : `${(value * 100).toFixed(digits)}%`
 }
 
 export function formatUsd(value: number) {

@@ -1,9 +1,9 @@
-import type { SessionSummary } from '@/lib/codex-session/types'
+import type { CachedSession } from '@/lib/codex-session/types'
 import { allowsKind, localTools, type LocalTool } from './policy'
 import type { LocalHandle } from './source'
 
 export type SavedSource = { id: string; handle: LocalHandle; path?: string }
-type CachedSummary = { source: string; path: string; version: number; summary: SessionSummary }
+type CachedSummary = { source: string; path: string; version: number; summary: CachedSession }
 
 let database: Promise<IDBDatabase> | undefined
 function openDatabase() {
@@ -81,8 +81,8 @@ export function saveSource(tool: LocalTool, source: SavedSource | null) {
 	})
 }
 
-// Increment this when SessionSummary semantics change.
-const SUMMARY_VERSION = 2
+// Increment this when CachedSession semantics change.
+const SUMMARY_VERSION = 3
 export async function loadSummaries(source: string) {
 	const rows = await transaction(['session-summaries'], 'readonly', tx =>
 		value<CachedSummary[]>(tx.objectStore('session-summaries').index('source').getAll(source))
@@ -90,7 +90,7 @@ export async function loadSummaries(source: string) {
 	return new Map(rows.filter(row => row.version === SUMMARY_VERSION).map(row => [row.path, row.summary]))
 }
 
-export function saveSummaries(source: string, currentPaths: Set<string>, changed: SessionSummary[]) {
+export function saveSummaries(source: string, currentPaths: Set<string>, changed: CachedSession[]) {
 	return transaction(['sources', 'session-summaries'], 'readwrite', async tx => {
 		const saved = await value<SavedSource | undefined>(tx.objectStore('sources').get('codex-session'))
 		if (saved?.id !== source) return
@@ -98,7 +98,7 @@ export function saveSummaries(source: string, currentPaths: Set<string>, changed
 		for (const key of await value(cache.index('source').getAllKeys(source))) {
 			if (!currentPaths.has((key as [string, string])[1])) cache.delete(key)
 		}
-		for (const summary of changed) cache.put({ source, path: summary.key, version: SUMMARY_VERSION, summary })
+		for (const summary of changed) cache.put({ source, path: summary.card.key, version: SUMMARY_VERSION, summary })
 	})
 }
 

@@ -1,98 +1,124 @@
-import { parseDetail } from './detail'
-import { openSessionFile, sourceProgress } from './archive/gzip'
-import { readJsonlFile } from './jsonl-reader'
-import { parseCodexSessionSummary, projectSummaryRecord } from './summary-parser'
-import type { ParserWorkerRequest, ParserWorkerResponse, SessionBatchFailure, SessionSummary } from './types'
+import { summarizePerformance } from './performance'
+import priceCatalog from '@/config/codex-api-pricing.json'
+import { loadSummaries, saveSummaries } from '@/lib/local-files/storage'
+import { loadAudit, loadSession, sessionError } from './sdk'
+import { queryCollection, sessionCard, type Timeline } from './collection'
+import type { CachedSession, ParserWorkerRequest, ParserWorkerResponse, SessionBatchFailure, SessionSummary } from './types'
 
-let active: { id: number; controller: AbortController } | undefined
-
-function post(message: ParserWorkerResponse) {
-	self.postMessage(message)
+let timeline: Timeline | undefined
+const controller = new AbortController()
+const { signal } = controller
+const post = (message: ParserWorkerResponse) => {
+	if (!signal.aborted) self.postMessage(message)
 }
 
-self.onmessage = async (event: MessageEvent<ParserWorkerRequest>) => {
-	const request = event.data
-	if (request.type === 'cancel') {
-		if (active?.id === request.id) active.controller.abort()
-		return
-	}
-
-	active?.controller.abort()
-	const controller = new AbortController()
-	active = { id: request.id, controller }
-
+// Each selection owns one Worker. The resident timeline lives until clear or refresh.
+self.onmessage = async ({ data }: MessageEvent<ParserWorkerRequest>) => {
+	const { id } = data
 	try {
-		if (request.type === 'parse-batch') {
-			const sessions: SessionSummary[] = []
-			const failures: SessionBatchFailure[] = []
-			const totalBytes = request.sources.reduce((total, source) => total + source.file.size, 0)
-			let completedBytes = 0
-			let completedRecords = 0
-
-			for (let index = 0; index < request.sources.length; index++) {
-				const source = request.sources[index]
-				if (controller.signal.aborted || active?.id !== request.id) return
-				try {
-					const file = await openSessionFile(source.file, controller.signal)
-					const parsed = await readJsonlFile(
-						file,
-						progress => {
-							if (active?.id !== request.id || controller.signal.aborted) return
-							post({
-								type: 'batch-progress',
-								id: request.id,
-								completedFiles: index,
-								totalFiles: request.sources.length,
-								currentName: source.relativePath ?? source.file.name,
-								bytesRead: completedBytes + sourceProgress(source.file, file, progress.bytesRead),
-								totalBytes,
-								records: completedRecords + progress.records
-							})
-						},
-						controller.signal,
-						projectSummaryRecord
-					)
-					const summary = parseCodexSessionSummary(
-						source.key,
-						source.relativePath,
-						{
-							name: source.file.name,
-							size: source.file.size,
-							lastModified: source.file.lastModified,
-							lineCount: parsed.lineCount
-						},
-						parsed.records
-					)
-					sessions.push(summary)
-					completedRecords += parsed.records.length
-				} catch (error) {
-					if (controller.signal.aborted) throw error
-					failures.push({
-						key: source.key,
-						name: source.file.name,
-						relativePath: source.relativePath,
-						message: error instanceof Error ? error.message : 'Session 解析失败'
-					})
+		if (data.type === 'cancel') {
+			controller.abort()
+			timeline?.dispose()
+			return
+		}
+		if (data.type === 'query') {
+			if (timeline) post({ type: 'view', id, view: queryCollection(timeline, data.filters) })
+			return
+		}
+		if (data.type === 'parse') {
+			const { parseDetail, estimateApiCost } = await loadAudit()
+			let last = -Infinity
+			const { result, snapshot } = await parseDetail(data.file, {
+				signal,
+				onProgress(bytesRead) {
+					const now = performance.now()
+					if (now - last < 80) return
+					last = now
+					post({ type: 'progress', id, bytesRead })
 				}
-				completedBytes += source.file.size
-			}
-
-			if (active?.id !== request.id || controller.signal.aborted) return
-			post({ type: 'batch-success', id: request.id, result: { sessions, failures } })
+			})
+			const cost = estimateApiCost(result.tokenUsage, priceCatalog, result.meta.models.length === 1 ? result.meta.model : undefined)
+			post({ type: 'success', id, result: { ...result, cost, performanceMetrics: summarizePerformance(result.performance.turns) }, snapshot })
 			return
 		}
 
-		const file = await openSessionFile(request.file, controller.signal)
-		const { result, snapshot } = await parseDetail(file, controller.signal, file === request.file, progress => {
-			if (active?.id !== request.id || controller.signal.aborted) return
-			post({ type: 'progress', id: request.id, bytesRead: sourceProgress(request.file, file, progress.bytesRead), records: progress.records })
-		})
-		if (active?.id !== request.id || controller.signal.aborted) return
-		post({ type: 'success', id: request.id, result, snapshot })
+		const { sources, cacheId } = data
+		const { createTimeline, timelineFile } = await loadSession()
+		const db = await createTimeline()
+		timeline = db
+		const cached = cacheId ? await loadSummaries(cacheId).catch(() => undefined) : undefined
+		const sessions: SessionSummary[] = [],
+			failures: SessionBatchFailure[] = [],
+			changed: CachedSession[] = []
+		// Active rollouts can invalidate a disk-backed File while older logs are scanned.
+		sources.sort((a, b) => b.file.lastModified - a.file.lastModified)
+		let totalBytes = sources.reduce((sum, s) => sum + s.file.size, 0)
+		let completed = 0,
+			records = 0,
+			reusedFiles = 0,
+			last = -Infinity
+		for (const [index, source] of sources.entries()) {
+			signal.throwIfAborted()
+			const { key, relativePath, handle } = source
+			let { file } = source
+			const compressed = /\.(gz|zst)$/i.test(file.name)
+			const onProgress = (n: number) => {
+				const now = performance.now()
+				if (now - last < 80) return
+				last = now
+				post({
+					type: 'batch-progress',
+					id,
+					completedFiles: index,
+					totalFiles: sources.length,
+					currentName: relativePath ?? file.name,
+					bytesRead: completed + (compressed ? 0 : n),
+					decoded: compressed ? n : undefined,
+					totalBytes,
+					records,
+					reusedFiles
+				})
+			}
+			try {
+				onProgress(0)
+				const hit = cached?.get(key)
+				cached?.delete(key)
+				let card: SessionSummary | undefined
+				if (hit?.entry?.id === key && hit.entry.size === file.size && hit.card?.key === key && hit.card.source.lastModified === file.lastModified) {
+					try {
+						db.put(hit.entry)
+						card = hit.card
+						reusedFiles++
+					} catch {
+						// A stale or invalid cached entry must not hide a readable file.
+					}
+				}
+				if (!card) {
+					const analysis = await db.analyze(file, { signal, onProgress }).catch(async error => {
+						if (!handle || error?.code !== 'INPUT_READ') throw error
+						signal.throwIfAborted()
+						const latest = await handle.getFile()
+						if (latest.size === file.size && latest.lastModified === file.lastModified) throw error
+						totalBytes += latest.size - file.size
+						file = latest
+						return db.analyze(file, { signal, onProgress })
+					})
+					const entry = timelineFile(key, analysis)
+					card = sessionCard({ ...source, file }, entry, analysis)
+					db.put(entry)
+					if (cacheId) changed.push({ card, entry })
+				}
+				sessions.push(card)
+				records += card.source.recordCount
+			} catch (error) {
+				signal.throwIfAborted()
+				failures.push({ key, name: file.name, relativePath, message: sessionError(error) })
+			}
+			completed += file.size
+		}
+		if (cacheId) await saveSummaries(cacheId, new Set(sessions.map(s => s.key)), changed).catch(() => {})
+		post({ type: 'batch-success', id, result: { sessions, failures, view: queryCollection(db, {}) } })
 	} catch (error) {
-		if (!controller.signal.aborted && active?.id === request.id)
-			post({ type: 'error', id: request.id, message: error instanceof Error ? error.message : 'Session 解析失败' })
-	} finally {
-		if (active?.id === request.id) active = undefined
+		post({ type: 'error', id, message: sessionError(error) })
 	}
 }

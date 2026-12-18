@@ -20,7 +20,7 @@
     Cache-Control = "public, max-age=31536000, immutable"
 
 [[headers]]
-  for = "/wasm/codex-session/v1/*"
+  for = "/wasm/codex-session/*"
   [headers.values]
     Cache-Control = "public, max-age=31536000, immutable"
 

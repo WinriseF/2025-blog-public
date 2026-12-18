@@ -20,7 +20,7 @@ export const rules: Record<Rule, [string, string]> = {
 	'conversation-tools': ['删除工具记录', '可能断开调用与结果的关联。'],
 	record: ['删除整条', '只删除当前原始记录，可能影响审计结果。']
 }
-export const safeRules: Rule[] = ['event-messages', 'runtime-context', 'duplicate-records', 'rate-limits', 'internal-metadata']
+const safeRules: Rule[] = ['event-messages', 'runtime-context', 'duplicate-records', 'rate-limits', 'internal-metadata']
 export const deepRules: Rule[] = [...safeRules, 'reasoning', 'compaction-history', 'runtime-snapshots', 'tool-outputs', 'inline-media']
 export const dropRules = new Set<Rule>([
 	'record',
@@ -39,18 +39,6 @@ export function choose(plan: Plan, row: Entry, rule: Rule, enabled: boolean) {
 	if (next.length) plan.set(row.sequence, next)
 	else plan.delete(row.sequence)
 }
-export function presetPlan(rows: Entry[], preset: Preset) {
-	const plan: Plan = new Map()
-	if (preset === 'custom') return plan
-	const allowed = preset === 'audit' ? safeRules : deepRules
-	for (const row of rows) {
-		const applicable = row.actions.filter(rule => allowed.includes(rule))
-		const drop = applicable.find(rule => dropRules.has(rule))
-		if (applicable.length) plan.set(row.sequence, drop ? [drop] : applicable)
-	}
-	return plan
-}
-
 // Keeping media takes precedence over a containing record or history deletion.
 export function setMedia(plan: Plan, keep: Map<number, number[]>, row: Entry, indices: number[], preserve: boolean) {
 	const current = plan.get(row.sequence) ?? []

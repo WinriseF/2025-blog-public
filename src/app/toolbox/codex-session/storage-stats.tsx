@@ -2,14 +2,14 @@ import { useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { MiB, type StorageMetrics } from '@/lib/codex-session/storage'
 import type { SessionSummary } from '@/lib/codex-session/types'
-import { projectLabel, primaryProject } from '@/lib/codex-session/collection'
+import { projectLabel } from '@/lib/codex-session/collection'
 import { formatBytes, formatNumber, formatShare } from './format'
 import { MetricLabel, MetricSwitch } from './metric-help'
 
 const modes = { count: '文件数量', bytes: '占用空间' }
 
-function size(bytes?: number) {
-	return bytes === undefined ? '—' : formatBytes(Math.round(bytes))
+function size(bytes?: number | null) {
+	return bytes == null ? '—' : formatBytes(Math.round(bytes))
 }
 
 type Props = {
@@ -25,7 +25,7 @@ export function StorageStats({ storage, onSelect }: Props) {
 		{
 			label: '文件总大小',
 			value: size(totalBytes),
-			help: '每个命中的文件按导入时的完整大小计一次，Gzip 文件按压缩后的大小计。排除失败和忽略的文件。'
+			help: '每个命中的文件按导入时的完整大小计一次，Gzip 和 Zstd 文件按压缩后的大小计。排除失败和忽略的文件。'
 		},
 		{ label: '平均大小', value: size(averageBytes) },
 		{ label: '中位数 P50', value: size(medianBytes) },
@@ -108,7 +108,7 @@ function StorageDetails({ storage, onSelect }: Props) {
 						title={'打开 ' + (session.relativePath ?? session.source.name)}>
 						<span className='text-secondary w-5 shrink-0'>{i + 1}</span>
 						<span className='min-w-0 flex-1'>
-							<span className='block truncate'>{projectLabel(primaryProject(session))}</span>
+							<span className='block truncate'>{projectLabel(session.primary)}</span>
 							<span className='text-secondary block truncate text-[10px]'>{session.source.name}</span>
 						</span>
 						<span>{size(session.source.size)}</span>

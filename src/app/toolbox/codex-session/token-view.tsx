@@ -1,7 +1,7 @@
 'use client'
 
 import dynamic from 'next/dynamic'
-import { estimateApiCost } from '@/lib/codex-session/api-cost'
+import type { ApiCostEstimate } from '@winrisef/codex-session/audit'
 import type { PerformanceMetrics, SessionTokenUsage } from '@/lib/codex-session/types'
 import type { DetailSelection } from './detail-panel'
 import { ApiCostView } from './api-cost-view'
@@ -11,14 +11,13 @@ import { PerformanceStats } from './performance-stats'
 
 const TokenChart = dynamic(() => import('./token-chart'), { ssr: false, loading: () => <div className='text-secondary flex h-72 items-center justify-center text-xs'>正在加载图表...</div> })
 
-export function TokenView({ usage, performance, fallbackModel, onSelect }: { usage: SessionTokenUsage; performance: PerformanceMetrics; fallbackModel?: string; onSelect: (selection: DetailSelection) => void }) {
+export function TokenView({ usage, performance, cost, onSelect }: { usage: SessionTokenUsage; performance: PerformanceMetrics; cost?: ApiCostEstimate; onSelect: (selection: DetailSelection) => void }) {
 	if (usage.status === 'missing') return <div className='space-y-5'>
 		<PerformanceStats metrics={performance} />
 		<div className='text-secondary flex min-h-48 items-center justify-center border-y border-border px-5 text-center'>此 Session 没有记录 Token 用量，输出速度和模型步骤均值不可计算</div>
 	</div>
 
 	const total = usage.total
-	const cost = estimateApiCost(usage, fallbackModel)
 	const requests = usage.samples.length
 	const average = requests ? Math.round(usage.samples.reduce((sum, sample) => sum + sample.total, 0) / requests) : 0
 	const peak = usage.samples.reduce((best, sample) => sample.total > best.total ? sample : best, usage.samples[0] ?? { total: 0 })

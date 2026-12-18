@@ -1,9 +1,9 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { ParserWorkerResponse, SessionBatchResult, SessionBatchSource, SessionSummary } from '@/lib/codex-session/types'
+import type { ParserWorkerResponse, SessionBatchResult, SessionBatchSource, SessionCollectionFilters, ParserWorkerRequest } from '@/lib/codex-session/types'
 import { walkFiles, mapLimited, yieldToPage, type LocalEntry, type LocalFile } from '@/lib/local-files/source'
-import { loadSummaries, saveSummaries } from '@/lib/local-files/storage'
+import { isSessionLog } from '@/lib/codex-session/sdk'
 
 export type CollectionProgress = {
 	completedFiles: number
@@ -14,6 +14,7 @@ export type CollectionProgress = {
 	records: number
 	scanning?: boolean
 	reusedFiles?: number
+	decoded?: number
 }
 
 type CollectionState =
@@ -22,7 +23,9 @@ type CollectionState =
 	| { status: 'success'; result: SessionBatchResult; ignoredFiles: number }
 	| { status: 'error'; message: string }
 
-export function useSessionCollection() {
+export function useSessionCollection(filters: SessionCollectionFilters) {
+	const resident = useRef<Worker | null>(null)
+	const query = useRef(0)
 	const [state, setState] = useState<CollectionState>({ status: 'idle' })
 	const operation = useRef<AbortController | null>(null)
 	const filesRef = useRef(new Map<string, LocalFile>())
@@ -30,9 +33,16 @@ export function useSessionCollection() {
 	const stop = useCallback(() => {
 		operation.current?.abort()
 		operation.current = null
+		resident.current = null
+		query.current = 0
 	}, [])
 
 	useEffect(() => stop, [stop])
+	useEffect(() => {
+		// Batch completion already includes the unfiltered view.
+		if (state.status !== 'success' || (query.current === 0 && !Object.keys(filters).length)) return
+		resident.current?.postMessage({ type: 'query', id: ++query.current, filters } satisfies ParserWorkerRequest)
+	}, [filters, state.status])
 
 	async function parse(source: LocalEntry, cacheId?: string) {
 		stop()
@@ -59,8 +69,6 @@ export function useSessionCollection() {
 			setState({ status: 'error', message })
 		}
 		try {
-			const cached = cacheId ? await loadSummaries(cacheId).catch(() => undefined) : undefined
-			const reused: SessionSummary[] = []
 			const sources: SessionBatchSource[] = []
 			const failures: SessionBatchResult['failures'] = []
 			let ignoredFiles = 0
@@ -72,19 +80,17 @@ export function useSessionCollection() {
 						const snapshot = await file.getFile()
 						if (signal.aborted) return
 						filesRef.current.set(path, file)
-						const summary = cached?.get(path)
-						if (summary && summary.source.size === snapshot.size && summary.source.lastModified === snapshot.lastModified) reused.push(summary)
-						else sources.push({ key: path, file: snapshot, relativePath: path })
+						sources.push({ key: path, file: snapshot, handle: file.handle, relativePath: path })
 					} catch (error) {
 						failures.push({ key: path, name: file.name, relativePath: path, message: error instanceof Error ? error.message : '文件读取失败' })
 					}
 				})
 				batch.length = 0
-				report({ ...scanning, totalFiles: filesRef.current.size + failures.length, reusedFiles: reused.length })
+				report({ ...scanning, totalFiles: filesRef.current.size + failures.length })
 				await yieldToPage()
 			}
 			for await (const entry of walkFiles(source, signal)) {
-				if (!/\.jsonl(\.gz)?$/i.test(entry.file.name)) {
+				if (!isSessionLog(entry.file.name)) {
 					ignoredFiles++
 					continue
 				}
@@ -93,44 +99,34 @@ export function useSessionCollection() {
 			}
 			if (batch.length) await flush()
 			if (signal.aborted) return
-			const totalFiles = reused.length + sources.length + failures.length
-			const finish = (result: SessionBatchResult) => {
-				if (signal.aborted) return
-				const sessions = [...reused, ...result.sessions]
-				if (cacheId) void saveSummaries(cacheId, new Set(sessions.map(session => session.key)), result.sessions).catch(() => {})
-				setState(
-					totalFiles
-						? { status: 'success', result: { sessions, failures: [...failures, ...result.failures] }, ignoredFiles }
-						: { status: 'error', message: '没有找到可解析的 JSONL 文件' }
-				)
-				stop()
-			}
-			if (!sources.length) return finish({ sessions: [], failures: [] })
-
-			const completed = reused.length + failures.length
+			const totalFiles = sources.length + failures.length
+			if (!totalFiles) return fail('没有找到可解析的 JSONL 文件')
+			const completed = failures.length
 			const totalBytes = sources.reduce((total, item) => total + item.file.size, 0)
 			const worker = new Worker(new URL('../../../lib/codex-session/parser.worker.ts', import.meta.url), { type: 'module' })
+			resident.current = worker
 			signal.addEventListener('abort', () => worker.terminate(), { once: true })
 			report({
 				completedFiles: completed,
 				totalFiles,
-				currentName: sources[0].relativePath!,
+				currentName: sources[0]?.relativePath ?? '正在载入摘要…',
 				bytesRead: 0,
 				totalBytes,
-				records: 0,
-				reusedFiles: reused.length
+				records: 0
 			})
 			worker.onmessage = (event: MessageEvent<ParserWorkerResponse>) => {
 				const response = event.data
 				if (signal.aborted) return
-				if (response.type === 'batch-progress')
-					report({ ...response, completedFiles: completed + response.completedFiles, totalFiles, reusedFiles: reused.length })
-				else if (response.type === 'batch-success') finish(response.result)
-				else if (response.type === 'error') fail(response.message)
+				if (response.type === 'batch-progress') report({ ...response, completedFiles: completed + response.completedFiles, totalFiles })
+				else if (response.type === 'batch-success') {
+					setState({ status: 'success', result: { ...response.result, failures: [...failures, ...response.result.failures] }, ignoredFiles })
+				} else if (response.type === 'view' && response.id === query.current) {
+					setState(prev => (prev.status === 'success' ? { ...prev, result: { ...prev.result, view: response.view } } : prev))
+				} else if (response.type === 'error') fail(response.message)
 			}
 			worker.onerror = event => fail(`解析 Worker 运行失败：${event.message || '未知错误'}`)
 			// Each job owns a fresh worker; aborting the job ignores all of its later messages.
-			worker.postMessage({ type: 'parse-batch', id: 1, sources })
+			worker.postMessage({ type: 'parse-batch', id: 1, sources, cacheId } satisfies ParserWorkerRequest)
 		} catch (error) {
 			fail(error instanceof Error ? error.message : '目录读取失败')
 		}

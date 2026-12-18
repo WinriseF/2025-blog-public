@@ -1,12 +1,12 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { ParserWorkerResponse, SessionParseResult } from '@/lib/codex-session/types'
+import type { ParserWorkerResponse, DetailResult } from '@/lib/codex-session/types'
 
 type ParserState =
 	| { status: 'idle' }
-	| { status: 'parsing'; file: File; bytesRead: number; records: number }
-	| { status: 'success'; file: File; result: SessionParseResult }
+	| { status: 'parsing'; file: File; bytesRead: number }
+	| { status: 'success'; file: File; result: DetailResult }
 	| { status: 'error'; file?: File; message: string }
 
 export function useSessionParser() {
@@ -39,16 +39,12 @@ export function useSessionParser() {
 			}
 
 			workerRef.current = worker
-			setState({ status: 'parsing', file, bytesRead: 0, records: 0 })
+			setState({ status: 'parsing', file, bytesRead: 0 })
 			worker.onmessage = (event: MessageEvent<ParserWorkerResponse>) => {
 				const response = event.data
 				if (response.id !== requestRef.current) return
 				if (response.type === 'progress') {
-					setState(current =>
-						current.status === 'parsing'
-							? { ...current, bytesRead: response.bytesRead, records: response.records }
-							: current
-					)
+					setState(current => (current.status === 'parsing' ? { ...current, bytesRead: response.bytesRead } : current))
 				} else if (response.type === 'success') {
 					setState({ status: 'success', file: response.snapshot, result: response.result })
 					stopWorker()
