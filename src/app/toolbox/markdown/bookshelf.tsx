@@ -2,22 +2,28 @@
 
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { ArrowLeft, BookOpen, Check, Clock3, FolderOpen, Library, Link2, Pin, PinOff, RotateCcw, Search, Trash2, X } from 'lucide-react'
+import { ArrowLeft, BookOpen, Check, Clock3, Download, FolderOpen, Library, Link2, PenLine, Pin, PinOff, RotateCcw, Search, Trash2, X } from 'lucide-react'
 import { ActionMenu } from '@/components/ui/action-menu'
-import { changeBook, matchesBook, memoryOnly, splitDocumentName, type Book } from '@/lib/markdown-library'
+import { changeBook, memoryOnly, searchShelf, splitDocumentName, type Book, type ShelfDocument } from '@/lib/markdown-library'
 import type { ShelfState } from '@/hooks/use-markdown-shelf'
 import type { DraftSummary } from '@/lib/markdown-drafts'
 import styles from './bookshelf.module.css'
 
-type Props = {
+type BookActions = {
 	busy: boolean
-	state: ShelfState
-	drafts: DraftSummary[]
-	actions: ReactNode
-	recovery: ReactNode
 	open: (book: Book, start: boolean) => void
 	relink: (book: Book) => void
 	refresh: () => Promise<void>
+	edit: (draft: DraftSummary) => void
+	download: (draft: DraftSummary, title: string) => void
+	discard: (draft: DraftSummary, title: string) => void
+}
+
+type Props = BookActions & {
+	state: ShelfState
+	documents: ShelfDocument[] | null
+	actions: ReactNode
+	missingFile: ReactNode
 }
 
 function elapsed(time: number) {
@@ -32,10 +38,6 @@ function elapsed(time: number) {
 function size(bytes: number) {
 	if (bytes < 1024) return bytes + ' B'
 	return bytes < 1048576 ? +(bytes / 1024).toFixed(1) + ' KB' : +(bytes / 1048576).toFixed(1) + ' MB'
-}
-
-function folderLabel(book: Book) {
-	return [book.folder, book.path.slice(0, Math.max(0, book.path.lastIndexOf('/')))].filter(Boolean).join(' / ')
 }
 
 function OpenBook() {
@@ -69,25 +71,64 @@ function OpenBook() {
 	)
 }
 
-function BookItem({ book, draft, busy, open, relink, refresh }: Pick<Props, 'busy' | 'open' | 'relink' | 'refresh'> & { book: Book; draft: boolean }) {
+function ReadingProgress({ progress }: { progress: number }) {
+	const percent = progress === 1 ? 100 : Math.min(99, Math.round(progress * 100))
+	return (
+		<>
+			<span className='mr-[5px] h-1 flex-1 rounded-full bg-(--line)'>
+				<span className='bg-brand block h-full rounded-full' style={{ width: percent + '%' }} />
+			</span>
+			{percent === 100 && <Check size={12} />}
+			{percent === 100 ? '已读' : percent + '%'}
+		</>
+	)
+}
+
+function BookItem({ item, busy, open, relink, refresh, edit, download, discard }: BookActions & { item: ShelfDocument }) {
 	const row = useRef<HTMLLIElement>(null)
-	const title = book.alias ?? book.name
-	const folder = folderLabel(book)
-	const opened = new Date(book.opened)
+	const { book, draft } = item
+	const source = draft ?? book
+	const title = book?.alias ?? source.name
+	const path = book?.path ?? source.path ?? ''
+	const folder = [book?.folder, path.slice(0, Math.max(0, path.lastIndexOf('/')))].filter(Boolean).join(' / ')
+	const time = draft ? draft.time : book.opened
+	const opened = new Date(time)
 	const { stem, extension } = splitDocumentName(title)
-	const percent = book.progress === 1 ? 100 : Math.min(99, Math.round(book.progress * 100))
 	const update = async (patch: { pinned: boolean } | null) => {
+		if (!book) return
 		if (!patch && !window.confirm('从书架移除“' + title + '”？本地文件和草稿都会保留。')) return
-		if (!patch && row.current && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+		if (!patch && !draft && row.current && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
 			const motion = row.current.animate([{ opacity: 1 }, { opacity: 0, transform: 'scale(.96)' }], { duration: 160, fill: 'forwards' })
 			await motion.finished.catch(() => {})
 		}
 		await changeBook(book.id, patch)
 		await refresh()
 	}
+
+	const menu = []
+	if (book) {
+		menu.push({ label: book.pinned ? '取消置顶' : '置顶', icon: book.pinned ? PinOff : Pin, onSelect: () => update({ pinned: !book.pinned }) })
+		if (draft) menu.push({ label: '打开原文件', icon: BookOpen, onSelect: () => open(book, false) })
+		menu.push(
+			{ label: '从头阅读', icon: RotateCcw, onSelect: () => open(book, true) },
+			{ label: '重新关联文件', icon: Link2, onSelect: () => relink(book) },
+			{ label: '从书架移除', icon: Trash2, onSelect: () => update(null) }
+		)
+	}
+	if (draft) {
+		menu.push(
+			{ label: '下载草稿', icon: Download, onSelect: () => download(draft, title) },
+			{ label: '丢弃草稿', icon: Trash2, onSelect: () => discard(draft, title) }
+		)
+	}
 	return (
 		<li ref={row} className={styles.book}>
-			<button type='button' className={styles.read} disabled={busy} aria-label={'继续阅读 ' + title} onClick={() => open(book, false)}>
+			<button
+				type='button'
+				className={styles.read}
+				disabled={busy}
+				aria-label={(draft ? '继续编辑 ' : '继续阅读 ') + title}
+				onClick={() => (draft ? edit(draft) : open(book, false))}>
 				<svg
 					className={styles.mark}
 					width='31'
@@ -105,16 +146,16 @@ function BookItem({ book, draft, busy, open, relink, refresh }: Pick<Props, 'bus
 				</svg>
 				<strong
 					className='flex min-w-0 text-[14px] leading-normal font-medium whitespace-nowrap min-[641px]:text-[15px]'
-					title={book.alias ? title + ' · ' + book.name : title}>
+					title={book?.alias ? title + ' · ' + book.name : title}>
 					<span className='truncate'>{stem}</span>
 					{extension}
 				</strong>
 				<span className='text-secondary flex min-w-0 items-center gap-1.5 text-[11px] whitespace-nowrap tabular-nums min-[641px]:text-[12px]'>
 					<time dateTime={opened.toISOString()} title={opened.toLocaleString()}>
-						{elapsed(book.opened)}
+						{elapsed(time)}
 					</time>
 					<span aria-hidden>·</span>
-					<span>{size(book.size)}</span>
+					<span>{size(source.size)}</span>
 					{folder && (
 						<span className='ml-1 truncate border-l border-(--line) pl-2.5' title={folder}>
 							{folder}
@@ -122,36 +163,28 @@ function BookItem({ book, draft, busy, open, relink, refresh }: Pick<Props, 'bus
 					)}
 				</span>
 				<span className='flex min-w-0 items-center gap-1 text-[11px] whitespace-nowrap text-(--accent) tabular-nums min-[641px]:mt-2'>
-					<span className='mr-[5px] h-1 flex-1 rounded-full bg-(--line)'>
-						<span className='bg-brand block h-full rounded-full' style={{ width: percent + '%' }} />
-					</span>
-					{percent === 100 ? (
-						<>
-							<Check size={12} />
-							已读
-						</>
+					{book ? (
+						<ReadingProgress progress={book.progress} />
 					) : (
-						percent + '%'
+						<>
+							<PenLine size={12} />
+							继续编辑
+						</>
 					)}
 				</span>
 			</button>
 			<div className={styles.menu}>
 				{draft && (
-					<span className='flex items-center gap-1 text-[10px]'>
+					<span className='text-secondary flex items-center gap-1 text-xs'>
 						<span className='size-1.5 rounded-full bg-[#e39948]' />
-						有草稿
+						草稿
 					</span>
 				)}
 				<ActionMenu
 					ariaLabel={'管理 ' + title}
 					disabled={busy}
 					className='text-secondary hover:text-primary hover:border-brand/45 focus-visible:border-brand/60 border border-transparent hover:bg-(--soft)'
-					actions={[
-						{ label: book.pinned ? '取消置顶' : '置顶', icon: book.pinned ? PinOff : Pin, onSelect: () => update({ pinned: !book.pinned }) },
-						{ label: '从头阅读', icon: RotateCcw, onSelect: () => open(book, true) },
-						{ label: '重新关联文件', icon: Link2, onSelect: () => relink(book) },
-						{ label: '从书架移除', icon: Trash2, onSelect: () => update(null) }
-					]}
+					actions={menu}
 				/>
 			</div>
 		</li>
@@ -203,16 +236,15 @@ function ShelfToolbar({ state, count }: { state: ShelfState; count: number }) {
 	)
 }
 
-export function Bookshelf({ state, drafts, actions, recovery, ...commands }: Props) {
-	const { books: items, query, scroll } = state
-	const ready = items !== null
-	const books = items ?? []
+export function Bookshelf({ state, documents, actions, missingFile, ...commands }: Props) {
+	const { query, scroll } = state
+	const ready = documents !== null
+	const hasDocuments = ready && documents.length > 0
 	const [dragging, setDragging] = useState(false)
 	useLayoutEffect(() => {
 		if (ready) window.scrollTo({ top: scroll.current, behavior: 'instant' })
 	}, [ready, scroll])
-	const matches = books.filter(book => matchesBook(book, query))
-	const dirty = new Set(drafts.map(d => d.bookId))
+	const matches = searchShelf(documents ?? [], query)
 	return (
 		<main
 			className={styles.shelf}
@@ -227,7 +259,7 @@ export function Bookshelf({ state, drafts, actions, recovery, ...commands }: Pro
 				<ArrowLeft size={15} />
 				工具箱
 			</Link>
-			{!!books.length && (
+			{hasDocuments && (
 				<header className={styles.header}>
 					<div className='flex items-center gap-3'>
 						<Library className='text-(--accent)' size={26} strokeWidth={1.7} />
@@ -242,12 +274,12 @@ export function Bookshelf({ state, drafts, actions, recovery, ...commands }: Pro
 					浏览器无法持久保存书架，阅读记录仅在本次访问有效。
 				</p>
 			)}
-			{recovery}
+			{missingFile}
 			{!ready ? (
 				<p className='text-secondary py-16 text-center' role='status'>
 					正在打开书架…
 				</p>
-			) : !books.length ? (
+			) : !hasDocuments ? (
 				<section className='grid min-h-[60dvh] content-center justify-items-center'>
 					<OpenBook />
 					<h1 className='mt-3.5 mb-6 text-[24px] font-[650] tracking-[.04em]'>我的书架</h1>
@@ -258,7 +290,7 @@ export function Bookshelf({ state, drafts, actions, recovery, ...commands }: Pro
 					<ShelfToolbar state={state} count={matches.length} />
 					{!matches.length && <p className='text-secondary py-20 text-center'>未找到匹配的文档</p>}
 					{[true, false].map(pinned => {
-						const group = matches.filter(b => b.pinned === pinned)
+						const group = matches.filter(item => !!item.book?.pinned === pinned)
 						if (!group.length) return null
 						return (
 							<section key={String(pinned)} className='mt-3 mb-[30px]'>
@@ -267,8 +299,8 @@ export function Bookshelf({ state, drafts, actions, recovery, ...commands }: Pro
 									{pinned ? '已置顶' : '最近打开'}
 								</h2>
 								<ul className={styles.books}>
-									{group.map(book => (
-										<BookItem key={book.id} book={book} draft={dirty.has(book.id)} {...commands} />
+									{group.map(item => (
+										<BookItem key={item.draft ? 'draft:' + item.draft.id : 'book:' + item.book.id} item={item} {...commands} />
 									))}
 								</ul>
 							</section>

@@ -149,7 +149,7 @@ try {
 	await tex.fill('x+1\n$$')
 	assert.equal(await disk(), '恢复测试\n\n$$\nx\n$$')
 	await page.reload()
-	await button('恢复').click()
+	await button('继续编辑 draft.md').click()
 	await tex.waitFor()
 	assert.equal(await tex.inputValue(), 'x+1\n$$')
 	await tex.fill('x+1')
@@ -176,7 +176,7 @@ try {
 	await button('继续阅读 draft.md').click()
 	await body.getByText('恢复测试', {exact:true}).waitFor()
 	assert.equal(await disk(), '恢复测试\n\n$$\nx+1\n$$')
-	assert.equal(await button('恢复').count(), 0)
+	assert.equal(await button('继续编辑 draft.md').count(), 0)
 	assert.deepEqual(errors, [])
 	console.log('Markdown writing, navigation, grid paste and crash recovery passed in Chrome')
 } finally {

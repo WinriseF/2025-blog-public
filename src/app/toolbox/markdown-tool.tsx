@@ -445,6 +445,12 @@ export function MarkdownTool() {
 		if (current) await copyToClipboard(current.markdown.toString(), 'Markdown 已复制')
 	}
 
+	function resetEditor() {
+		releaseDocument()
+		local.restoreLocation({ current: null, selected: null })
+		setDraftDirty(false)
+	}
+
 	const leave = async (popped: boolean) => {
 		if (!reader.current || leaving.current) return
 		leaving.current = true
@@ -460,16 +466,14 @@ export function MarkdownTool() {
 				if (point || writing) await persistRecovery()
 				if (point && !point.clean) {
 					await parkDraft(point.record)
-					toast.success('修改已保留在可恢复草稿中')
+					toast.success('草稿已保留在书架中')
 				}
 			} catch {
 				if (!window.confirm('无法保存草稿。确定放弃当前修改并返回书架？选择取消可继续编辑或下载文档。')) return
 			}
-			const book = useBuffer.getState().book
-			if (book && !matchesBook(book, shelf.query)) shelf.resetSearch()
-			releaseDocument()
-			local.restoreLocation({ current: null, selected: null })
-			setDraftDirty(false)
+			const item = useBuffer.getState().book ?? point?.record
+			if (item && !matchesBook(item, shelf.query)) shelf.resetSearch()
+			resetEditor()
 			reader.current = false
 			shelf.clearBooks()
 			setReading(false)
@@ -491,21 +495,28 @@ export function MarkdownTool() {
 		return () => window.removeEventListener('popstate', back)
 	})
 
-	if (!reading)
+	if (!reading) {
+		const record = latest && !latest.clean && (dirty || latest.record.pending) ? latest.record : undefined
+		const currentDraft = record && {
+			record,
+			open() {
+				edits.restore(record.pending)
+				setDraftDirty(!!record.pending)
+				showReader(activeBook)
+			},
+			async discard() {
+				if (writing) await writing
+				clearExitBackup()
+				await removeDraft(record.id)
+				resetEditor()
+			}
+		}
 		return (
 			<LibraryPanel
 				local={local}
 				state={shelf}
 				restoreDraft={restoreDraft}
-				resume={
-					dirty || latest?.record.pending
-						? () => {
-								edits.restore(latest?.record.pending)
-								setDraftDirty(!!latest?.record.pending)
-								showReader(activeBook)
-							}
-						: undefined
-				}
+				currentDraft={currentDraft}
 				onNew={() =>
 					void guard(async () => {
 						local.restoreLocation({ selected: null, current: null })
@@ -523,6 +534,7 @@ export function MarkdownTool() {
 				}
 			/>
 		)
+	}
 	return (
 		<ToolPageShell mobileFlush>
 			<motion.div

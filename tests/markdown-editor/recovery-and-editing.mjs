@@ -21,7 +21,7 @@ async function load(page, text) {
 const source = page => page.locator('.cm-content').evaluate(el => el.cmTile.root.view.state.doc.toString())
 const restore = async page => {
 	await page.reload()
-	await page.getByRole('button', { name: '恢复', exact: true }).click()
+	await page.getByRole('button', { name: '继续编辑 note.md', exact: true }).click()
 }
 try {
 	for (const platform of ['Win32', 'Linux x86_64', 'MacIntel']) {

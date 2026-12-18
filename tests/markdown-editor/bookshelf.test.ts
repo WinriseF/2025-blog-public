@@ -1,5 +1,16 @@
 import { describe, expect, it, vi } from 'vitest'
-import { beginning, findBook, matchesBook, splitDocumentName, orderedBooks, resumePoint, sourceInfo, type Book } from '@/lib/markdown-library'
+import {
+	beginning,
+	findBook,
+	matchesBook,
+	searchShelf,
+	shelfDocuments,
+	splitDocumentName,
+	orderedBooks,
+	resumePoint,
+	sourceInfo,
+	type Book
+} from '@/lib/markdown-library'
 import { fromFiles, LOCAL_PAGE_SIZE, type LocalDirectory } from '@/lib/local-files/source'
 import type { DocumentSelection } from '@/hooks/use-local-document'
 
@@ -44,6 +55,18 @@ function freshLibrary() {
 }
 
 describe('Markdown bookshelf', () => {
+	it('keeps the latest draft on its own book and preserves older and unlinked drafts', () => {
+		const saved = { ...book('saved', 2), pinned: true, alias: '自定义.md' }
+		const other = book('same-name', 4)
+		const old = { id: 'old', bookId: saved.id, time: 1, name: saved.name, size: 8, bytes: 8 }
+		const latest = { ...old, id: 'new', time: 5 }
+		const detached = { ...old, id: 'detached', bookId: 'missing', time: 3, path: 'archive/README.md' }
+		const documents = shelfDocuments([saved, other], [old, latest, detached])
+		expect(documents).toEqual([{ book: saved, draft: latest }, { book: other }, { draft: detached }, { draft: old }])
+		expect(searchShelf(documents, '自定义')).toEqual([{ book: saved, draft: latest }])
+		expect(searchShelf(documents, 'archive')).toEqual([{ draft: detached }])
+		expect(shelfDocuments([saved], [old])).toEqual([{ book: saved, draft: old }])
+	})
 	it('imports individual files without reading bodies and preserves existing reading state', async () => {
 		const { changeBook, importBooks, listBooks } = await freshLibrary()
 		const signal = new AbortController().signal

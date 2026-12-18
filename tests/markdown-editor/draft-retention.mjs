@@ -44,7 +44,7 @@ try {
 	await seed(['expired.md'], 0, 1)
 	await seed(['recent.md'], 0, Date.now())
 	const viewer = await open()
-	await viewer.getByLabel('可恢复草稿').filter({ hasText: 'recent.md' }).waitFor()
+	await viewer.getByRole('button', { name: '继续编辑 recent.md' }).waitFor()
 	assert.deepEqual(await names(viewer), ['active.md', 'recent.md'])
 	await viewer.close()
 	for (let i = 1; i <= 12; i++) {
@@ -57,17 +57,20 @@ try {
 
 	await seed(['old-large.md', 'new-large.md'], 33 * 1024 * 1024, Date.now())
 	const page = await open()
-	const offers = page.getByLabel('可恢复草稿')
+	const offers = page.getByRole('button', { name: /^继续编辑 / })
 	await offers.filter({ hasText: 'new-large.md' }).waitFor()
 	assert.equal(await offers.count(), 1, 'The active editor must not be offered for recovery')
 	assert.deepEqual(await names(page), ['active.md', 'new-large.md'])
-	const discard = offers.getByRole('button', { name: '丢弃', exact: true })
+	const discard = async () => {
+		await page.getByRole('button', {name:'管理 new-large.md'}).click()
+		await page.getByRole('menuitem',{name:'丢弃草稿'}).click()
+	}
 	page.removeAllListeners('dialog')
 	page.once('dialog', dialog => dialog.dismiss())
-	await discard.click()
+	await discard()
 	assert.deepEqual(await names(page), ['active.md', 'new-large.md'])
 	page.once('dialog', dialog => dialog.accept())
-	await discard.click()
+	await discard()
 	await offers.waitFor({ state: 'detached' })
 	await page.reload()
 	await page.getByRole('button', { name: '打开文件', exact: true }).waitFor()

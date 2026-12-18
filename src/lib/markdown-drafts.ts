@@ -21,7 +21,7 @@ export type MarkdownDraft = {
 
 export type DraftSummary = Pick<MarkdownDraft, 'id' | 'name' | 'path' | 'time' | 'bookId'> & { bytes: number; size: number }
 
-function summary(draft: MarkdownDraft): DraftSummary {
+export function draftSummary(draft: MarkdownDraft): DraftSummary {
 	const {id, name, path, time, bookId} = draft
 	return { id, name, path, time, bookId, bytes: draftBytes(draft), size: draft.content.size }
 }
@@ -102,7 +102,7 @@ function open() {
 				const cursor = request.transaction!.objectStore('drafts').openCursor()
 				cursor.onsuccess = () => {
 					if (!cursor.result) return
-					summaries.put(summary(cursor.result.value))
+					summaries.put(draftSummary(cursor.result.value))
 					cursor.result.continue()
 				}
 			}
@@ -248,7 +248,7 @@ function erase(store: IDBObjectStore, id: string) {
 
 function writeDraft(store: IDBObjectStore, draft: MarkdownDraft) {
 	store.put(draft)
-	store.transaction.objectStore('summaries').put(summary(draft))
+	store.transaction.objectStore('summaries').put(draftSummary(draft))
 }
 
 export async function loadDraft(item: DraftSummary): Promise<MarkdownDraft> {

@@ -1,3 +1,4 @@
+import type { DraftSummary } from './markdown-drafts'
 import type { DocumentSelection } from '@/hooks/use-local-document'
 import { fileAt, fromHandle, LOCAL_PAGE_SIZE, mapLimited, permission, walkFiles, yieldToPage, type LocalDirectory, type LocalFile } from './local-files/source'
 import { documentId } from './markdown-id'
@@ -27,8 +28,31 @@ export const markdownExtension = extensionPattern(markdownFormats)
 const documentExtension = extensionPattern(documentFormats)
 export const documentAccept = [...documentFormats.map(format => '.' + format), 'text/markdown', 'text/plain'].join(',')
 
-export function matchesBook(book: Book, query: string) {
+export function matchesBook(book: { name: string; path?: string; alias?: string; folder?: string }, query: string) {
 	return !query || [book.alias, book.name, book.path, book.folder].some(part => part?.toLowerCase().includes(query))
+}
+
+export type ShelfDocument = { book: Book; draft?: undefined } | { book?: Book; draft: DraftSummary }
+
+// Pair only the newest revision with its original. Older copies and drafts
+// whose file left the library remain independently accessible.
+export function shelfDocuments(books: Book[], drafts: DraftSummary[]): ShelfDocument[] {
+	if (!drafts.length) return books.map(book => ({ book }))
+	const remaining = new Map(books.map(book => [book.id, book]))
+	const documents: ShelfDocument[] = []
+	for (const draft of [...drafts].sort((a, b) => b.time - a.time)) {
+		const book = draft.bookId ? remaining.get(draft.bookId) : undefined
+		if (book) remaining.delete(book.id)
+		documents.push({ book, draft })
+	}
+	for (const book of remaining.values()) documents.push({ book })
+	const recent = ({ book, draft }: ShelfDocument) => Math.max(book?.opened ?? 0, draft?.time ?? 0)
+	return documents.sort((a, b) => recent(b) - recent(a))
+}
+
+export function searchShelf(documents: ShelfDocument[], query: string) {
+	if (!query) return documents
+	return documents.filter(({ book, draft }) => (book && matchesBook(book, query)) || (draft && matchesBook(draft, query)))
 }
 
 export function splitDocumentName(name: string) {
