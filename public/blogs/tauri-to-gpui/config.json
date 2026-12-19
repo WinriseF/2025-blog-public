@@ -1,0 +1,6 @@
+{
+	"title": "桌面端工具，正在从 Tauri 转向 GPUI",
+	"tags": ["Rust", "Tauri", "GPUI", "Electron", "桌面开发", "AI"],
+	"date": "2026-12-19",
+	"summary": "从 Cap 编辑器回放时 CPU 占用下降 77%、内存占用下降 88% 说起，聊聊 Tauri 的跨平台困境、Electron 依然流行的原因，以及 AI 编程如何降低用 Rust 和 GPUI 开发桌面工具的门槛。"
+}

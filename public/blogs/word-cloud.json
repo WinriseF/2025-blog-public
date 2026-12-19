@@ -2,7 +2,7 @@
 	"years": [
 		{
 			"year": "2026",
-			"articleCount": 15,
+			"articleCount": 16,
 			"words": [
 				{
 					"text": "rag",
@@ -38,8 +38,8 @@
 				},
 				{
 					"text": "系统",
-					"weight": 0.8065,
-					"count": 139,
+					"weight": 0.7996,
+					"count": 141,
 					"articles": [
 						{
 							"slug": "db2026",
@@ -69,40 +69,8 @@
 					]
 				},
 				{
-					"text": "数据",
-					"weight": 0.7551,
-					"count": 141,
-					"articles": [
-						{
-							"slug": "mysql-innodb-underlying-mechanism",
-							"title": "MySQL / InnoDB 底层机制深度解析",
-							"count": 26
-						},
-						{
-							"slug": "db2026",
-							"title": "DB2026：从 RMDB 骨架到国赛三等奖，我们的数据库赛复盘",
-							"count": 21
-						},
-						{
-							"slug": "rag-core-pipeline-from-documents-to-answers",
-							"title": "RAG 核心流程详解：从文档到答案经历了什么",
-							"count": 16
-						},
-						{
-							"slug": "rag-document-parsing-and-chunking",
-							"title": "RAG 文档解析与 Chunk 切分：为什么答案质量经常坏在入库阶段",
-							"count": 13
-						},
-						{
-							"slug": "rag-development-spring-ai-pgvector",
-							"title": "RAG 开发实战：用 Spring AI 和 pgvector 搭建知识库问答",
-							"count": 12
-						}
-					]
-				},
-				{
 					"text": "模型",
-					"weight": 0.7404,
+					"weight": 0.7484,
 					"count": 112,
 					"articles": [
 						{
@@ -133,10 +101,47 @@
 					]
 				},
 				{
-					"text": "ai",
-					"weight": 0.6197,
-					"count": 107,
+					"text": "数据",
+					"weight": 0.7418,
+					"count": 142,
 					"articles": [
+						{
+							"slug": "mysql-innodb-underlying-mechanism",
+							"title": "MySQL / InnoDB 底层机制深度解析",
+							"count": 26
+						},
+						{
+							"slug": "db2026",
+							"title": "DB2026：从 RMDB 骨架到国赛三等奖，我们的数据库赛复盘",
+							"count": 21
+						},
+						{
+							"slug": "rag-core-pipeline-from-documents-to-answers",
+							"title": "RAG 核心流程详解：从文档到答案经历了什么",
+							"count": 16
+						},
+						{
+							"slug": "rag-document-parsing-and-chunking",
+							"title": "RAG 文档解析与 Chunk 切分：为什么答案质量经常坏在入库阶段",
+							"count": 13
+						},
+						{
+							"slug": "rag-development-spring-ai-pgvector",
+							"title": "RAG 开发实战：用 Spring AI 和 pgvector 搭建知识库问答",
+							"count": 12
+						}
+					]
+				},
+				{
+					"text": "ai",
+					"weight": 0.688,
+					"count": 143,
+					"articles": [
+						{
+							"slug": "tauri-to-gpui",
+							"title": "桌面端工具，正在从 Tauri 转向 GPUI",
+							"count": 36
+						},
 						{
 							"slug": "ai-agent-skills-introduction",
 							"title": "AI Agent Skill 详解：把提示词沉淀成可复用工作流",
@@ -156,10 +161,37 @@
 							"slug": "2025-blog-public",
 							"title": "2025 Blog：基于 Next.js 的个人博客搭建复盘",
 							"count": 8
+						}
+					]
+				},
+				{
+					"text": "服务",
+					"weight": 0.6052,
+					"count": 70,
+					"articles": [
+						{
+							"slug": "local-linux-docker-gpu-server-deployment",
+							"title": "本地 Linux + Docker + GPU 服务器部署完整流程记录",
+							"count": 16
 						},
 						{
-							"slug": "db2026",
-							"title": "DB2026：从 RMDB 骨架到国赛三等奖，我们的数据库赛复盘",
+							"slug": "server-oom-and-network-troubleshooting",
+							"title": "一次 Ubuntu Server 故障排查：Wi-Fi 看似在线却无法 SSH，以及一个吃掉 30GB 内存的 Ruby",
+							"count": 13
+						},
+						{
+							"slug": "2025-blog-public",
+							"title": "2025 Blog：基于 Next.js 的个人博客搭建复盘",
+							"count": 8
+						},
+						{
+							"slug": "software-architecture-gof-23-design-patterns",
+							"title": "软件体系结构中的 23 个 GoF 设计模式：从创建、组合到协作",
+							"count": 8
+						},
+						{
+							"slug": "git-principles-from-commit-to-mastery",
+							"title": "Git 原理：从一次提交到真正精通",
 							"count": 8
 						}
 					]
@@ -197,38 +229,6 @@
 					]
 				},
 				{
-					"text": "服务",
-					"weight": 0.5987,
-					"count": 70,
-					"articles": [
-						{
-							"slug": "local-linux-docker-gpu-server-deployment",
-							"title": "本地 Linux + Docker + GPU 服务器部署完整流程记录",
-							"count": 16
-						},
-						{
-							"slug": "server-oom-and-network-troubleshooting",
-							"title": "一次 Ubuntu Server 故障排查：Wi-Fi 看似在线却无法 SSH，以及一个吃掉 30GB 内存的 Ruby",
-							"count": 13
-						},
-						{
-							"slug": "2025-blog-public",
-							"title": "2025 Blog：基于 Next.js 的个人博客搭建复盘",
-							"count": 8
-						},
-						{
-							"slug": "software-architecture-gof-23-design-patterns",
-							"title": "软件体系结构中的 23 个 GoF 设计模式：从创建、组合到协作",
-							"count": 8
-						},
-						{
-							"slug": "git-principles-from-commit-to-mastery",
-							"title": "Git 原理：从一次提交到真正精通",
-							"count": 8
-						}
-					]
-				},
-				{
 					"text": "向量",
 					"weight": 0.5657,
 					"count": 66,
@@ -261,8 +261,40 @@
 					]
 				},
 				{
+					"text": "开发",
+					"weight": 0.5518,
+					"count": 58,
+					"articles": [
+						{
+							"slug": "tauri-to-gpui",
+							"title": "桌面端工具，正在从 Tauri 转向 GPUI",
+							"count": 15
+						},
+						{
+							"slug": "rag-development-spring-ai-pgvector",
+							"title": "RAG 开发实战：用 Spring AI 和 pgvector 搭建知识库问答",
+							"count": 10
+						},
+						{
+							"slug": "mysql-innodb-underlying-mechanism",
+							"title": "MySQL / InnoDB 底层机制深度解析",
+							"count": 8
+						},
+						{
+							"slug": "rag-open-source-solutions-and-community-practices",
+							"title": "RAG 开源方案选型：社区项目给我们的工程启发",
+							"count": 8
+						},
+						{
+							"slug": "git-principles-from-commit-to-mastery",
+							"title": "Git 原理：从一次提交到真正精通",
+							"count": 7
+						}
+					]
+				},
+				{
 					"text": "知识",
-					"weight": 0.5392,
+					"weight": 0.542,
 					"count": 69,
 					"articles": [
 						{
@@ -294,7 +326,7 @@
 				},
 				{
 					"text": "prompt",
-					"weight": 0.5362,
+					"weight": 0.5376,
 					"count": 57,
 					"articles": [
 						{
@@ -325,8 +357,40 @@
 					]
 				},
 				{
+					"text": "代码",
+					"weight": 0.5128,
+					"count": 49,
+					"articles": [
+						{
+							"slug": "software-architecture-gof-23-design-patterns",
+							"title": "软件体系结构中的 23 个 GoF 设计模式：从创建、组合到协作",
+							"count": 8
+						},
+						{
+							"slug": "ai-agent-skills-introduction",
+							"title": "AI Agent Skill 详解：把提示词沉淀成可复用工作流",
+							"count": 8
+						},
+						{
+							"slug": "db2026",
+							"title": "DB2026：从 RMDB 骨架到国赛三等奖，我们的数据库赛复盘",
+							"count": 8
+						},
+						{
+							"slug": "rag-open-source-solutions-and-community-practices",
+							"title": "RAG 开源方案选型：社区项目给我们的工程启发",
+							"count": 8
+						},
+						{
+							"slug": "2025-blog-public",
+							"title": "2025 Blog：基于 Next.js 的个人博客搭建复盘",
+							"count": 4
+						}
+					]
+				},
+				{
 					"text": "上下文",
-					"weight": 0.5014,
+					"weight": 0.5067,
 					"count": 52,
 					"articles": [
 						{
@@ -357,72 +421,8 @@
 					]
 				},
 				{
-					"text": "代码",
-					"weight": 0.496,
-					"count": 46,
-					"articles": [
-						{
-							"slug": "software-architecture-gof-23-design-patterns",
-							"title": "软件体系结构中的 23 个 GoF 设计模式：从创建、组合到协作",
-							"count": 8
-						},
-						{
-							"slug": "ai-agent-skills-introduction",
-							"title": "AI Agent Skill 详解：把提示词沉淀成可复用工作流",
-							"count": 8
-						},
-						{
-							"slug": "db2026",
-							"title": "DB2026：从 RMDB 骨架到国赛三等奖，我们的数据库赛复盘",
-							"count": 8
-						},
-						{
-							"slug": "rag-open-source-solutions-and-community-practices",
-							"title": "RAG 开源方案选型：社区项目给我们的工程启发",
-							"count": 8
-						},
-						{
-							"slug": "2025-blog-public",
-							"title": "2025 Blog：基于 Next.js 的个人博客搭建复盘",
-							"count": 4
-						}
-					]
-				},
-				{
-					"text": "开发",
-					"weight": 0.49,
-					"count": 43,
-					"articles": [
-						{
-							"slug": "rag-development-spring-ai-pgvector",
-							"title": "RAG 开发实战：用 Spring AI 和 pgvector 搭建知识库问答",
-							"count": 10
-						},
-						{
-							"slug": "mysql-innodb-underlying-mechanism",
-							"title": "MySQL / InnoDB 底层机制深度解析",
-							"count": 8
-						},
-						{
-							"slug": "rag-open-source-solutions-and-community-practices",
-							"title": "RAG 开源方案选型：社区项目给我们的工程启发",
-							"count": 8
-						},
-						{
-							"slug": "git-principles-from-commit-to-mastery",
-							"title": "Git 原理：从一次提交到真正精通",
-							"count": 7
-						},
-						{
-							"slug": "ai-agent-skills-introduction",
-							"title": "AI Agent Skill 详解：把提示词沉淀成可复用工作流",
-							"count": 3
-						}
-					]
-				},
-				{
 					"text": "能力",
-					"weight": 0.4536,
+					"weight": 0.4572,
 					"count": 46,
 					"articles": [
 						{
@@ -454,7 +454,7 @@
 				},
 				{
 					"text": "spring ai",
-					"weight": 0.4452,
+					"weight": 0.443,
 					"count": 50,
 					"articles": [
 						{
@@ -486,8 +486,8 @@
 				},
 				{
 					"text": "成本",
-					"weight": 0.4306,
-					"count": 49,
+					"weight": 0.4265,
+					"count": 50,
 					"articles": [
 						{
 							"slug": "rag-production-evaluation-security-operations",
@@ -518,7 +518,7 @@
 				},
 				{
 					"text": "api",
-					"weight": 0.4118,
+					"weight": 0.4129,
 					"count": 32,
 					"articles": [
 						{
@@ -550,7 +550,7 @@
 				},
 				{
 					"text": "部署",
-					"weight": 0.4011,
+					"weight": 0.4021,
 					"count": 36,
 					"articles": [
 						{
@@ -582,7 +582,7 @@
 				},
 				{
 					"text": "docker",
-					"weight": 0.394,
+					"weight": 0.3889,
 					"count": 52,
 					"articles": [
 						{
@@ -599,7 +599,7 @@
 				},
 				{
 					"text": "linux",
-					"weight": 0.394,
+					"weight": 0.3889,
 					"count": 52,
 					"articles": [
 						{
@@ -616,7 +616,7 @@
 				},
 				{
 					"text": "问答",
-					"weight": 0.3838,
+					"weight": 0.3829,
 					"count": 38,
 					"articles": [
 						{
@@ -648,8 +648,8 @@
 				},
 				{
 					"text": "架构",
-					"weight": 0.3826,
-					"count": 30,
+					"weight": 0.378,
+					"count": 31,
 					"articles": [
 						{
 							"slug": "rag-open-source-solutions-and-community-practices",
@@ -680,7 +680,7 @@
 				},
 				{
 					"text": "大模型",
-					"weight": 0.3777,
+					"weight": 0.3749,
 					"count": 28,
 					"articles": [
 						{
@@ -702,6 +702,38 @@
 							"slug": "rag-development-spring-ai-pgvector",
 							"title": "RAG 开发实战：用 Spring AI 和 pgvector 搭建知识库问答",
 							"count": 4
+						}
+					]
+				},
+				{
+					"text": "平台",
+					"weight": 0.372,
+					"count": 25,
+					"articles": [
+						{
+							"slug": "rag-open-source-solutions-and-community-practices",
+							"title": "RAG 开源方案选型：社区项目给我们的工程启发",
+							"count": 8
+						},
+						{
+							"slug": "tauri-to-gpui",
+							"title": "桌面端工具，正在从 Tauri 转向 GPUI",
+							"count": 7
+						},
+						{
+							"slug": "ai-agent-skills-introduction",
+							"title": "AI Agent Skill 详解：把提示词沉淀成可复用工作流",
+							"count": 3
+						},
+						{
+							"slug": "git-principles-from-commit-to-mastery",
+							"title": "Git 原理：从一次提交到真正精通",
+							"count": 3
+						},
+						{
+							"slug": "software-architecture-gof-23-design-patterns",
+							"title": "软件体系结构中的 23 个 GoF 设计模式：从创建、组合到协作",
+							"count": 2
 						}
 					]
 				},
@@ -739,8 +771,8 @@
 				},
 				{
 					"text": "应用",
-					"weight": 0.3497,
-					"count": 23,
+					"weight": 0.3479,
+					"count": 24,
 					"articles": [
 						{
 							"slug": "rag-open-source-solutions-and-community-practices",
@@ -771,7 +803,7 @@
 				},
 				{
 					"text": "指标",
-					"weight": 0.3255,
+					"weight": 0.323,
 					"count": 20,
 					"articles": [
 						{
@@ -798,8 +830,8 @@
 				},
 				{
 					"text": "验证",
-					"weight": 0.3228,
-					"count": 18,
+					"weight": 0.3223,
+					"count": 19,
 					"articles": [
 						{
 							"slug": "git-principles-from-commit-to-mastery",
@@ -830,8 +862,8 @@
 				},
 				{
 					"text": "openai",
-					"weight": 0.3226,
-					"count": 17,
+					"weight": 0.3221,
+					"count": 18,
 					"articles": [
 						{
 							"slug": "rag-open-source-solutions-and-community-practices",
@@ -893,40 +925,8 @@
 					]
 				},
 				{
-					"text": "平台",
-					"weight": 0.3153,
-					"count": 18,
-					"articles": [
-						{
-							"slug": "rag-open-source-solutions-and-community-practices",
-							"title": "RAG 开源方案选型：社区项目给我们的工程启发",
-							"count": 8
-						},
-						{
-							"slug": "ai-agent-skills-introduction",
-							"title": "AI Agent Skill 详解：把提示词沉淀成可复用工作流",
-							"count": 3
-						},
-						{
-							"slug": "git-principles-from-commit-to-mastery",
-							"title": "Git 原理：从一次提交到真正精通",
-							"count": 3
-						},
-						{
-							"slug": "software-architecture-gof-23-design-patterns",
-							"title": "软件体系结构中的 23 个 GoF 设计模式：从创建、组合到协作",
-							"count": 2
-						},
-						{
-							"slug": "2025-blog-public",
-							"title": "2025 Blog：基于 Next.js 的个人博客搭建复盘",
-							"count": 1
-						}
-					]
-				},
-				{
 					"text": "参数",
-					"weight": 0.3078,
+					"weight": 0.3086,
 					"count": 19,
 					"articles": [
 						{
@@ -958,7 +958,7 @@
 				},
 				{
 					"text": "私有",
-					"weight": 0.3057,
+					"weight": 0.3026,
 					"count": 22,
 					"articles": [
 						{
@@ -1012,7 +1012,7 @@
 				},
 				{
 					"text": "图片",
-					"weight": 0.3018,
+					"weight": 0.2995,
 					"count": 19,
 					"articles": [
 						{
@@ -1039,7 +1039,7 @@
 				},
 				{
 					"text": "知识库",
-					"weight": 0.3003,
+					"weight": 0.2965,
 					"count": 36,
 					"articles": [
 						{
@@ -1056,7 +1056,7 @@
 				},
 				{
 					"text": "输出",
-					"weight": 0.2901,
+					"weight": 0.2932,
 					"count": 19,
 					"articles": [
 						{
@@ -1088,7 +1088,7 @@
 				},
 				{
 					"text": "输入",
-					"weight": 0.2851,
+					"weight": 0.2858,
 					"count": 15,
 					"articles": [
 						{
@@ -1120,7 +1120,7 @@
 				},
 				{
 					"text": "claude",
-					"weight": 0.2725,
+					"weight": 0.269,
 					"count": 29,
 					"articles": [
 						{
@@ -1136,8 +1136,40 @@
 					]
 				},
 				{
+					"text": "迁移",
+					"weight": 0.2574,
+					"count": 14,
+					"articles": [
+						{
+							"slug": "software-architecture-gof-23-design-patterns",
+							"title": "软件体系结构中的 23 个 GoF 设计模式：从创建、组合到协作",
+							"count": 8
+						},
+						{
+							"slug": "tauri-to-gpui",
+							"title": "桌面端工具，正在从 Tauri 转向 GPUI",
+							"count": 2
+						},
+						{
+							"slug": "git-principles-from-commit-to-mastery",
+							"title": "Git 原理：从一次提交到真正精通",
+							"count": 2
+						},
+						{
+							"slug": "ai-agent-skills-introduction",
+							"title": "AI Agent Skill 详解：把提示词沉淀成可复用工作流",
+							"count": 1
+						},
+						{
+							"slug": "rag-open-source-solutions-and-community-practices",
+							"title": "RAG 开源方案选型：社区项目给我们的工程启发",
+							"count": 1
+						}
+					]
+				},
+				{
 					"text": "比赛复盘",
-					"weight": 0.2531,
+					"weight": 0.2491,
 					"count": 18,
 					"articles": [
 						{
@@ -1149,7 +1181,7 @@
 				},
 				{
 					"text": "mcp",
-					"weight": 0.2511,
+					"weight": 0.2478,
 					"count": 13,
 					"articles": [
 						{
@@ -1166,7 +1198,7 @@
 				},
 				{
 					"text": "dify",
-					"weight": 0.2459,
+					"weight": 0.242,
 					"count": 39,
 					"articles": [
 						{
@@ -1178,19 +1210,24 @@
 				},
 				{
 					"text": "gpu",
-					"weight": 0.243,
-					"count": 18,
+					"weight": 0.2409,
+					"count": 19,
 					"articles": [
 						{
 							"slug": "local-linux-docker-gpu-server-deployment",
 							"title": "本地 Linux + Docker + GPU 服务器部署完整流程记录",
 							"count": 18
+						},
+						{
+							"slug": "tauri-to-gpui",
+							"title": "桌面端工具，正在从 Tauri 转向 GPUI",
+							"count": 1
 						}
 					]
 				},
 				{
 					"text": "函数",
-					"weight": 0.2421,
+					"weight": 0.2409,
 					"count": 13,
 					"articles": [
 						{
@@ -1222,7 +1259,7 @@
 				},
 				{
 					"text": "评估",
-					"weight": 0.2404,
+					"weight": 0.2398,
 					"count": 15,
 					"articles": [
 						{
@@ -1254,7 +1291,7 @@
 				},
 				{
 					"text": "检索",
-					"weight": 0.2404,
+					"weight": 0.2373,
 					"count": 34,
 					"articles": [
 						{
@@ -1271,7 +1308,7 @@
 				},
 				{
 					"text": "比赛",
-					"weight": 0.2355,
+					"weight": 0.2318,
 					"count": 16,
 					"articles": [
 						{
@@ -1282,35 +1319,8 @@
 					]
 				},
 				{
-					"text": "迁移",
-					"weight": 0.2349,
-					"count": 12,
-					"articles": [
-						{
-							"slug": "software-architecture-gof-23-design-patterns",
-							"title": "软件体系结构中的 23 个 GoF 设计模式：从创建、组合到协作",
-							"count": 8
-						},
-						{
-							"slug": "git-principles-from-commit-to-mastery",
-							"title": "Git 原理：从一次提交到真正精通",
-							"count": 2
-						},
-						{
-							"slug": "ai-agent-skills-introduction",
-							"title": "AI Agent Skill 详解：把提示词沉淀成可复用工作流",
-							"count": 1
-						},
-						{
-							"slug": "rag-open-source-solutions-and-community-practices",
-							"title": "RAG 开源方案选型：社区项目给我们的工程启发",
-							"count": 1
-						}
-					]
-				},
-				{
 					"text": "编排",
-					"weight": 0.2325,
+					"weight": 0.2295,
 					"count": 11,
 					"articles": [
 						{
@@ -1327,7 +1337,7 @@
 				},
 				{
 					"text": "git",
-					"weight": 0.2322,
+					"weight": 0.2285,
 					"count": 26,
 					"articles": [
 						{
@@ -1339,7 +1349,7 @@
 				},
 				{
 					"text": "gof",
-					"weight": 0.2322,
+					"weight": 0.2285,
 					"count": 26,
 					"articles": [
 						{
@@ -1351,7 +1361,7 @@
 				},
 				{
 					"text": "innodb",
-					"weight": 0.2322,
+					"weight": 0.2285,
 					"count": 26,
 					"articles": [
 						{
@@ -1363,7 +1373,7 @@
 				},
 				{
 					"text": "jekyll",
-					"weight": 0.2322,
+					"weight": 0.2285,
 					"count": 26,
 					"articles": [
 						{
@@ -1375,7 +1385,7 @@
 				},
 				{
 					"text": "mysql",
-					"weight": 0.2322,
+					"weight": 0.2285,
 					"count": 26,
 					"articles": [
 						{
@@ -1387,7 +1397,7 @@
 				},
 				{
 					"text": "oom",
-					"weight": 0.2322,
+					"weight": 0.2285,
 					"count": 26,
 					"articles": [
 						{
@@ -1399,7 +1409,7 @@
 				},
 				{
 					"text": "portainer",
-					"weight": 0.2322,
+					"weight": 0.2285,
 					"count": 26,
 					"articles": [
 						{
@@ -1411,7 +1421,7 @@
 				},
 				{
 					"text": "react",
-					"weight": 0.2322,
+					"weight": 0.2285,
 					"count": 26,
 					"articles": [
 						{
@@ -1423,7 +1433,7 @@
 				},
 				{
 					"text": "rmdb",
-					"weight": 0.2322,
+					"weight": 0.2285,
 					"count": 26,
 					"articles": [
 						{
@@ -1434,8 +1444,35 @@
 					]
 				},
 				{
+					"text": "生态",
+					"weight": 0.2264,
+					"count": 11,
+					"articles": [
+						{
+							"slug": "rag-open-source-solutions-and-community-practices",
+							"title": "RAG 开源方案选型：社区项目给我们的工程启发",
+							"count": 6
+						},
+						{
+							"slug": "tauri-to-gpui",
+							"title": "桌面端工具，正在从 Tauri 转向 GPUI",
+							"count": 2
+						},
+						{
+							"slug": "ai-agent-skills-introduction",
+							"title": "AI Agent Skill 详解：把提示词沉淀成可复用工作流",
+							"count": 2
+						},
+						{
+							"slug": "rag-development-spring-ai-pgvector",
+							"title": "RAG 开发实战：用 Spring AI 和 pgvector 搭建知识库问答",
+							"count": 1
+						}
+					]
+				},
+				{
 					"text": "底层",
-					"weight": 0.2259,
+					"weight": 0.223,
 					"count": 16,
 					"articles": [
 						{
@@ -1452,7 +1489,7 @@
 				},
 				{
 					"text": "codex",
-					"weight": 0.225,
+					"weight": 0.2214,
 					"count": 26,
 					"articles": [
 						{
@@ -1464,7 +1501,7 @@
 				},
 				{
 					"text": "skill",
-					"weight": 0.225,
+					"weight": 0.2214,
 					"count": 26,
 					"articles": [
 						{
@@ -1476,7 +1513,7 @@
 				},
 				{
 					"text": "算法",
-					"weight": 0.2242,
+					"weight": 0.2213,
 					"count": 10,
 					"articles": [
 						{
@@ -1493,7 +1530,7 @@
 				},
 				{
 					"text": "ai 大模型",
-					"weight": 0.2155,
+					"weight": 0.212,
 					"count": 18,
 					"articles": [
 						{
@@ -1504,8 +1541,56 @@
 					]
 				},
 				{
+					"text": "electron",
+					"weight": 0.2089,
+					"count": 26,
+					"articles": [
+						{
+							"slug": "tauri-to-gpui",
+							"title": "桌面端工具，正在从 Tauri 转向 GPUI",
+							"count": 26
+						}
+					]
+				},
+				{
+					"text": "gpui",
+					"weight": 0.2089,
+					"count": 26,
+					"articles": [
+						{
+							"slug": "tauri-to-gpui",
+							"title": "桌面端工具，正在从 Tauri 转向 GPUI",
+							"count": 26
+						}
+					]
+				},
+				{
+					"text": "rust",
+					"weight": 0.2089,
+					"count": 26,
+					"articles": [
+						{
+							"slug": "tauri-to-gpui",
+							"title": "桌面端工具，正在从 Tauri 转向 GPUI",
+							"count": 26
+						}
+					]
+				},
+				{
+					"text": "tauri",
+					"weight": 0.2089,
+					"count": 26,
+					"articles": [
+						{
+							"slug": "tauri-to-gpui",
+							"title": "桌面端工具，正在从 Tauri 转向 GPUI",
+							"count": 26
+						}
+					]
+				},
+				{
 					"text": "控制",
-					"weight": 0.2091,
+					"weight": 0.2064,
 					"count": 16,
 					"articles": [
 						{
@@ -1522,7 +1607,7 @@
 				},
 				{
 					"text": "版本控制",
-					"weight": 0.2075,
+					"weight": 0.2041,
 					"count": 18,
 					"articles": [
 						{
@@ -1534,7 +1619,7 @@
 				},
 				{
 					"text": "底层原理",
-					"weight": 0.2075,
+					"weight": 0.2041,
 					"count": 18,
 					"articles": [
 						{
@@ -1546,7 +1631,7 @@
 				},
 				{
 					"text": "个人博客",
-					"weight": 0.2075,
+					"weight": 0.2041,
 					"count": 18,
 					"articles": [
 						{
@@ -1558,7 +1643,7 @@
 				},
 				{
 					"text": "故障排查",
-					"weight": 0.2075,
+					"weight": 0.2041,
 					"count": 18,
 					"articles": [
 						{
@@ -1570,7 +1655,7 @@
 				},
 				{
 					"text": "后端开发",
-					"weight": 0.2075,
+					"weight": 0.2041,
 					"count": 18,
 					"articles": [
 						{
@@ -1582,7 +1667,7 @@
 				},
 				{
 					"text": "面向对象",
-					"weight": 0.2075,
+					"weight": 0.2041,
 					"count": 18,
 					"articles": [
 						{
@@ -1594,7 +1679,7 @@
 				},
 				{
 					"text": "软件体系结构",
-					"weight": 0.2075,
+					"weight": 0.2041,
 					"count": 18,
 					"articles": [
 						{
@@ -1606,7 +1691,7 @@
 				},
 				{
 					"text": "设计模式",
-					"weight": 0.2075,
+					"weight": 0.2041,
 					"count": 18,
 					"articles": [
 						{
@@ -1618,7 +1703,7 @@
 				},
 				{
 					"text": "数据库底层",
-					"weight": 0.2075,
+					"weight": 0.2041,
 					"count": 18,
 					"articles": [
 						{
@@ -1630,7 +1715,7 @@
 				},
 				{
 					"text": "系统能力大赛",
-					"weight": 0.2075,
+					"weight": 0.2041,
 					"count": 18,
 					"articles": [
 						{
@@ -1642,7 +1727,7 @@
 				},
 				{
 					"text": "c++17",
-					"weight": 0.2075,
+					"weight": 0.2041,
 					"count": 18,
 					"articles": [
 						{
@@ -1654,7 +1739,7 @@
 				},
 				{
 					"text": "next.js",
-					"weight": 0.2075,
+					"weight": 0.2041,
 					"count": 18,
 					"articles": [
 						{
@@ -1666,7 +1751,7 @@
 				},
 				{
 					"text": "nvidia gpu",
-					"weight": 0.2075,
+					"weight": 0.2041,
 					"count": 18,
 					"articles": [
 						{
@@ -1678,7 +1763,7 @@
 				},
 				{
 					"text": "tpc-c",
-					"weight": 0.2075,
+					"weight": 0.2041,
 					"count": 18,
 					"articles": [
 						{
@@ -1690,7 +1775,7 @@
 				},
 				{
 					"text": "ubuntu server",
-					"weight": 0.2075,
+					"weight": 0.2041,
 					"count": 18,
 					"articles": [
 						{
@@ -1702,7 +1787,7 @@
 				},
 				{
 					"text": "wi-fi",
-					"weight": 0.2075,
+					"weight": 0.2041,
 					"count": 18,
 					"articles": [
 						{
@@ -1714,7 +1799,7 @@
 				},
 				{
 					"text": "分类",
-					"weight": 0.2034,
+					"weight": 0.2029,
 					"count": 9,
 					"articles": [
 						{
@@ -1746,7 +1831,7 @@
 				},
 				{
 					"text": "智能体",
-					"weight": 0.201,
+					"weight": 0.1978,
 					"count": 18,
 					"articles": [
 						{
@@ -1758,7 +1843,7 @@
 				},
 				{
 					"text": "ai agent",
-					"weight": 0.201,
+					"weight": 0.1978,
 					"count": 18,
 					"articles": [
 						{
@@ -1770,7 +1855,7 @@
 				},
 				{
 					"text": "前端",
-					"weight": 0.1997,
+					"weight": 0.1965,
 					"count": 26,
 					"articles": [
 						{
@@ -1781,30 +1866,8 @@
 					]
 				},
 				{
-					"text": "生态",
-					"weight": 0.199,
-					"count": 9,
-					"articles": [
-						{
-							"slug": "rag-open-source-solutions-and-community-practices",
-							"title": "RAG 开源方案选型：社区项目给我们的工程启发",
-							"count": 6
-						},
-						{
-							"slug": "ai-agent-skills-introduction",
-							"title": "AI Agent Skill 详解：把提示词沉淀成可复用工作流",
-							"count": 2
-						},
-						{
-							"slug": "rag-development-spring-ai-pgvector",
-							"title": "RAG 开发实战：用 Spring AI 和 pgvector 搭建知识库问答",
-							"count": 1
-						}
-					]
-				},
-				{
 					"text": "chunk",
-					"weight": 0.1986,
+					"weight": 0.1954,
 					"count": 26,
 					"articles": [
 						{
@@ -1816,96 +1879,13 @@
 				},
 				{
 					"text": "java",
-					"weight": 0.1977,
+					"weight": 0.1945,
 					"count": 26,
 					"articles": [
 						{
 							"slug": "rag-development-spring-ai-pgvector",
 							"title": "RAG 开发实战：用 Spring AI 和 pgvector 搭建知识库问答",
 							"count": 26
-						}
-					]
-				},
-				{
-					"text": "pgvector",
-					"weight": 0.1977,
-					"count": 26,
-					"articles": [
-						{
-							"slug": "rag-development-spring-ai-pgvector",
-							"title": "RAG 开发实战：用 Spring AI 和 pgvector 搭建知识库问答",
-							"count": 26
-						}
-					]
-				},
-				{
-					"text": "rerank",
-					"weight": 0.1977,
-					"count": 26,
-					"articles": [
-						{
-							"slug": "rag-retrieval-optimization-embedding-hybrid-rerank",
-							"title": "RAG 检索优化：Embedding、混合检索和 Rerank 怎么选",
-							"count": 26
-						}
-					]
-				},
-				{
-					"text": "标签",
-					"weight": 0.19,
-					"count": 7,
-					"articles": [
-						{
-							"slug": "git-principles-from-commit-to-mastery",
-							"title": "Git 原理：从一次提交到真正精通",
-							"count": 3
-						},
-						{
-							"slug": "software-architecture-gof-23-design-patterns",
-							"title": "软件体系结构中的 23 个 GoF 设计模式：从创建、组合到协作",
-							"count": 2
-						},
-						{
-							"slug": "rag-production-evaluation-security-operations",
-							"title": "企业级 RAG：评测、安全、权限和运维怎么做",
-							"count": 1
-						},
-						{
-							"slug": "rag-core-pipeline-from-documents-to-answers",
-							"title": "RAG 核心流程详解：从文档到答案经历了什么",
-							"count": 1
-						}
-					]
-				},
-				{
-					"text": "学习",
-					"weight": 0.1862,
-					"count": 7,
-					"articles": [
-						{
-							"slug": "git-principles-from-commit-to-mastery",
-							"title": "Git 原理：从一次提交到真正精通",
-							"count": 2
-						},
-						{
-							"slug": "rag-open-source-solutions-and-community-practices",
-							"title": "RAG 开源方案选型：社区项目给我们的工程启发",
-							"count": 2
-						},
-						{
-							"slug": "2025-blog-public",
-							"title": "2025 Blog：基于 Next.js 的个人博客搭建复盘",
-							"count": 1
-						},
-						{
-							"slug": "ai-agent-skills-introduction",
-							"title": "AI Agent Skill 详解：把提示词沉淀成可复用工作流",
-							"count": 1
-						},
-						{
-							"slug": "rag-intro-why-retrieval-augmented-generation",
-							"title": "RAG 入门：大模型为什么需要检索增强生成",
-							"count": 1
 						}
 					]
 				}
@@ -4324,7 +4304,7 @@
 	],
 	"all": {
 		"year": "all",
-		"articleCount": 20,
+		"articleCount": 21,
 		"words": [
 			{
 				"text": "rag",
@@ -4360,7 +4340,7 @@
 			},
 			{
 				"text": "模型",
-				"weight": 0.9332,
+				"weight": 0.9434,
 				"count": 206,
 				"articles": [
 					{
@@ -4392,8 +4372,8 @@
 			},
 			{
 				"text": "系统",
-				"weight": 0.9212,
-				"count": 185,
+				"weight": 0.9169,
+				"count": 187,
 				"articles": [
 					{
 						"slug": "redis-interview-guide",
@@ -4424,8 +4404,8 @@
 			},
 			{
 				"text": "数据",
-				"weight": 0.9073,
-				"count": 195,
+				"weight": 0.8963,
+				"count": 196,
 				"articles": [
 					{
 						"slug": "mysql-innodb-underlying-mechanism",
@@ -4455,8 +4435,40 @@
 				]
 			},
 			{
+				"text": "ai",
+				"weight": 0.7665,
+				"count": 177,
+				"articles": [
+					{
+						"slug": "tauri-to-gpui",
+						"title": "桌面端工具，正在从 Tauri 转向 GPUI",
+						"count": 36
+					},
+					{
+						"slug": "ai-large-model-access-intro-1",
+						"title": "AI 大模型接入入门——1",
+						"count": 32
+					},
+					{
+						"slug": "ai-agent-skills-introduction",
+						"title": "AI Agent Skill 详解：把提示词沉淀成可复用工作流",
+						"count": 29
+					},
+					{
+						"slug": "rag-development-spring-ai-pgvector",
+						"title": "RAG 开发实战：用 Spring AI 和 pgvector 搭建知识库问答",
+						"count": 29
+					},
+					{
+						"slug": "rag-intro-why-retrieval-augmented-generation",
+						"title": "RAG 入门：大模型为什么需要检索增强生成",
+						"count": 9
+					}
+				]
+			},
+			{
 				"text": "服务",
-				"weight": 0.7216,
+				"weight": 0.7295,
 				"count": 97,
 				"articles": [
 					{
@@ -4487,41 +4499,41 @@
 				]
 			},
 			{
-				"text": "ai",
-				"weight": 0.7,
-				"count": 141,
+				"text": "开发",
+				"weight": 0.6727,
+				"count": 93,
 				"articles": [
 					{
 						"slug": "ai-large-model-access-intro-1",
 						"title": "AI 大模型接入入门——1",
-						"count": 32
+						"count": 18
 					},
 					{
-						"slug": "ai-agent-skills-introduction",
-						"title": "AI Agent Skill 详解：把提示词沉淀成可复用工作流",
-						"count": 29
+						"slug": "tauri-to-gpui",
+						"title": "桌面端工具，正在从 Tauri 转向 GPUI",
+						"count": 15
 					},
 					{
 						"slug": "rag-development-spring-ai-pgvector",
 						"title": "RAG 开发实战：用 Spring AI 和 pgvector 搭建知识库问答",
-						"count": 29
+						"count": 10
 					},
 					{
-						"slug": "rag-intro-why-retrieval-augmented-generation",
-						"title": "RAG 入门：大模型为什么需要检索增强生成",
-						"count": 9
+						"slug": "redis-interview-guide",
+						"title": "Redis 核心原理与工程实践入门",
+						"count": 10
 					},
 					{
-						"slug": "2025-blog-public",
-						"title": "2025 Blog：基于 Next.js 的个人博客搭建复盘",
+						"slug": "mysql-innodb-underlying-mechanism",
+						"title": "MySQL / InnoDB 底层机制深度解析",
 						"count": 8
 					}
 				]
 			},
 			{
 				"text": "代码",
-				"weight": 0.6249,
-				"count": 76,
+				"weight": 0.6381,
+				"count": 79,
 				"articles": [
 					{
 						"slug": "ai-large-model-access-intro-1",
@@ -4551,40 +4563,8 @@
 				]
 			},
 			{
-				"text": "开发",
-				"weight": 0.6221,
-				"count": 78,
-				"articles": [
-					{
-						"slug": "ai-large-model-access-intro-1",
-						"title": "AI 大模型接入入门——1",
-						"count": 18
-					},
-					{
-						"slug": "rag-development-spring-ai-pgvector",
-						"title": "RAG 开发实战：用 Spring AI 和 pgvector 搭建知识库问答",
-						"count": 10
-					},
-					{
-						"slug": "redis-interview-guide",
-						"title": "Redis 核心原理与工程实践入门",
-						"count": 10
-					},
-					{
-						"slug": "mysql-innodb-underlying-mechanism",
-						"title": "MySQL / InnoDB 底层机制深度解析",
-						"count": 8
-					},
-					{
-						"slug": "rag-open-source-solutions-and-community-practices",
-						"title": "RAG 开源方案选型：社区项目给我们的工程启发",
-						"count": 8
-					}
-				]
-			},
-			{
 				"text": "知识",
-				"weight": 0.6211,
+				"weight": 0.6239,
 				"count": 85,
 				"articles": [
 					{
@@ -4616,7 +4596,7 @@
 			},
 			{
 				"text": "上下文",
-				"weight": 0.6015,
+				"weight": 0.6081,
 				"count": 73,
 				"articles": [
 					{
@@ -4648,7 +4628,7 @@
 			},
 			{
 				"text": "向量",
-				"weight": 0.594,
+				"weight": 0.5949,
 				"count": 75,
 				"articles": [
 					{
@@ -4712,7 +4692,7 @@
 			},
 			{
 				"text": "prompt",
-				"weight": 0.5805,
+				"weight": 0.5814,
 				"count": 65,
 				"articles": [
 					{
@@ -4744,8 +4724,8 @@
 			},
 			{
 				"text": "成本",
-				"weight": 0.5609,
-				"count": 72,
+				"weight": 0.5553,
+				"count": 73,
 				"articles": [
 					{
 						"slug": "rag-production-evaluation-security-operations",
@@ -4776,7 +4756,7 @@
 			},
 			{
 				"text": "api",
-				"weight": 0.5504,
+				"weight": 0.5529,
 				"count": 53,
 				"articles": [
 					{
@@ -4807,8 +4787,40 @@
 				]
 			},
 			{
+				"text": "平台",
+				"weight": 0.5502,
+				"count": 54,
+				"articles": [
+					{
+						"slug": "ai-large-model-access-intro-1",
+						"title": "AI 大模型接入入门——1",
+						"count": 13
+					},
+					{
+						"slug": "practical-machine-learning-limu",
+						"title": "斯坦福 21 秋季：实用机器学习中文版",
+						"count": 8
+					},
+					{
+						"slug": "java21-virtual-threads",
+						"title": "Java 21 虚拟线程：它到底解决了什么问题",
+						"count": 8
+					},
+					{
+						"slug": "rag-open-source-solutions-and-community-practices",
+						"title": "RAG 开源方案选型：社区项目给我们的工程启发",
+						"count": 8
+					},
+					{
+						"slug": "tauri-to-gpui",
+						"title": "桌面端工具，正在从 Tauri 转向 GPUI",
+						"count": 7
+					}
+				]
+			},
+			{
 				"text": "能力",
-				"weight": 0.5379,
+				"weight": 0.5429,
 				"count": 65,
 				"articles": [
 					{
@@ -4840,7 +4852,7 @@
 			},
 			{
 				"text": "spring ai",
-				"weight": 0.5292,
+				"weight": 0.5277,
 				"count": 72,
 				"articles": [
 					{
@@ -4871,40 +4883,8 @@
 				]
 			},
 			{
-				"text": "平台",
-				"weight": 0.5097,
-				"count": 47,
-				"articles": [
-					{
-						"slug": "ai-large-model-access-intro-1",
-						"title": "AI 大模型接入入门——1",
-						"count": 13
-					},
-					{
-						"slug": "practical-machine-learning-limu",
-						"title": "斯坦福 21 秋季：实用机器学习中文版",
-						"count": 8
-					},
-					{
-						"slug": "java21-virtual-threads",
-						"title": "Java 21 虚拟线程：它到底解决了什么问题",
-						"count": 8
-					},
-					{
-						"slug": "rag-open-source-solutions-and-community-practices",
-						"title": "RAG 开源方案选型：社区项目给我们的工程启发",
-						"count": 8
-					},
-					{
-						"slug": "ai-agent-skills-introduction",
-						"title": "AI Agent Skill 详解：把提示词沉淀成可复用工作流",
-						"count": 3
-					}
-				]
-			},
-			{
 				"text": "部署",
-				"weight": 0.5065,
+				"weight": 0.5096,
 				"count": 56,
 				"articles": [
 					{
@@ -4936,7 +4916,7 @@
 			},
 			{
 				"text": "大模型",
-				"weight": 0.5005,
+				"weight": 0.499,
 				"count": 48,
 				"articles": [
 					{
@@ -4968,7 +4948,7 @@
 			},
 			{
 				"text": "spring",
-				"weight": 0.4939,
+				"weight": 0.4946,
 				"count": 61,
 				"articles": [
 					{
@@ -5000,7 +4980,7 @@
 			},
 			{
 				"text": "计算",
-				"weight": 0.486,
+				"weight": 0.4874,
 				"count": 40,
 				"articles": [
 					{
@@ -5032,8 +5012,8 @@
 			},
 			{
 				"text": "应用",
-				"weight": 0.4852,
-				"count": 46,
+				"weight": 0.4804,
+				"count": 47,
 				"articles": [
 					{
 						"slug": "ai-large-model-access-intro-1",
@@ -5064,8 +5044,8 @@
 			},
 			{
 				"text": "验证",
-				"weight": 0.4577,
-				"count": 36,
+				"weight": 0.4546,
+				"count": 37,
 				"articles": [
 					{
 						"slug": "practical-machine-learning-limu",
@@ -5091,6 +5071,38 @@
 						"slug": "ai-agent-skills-introduction",
 						"title": "AI Agent Skill 详解：把提示词沉淀成可复用工作流",
 						"count": 3
+					}
+				]
+			},
+			{
+				"text": "迁移",
+				"weight": 0.4544,
+				"count": 40,
+				"articles": [
+					{
+						"slug": "practical-machine-learning-limu",
+						"title": "斯坦福 21 秋季：实用机器学习中文版",
+						"count": 13
+					},
+					{
+						"slug": "software-architecture-gof-23-design-patterns",
+						"title": "软件体系结构中的 23 个 GoF 设计模式：从创建、组合到协作",
+						"count": 8
+					},
+					{
+						"slug": "yolo-apple-disease-detection",
+						"title": "基于大小模型协同的苹果病虫害检测系统复盘",
+						"count": 7
+					},
+					{
+						"slug": "java21-virtual-threads",
+						"title": "Java 21 虚拟线程：它到底解决了什么问题",
+						"count": 5
+					},
+					{
+						"slug": "tauri-to-gpui",
+						"title": "桌面端工具，正在从 Tauri 转向 GPUI",
+						"count": 2
 					}
 				]
 			},
@@ -5127,40 +5139,8 @@
 				]
 			},
 			{
-				"text": "迁移",
-				"weight": 0.4461,
-				"count": 38,
-				"articles": [
-					{
-						"slug": "practical-machine-learning-limu",
-						"title": "斯坦福 21 秋季：实用机器学习中文版",
-						"count": 13
-					},
-					{
-						"slug": "software-architecture-gof-23-design-patterns",
-						"title": "软件体系结构中的 23 个 GoF 设计模式：从创建、组合到协作",
-						"count": 8
-					},
-					{
-						"slug": "yolo-apple-disease-detection",
-						"title": "基于大小模型协同的苹果病虫害检测系统复盘",
-						"count": 7
-					},
-					{
-						"slug": "java21-virtual-threads",
-						"title": "Java 21 虚拟线程：它到底解决了什么问题",
-						"count": 5
-					},
-					{
-						"slug": "git-principles-from-commit-to-mastery",
-						"title": "Git 原理：从一次提交到真正精通",
-						"count": 2
-					}
-				]
-			},
-			{
 				"text": "比赛",
-				"weight": 0.4393,
+				"weight": 0.436,
 				"count": 41,
 				"articles": [
 					{
@@ -5213,38 +5193,6 @@
 				]
 			},
 			{
-				"text": "架构",
-				"weight": 0.4315,
-				"count": 40,
-				"articles": [
-					{
-						"slug": "rag-open-source-solutions-and-community-practices",
-						"title": "RAG 开源方案选型：社区项目给我们的工程启发",
-						"count": 13
-					},
-					{
-						"slug": "software-architecture-gof-23-design-patterns",
-						"title": "软件体系结构中的 23 个 GoF 设计模式：从创建、组合到协作",
-						"count": 8
-					},
-					{
-						"slug": "practical-machine-learning-limu",
-						"title": "斯坦福 21 秋季：实用机器学习中文版",
-						"count": 8
-					},
-					{
-						"slug": "2025-blog-public",
-						"title": "2025 Blog：基于 Next.js 的个人博客搭建复盘",
-						"count": 3
-					},
-					{
-						"slug": "db2026",
-						"title": "DB2026：从 RMDB 骨架到国赛三等奖，我们的数据库赛复盘",
-						"count": 2
-					}
-				]
-			},
-			{
 				"text": "问答",
 				"weight": 0.431,
 				"count": 46,
@@ -5277,8 +5225,40 @@
 				]
 			},
 			{
+				"text": "架构",
+				"weight": 0.4287,
+				"count": 41,
+				"articles": [
+					{
+						"slug": "rag-open-source-solutions-and-community-practices",
+						"title": "RAG 开源方案选型：社区项目给我们的工程启发",
+						"count": 13
+					},
+					{
+						"slug": "software-architecture-gof-23-design-patterns",
+						"title": "软件体系结构中的 23 个 GoF 设计模式：从创建、组合到协作",
+						"count": 8
+					},
+					{
+						"slug": "practical-machine-learning-limu",
+						"title": "斯坦福 21 秋季：实用机器学习中文版",
+						"count": 8
+					},
+					{
+						"slug": "2025-blog-public",
+						"title": "2025 Blog：基于 Next.js 的个人博客搭建复盘",
+						"count": 3
+					},
+					{
+						"slug": "db2026",
+						"title": "DB2026：从 RMDB 骨架到国赛三等奖，我们的数据库赛复盘",
+						"count": 2
+					}
+				]
+			},
+			{
 				"text": "网络",
-				"weight": 0.4222,
+				"weight": 0.4241,
 				"count": 30,
 				"articles": [
 					{
@@ -5310,7 +5290,7 @@
 			},
 			{
 				"text": "比赛复盘",
-				"weight": 0.4152,
+				"weight": 0.4114,
 				"count": 40,
 				"articles": [
 					{
@@ -5327,7 +5307,7 @@
 			},
 			{
 				"text": "参数",
-				"weight": 0.4006,
+				"weight": 0.4024,
 				"count": 32,
 				"articles": [
 					{
@@ -5359,7 +5339,7 @@
 			},
 			{
 				"text": "输出",
-				"weight": 0.393,
+				"weight": 0.3973,
 				"count": 37,
 				"articles": [
 					{
@@ -5391,7 +5371,7 @@
 			},
 			{
 				"text": "私有",
-				"weight": 0.3868,
+				"weight": 0.385,
 				"count": 31,
 				"articles": [
 					{
@@ -5422,40 +5402,8 @@
 				]
 			},
 			{
-				"text": "训练",
-				"weight": 0.3837,
-				"count": 28,
-				"articles": [
-					{
-						"slug": "yolo-apple-disease-detection",
-						"title": "基于大小模型协同的苹果病虫害检测系统复盘",
-						"count": 8
-					},
-					{
-						"slug": "practical-machine-learning-limu",
-						"title": "斯坦福 21 秋季：实用机器学习中文版",
-						"count": 8
-					},
-					{
-						"slug": "ai-large-model-access-intro-1",
-						"title": "AI 大模型接入入门——1",
-						"count": 7
-					},
-					{
-						"slug": "rag-intro-why-retrieval-augmented-generation",
-						"title": "RAG 入门：大模型为什么需要检索增强生成",
-						"count": 3
-					},
-					{
-						"slug": "git-principles-from-commit-to-mastery",
-						"title": "Git 原理：从一次提交到真正精通",
-						"count": 1
-					}
-				]
-			},
-			{
 				"text": "输入",
-				"weight": 0.3812,
+				"weight": 0.383,
 				"count": 28,
 				"articles": [
 					{
@@ -5482,6 +5430,38 @@
 						"slug": "git-principles-from-commit-to-mastery",
 						"title": "Git 原理：从一次提交到真正精通",
 						"count": 2
+					}
+				]
+			},
+			{
+				"text": "训练",
+				"weight": 0.3826,
+				"count": 28,
+				"articles": [
+					{
+						"slug": "yolo-apple-disease-detection",
+						"title": "基于大小模型协同的苹果病虫害检测系统复盘",
+						"count": 8
+					},
+					{
+						"slug": "practical-machine-learning-limu",
+						"title": "斯坦福 21 秋季：实用机器学习中文版",
+						"count": 8
+					},
+					{
+						"slug": "ai-large-model-access-intro-1",
+						"title": "AI 大模型接入入门——1",
+						"count": 7
+					},
+					{
+						"slug": "rag-intro-why-retrieval-augmented-generation",
+						"title": "RAG 入门：大模型为什么需要检索增强生成",
+						"count": 3
+					},
+					{
+						"slug": "git-principles-from-commit-to-mastery",
+						"title": "Git 原理：从一次提交到真正精通",
+						"count": 1
 					}
 				]
 			},
@@ -5519,7 +5499,7 @@
 			},
 			{
 				"text": "docker",
-				"weight": 0.375,
+				"weight": 0.3715,
 				"count": 52,
 				"articles": [
 					{
@@ -5536,7 +5516,7 @@
 			},
 			{
 				"text": "linux",
-				"weight": 0.375,
+				"weight": 0.3715,
 				"count": 52,
 				"articles": [
 					{
@@ -5553,7 +5533,7 @@
 			},
 			{
 				"text": "ai 大模型",
-				"weight": 0.3743,
+				"weight": 0.3708,
 				"count": 52,
 				"articles": [
 					{
@@ -5570,7 +5550,7 @@
 			},
 			{
 				"text": "检测",
-				"weight": 0.3661,
+				"weight": 0.3651,
 				"count": 42,
 				"articles": [
 					{
@@ -5602,7 +5582,7 @@
 			},
 			{
 				"text": "算法",
-				"weight": 0.3654,
+				"weight": 0.3648,
 				"count": 24,
 				"articles": [
 					{
@@ -5634,7 +5614,7 @@
 			},
 			{
 				"text": "评估",
-				"weight": 0.3571,
+				"weight": 0.3577,
 				"count": 32,
 				"articles": [
 					{
@@ -5666,8 +5646,8 @@
 			},
 			{
 				"text": "openai",
-				"weight": 0.3444,
-				"count": 19,
+				"weight": 0.3455,
+				"count": 20,
 				"articles": [
 					{
 						"slug": "rag-open-source-solutions-and-community-practices",
@@ -5698,7 +5678,7 @@
 			},
 			{
 				"text": "分类",
-				"weight": 0.3414,
+				"weight": 0.3419,
 				"count": 29,
 				"articles": [
 					{
@@ -5730,8 +5710,8 @@
 			},
 			{
 				"text": "gpu",
-				"weight": 0.3408,
-				"count": 29,
+				"weight": 0.3394,
+				"count": 30,
 				"articles": [
 					{
 						"slug": "local-linux-docker-gpu-server-deployment",
@@ -5749,6 +5729,11 @@
 						"count": 2
 					},
 					{
+						"slug": "tauri-to-gpui",
+						"title": "桌面端工具，正在从 Tauri 转向 GPUI",
+						"count": 1
+					},
+					{
 						"slug": "ai-large-model-access-intro-1",
 						"title": "AI 大模型接入入门——1",
 						"count": 1
@@ -5757,7 +5742,7 @@
 			},
 			{
 				"text": "后端开发",
-				"weight": 0.335,
+				"weight": 0.3319,
 				"count": 36,
 				"articles": [
 					{
@@ -5774,7 +5759,7 @@
 			},
 			{
 				"text": "函数",
-				"weight": 0.3241,
+				"weight": 0.3237,
 				"count": 23,
 				"articles": [
 					{
@@ -5806,7 +5791,7 @@
 			},
 			{
 				"text": "mcp",
-				"weight": 0.3201,
+				"weight": 0.3177,
 				"count": 21,
 				"articles": [
 					{
@@ -5828,7 +5813,7 @@
 			},
 			{
 				"text": "模型训练",
-				"weight": 0.3183,
+				"weight": 0.3164,
 				"count": 16,
 				"articles": [
 					{
@@ -5854,8 +5839,40 @@
 				]
 			},
 			{
+				"text": "生态",
+				"weight": 0.3106,
+				"count": 24,
+				"articles": [
+					{
+						"slug": "ai-large-model-access-intro-1",
+						"title": "AI 大模型接入入门——1",
+						"count": 12
+					},
+					{
+						"slug": "rag-open-source-solutions-and-community-practices",
+						"title": "RAG 开源方案选型：社区项目给我们的工程启发",
+						"count": 6
+					},
+					{
+						"slug": "tauri-to-gpui",
+						"title": "桌面端工具，正在从 Tauri 转向 GPUI",
+						"count": 2
+					},
+					{
+						"slug": "ai-agent-skills-introduction",
+						"title": "AI Agent Skill 详解：把提示词沉淀成可复用工作流",
+						"count": 2
+					},
+					{
+						"slug": "practical-machine-learning-limu",
+						"title": "斯坦福 21 秋季：实用机器学习中文版",
+						"count": 1
+					}
+				]
+			},
+			{
 				"text": "目标检测",
-				"weight": 0.3088,
+				"weight": 0.3059,
 				"count": 26,
 				"articles": [
 					{
@@ -5872,7 +5889,7 @@
 			},
 			{
 				"text": "类别",
-				"weight": 0.3009,
+				"weight": 0.2981,
 				"count": 21,
 				"articles": [
 					{
@@ -5889,7 +5906,7 @@
 			},
 			{
 				"text": "java",
-				"weight": 0.2995,
+				"weight": 0.2968,
 				"count": 34,
 				"articles": [
 					{
@@ -5906,7 +5923,7 @@
 			},
 			{
 				"text": "计算机视觉",
-				"weight": 0.2959,
+				"weight": 0.2932,
 				"count": 22,
 				"articles": [
 					{
@@ -5923,7 +5940,7 @@
 			},
 			{
 				"text": "编排",
-				"weight": 0.2948,
+				"weight": 0.2926,
 				"count": 17,
 				"articles": [
 					{
@@ -5945,7 +5962,7 @@
 			},
 			{
 				"text": "智能",
-				"weight": 0.2919,
+				"weight": 0.2901,
 				"count": 19,
 				"articles": [
 					{
@@ -5971,40 +5988,8 @@
 				]
 			},
 			{
-				"text": "生态",
-				"weight": 0.2917,
-				"count": 22,
-				"articles": [
-					{
-						"slug": "ai-large-model-access-intro-1",
-						"title": "AI 大模型接入入门——1",
-						"count": 12
-					},
-					{
-						"slug": "rag-open-source-solutions-and-community-practices",
-						"title": "RAG 开源方案选型：社区项目给我们的工程启发",
-						"count": 6
-					},
-					{
-						"slug": "ai-agent-skills-introduction",
-						"title": "AI Agent Skill 详解：把提示词沉淀成可复用工作流",
-						"count": 2
-					},
-					{
-						"slug": "practical-machine-learning-limu",
-						"title": "斯坦福 21 秋季：实用机器学习中文版",
-						"count": 1
-					},
-					{
-						"slug": "rag-development-spring-ai-pgvector",
-						"title": "RAG 开发实战：用 Spring AI 和 pgvector 搭建知识库问答",
-						"count": 1
-					}
-				]
-			},
-			{
 				"text": "claude",
-				"weight": 0.291,
+				"weight": 0.2888,
 				"count": 31,
 				"articles": [
 					{
@@ -6026,7 +6011,7 @@
 			},
 			{
 				"text": "数据标注",
-				"weight": 0.2884,
+				"weight": 0.2857,
 				"count": 20,
 				"articles": [
 					{
@@ -6042,42 +6027,8 @@
 				]
 			},
 			{
-				"text": "知识库",
-				"weight": 0.2858,
-				"count": 36,
-				"articles": [
-					{
-						"slug": "rag-intro-why-retrieval-augmented-generation",
-						"title": "RAG 入门：大模型为什么需要检索增强生成",
-						"count": 18
-					},
-					{
-						"slug": "rag-document-parsing-and-chunking",
-						"title": "RAG 文档解析与 Chunk 切分：为什么答案质量经常坏在入库阶段",
-						"count": 18
-					}
-				]
-			},
-			{
-				"text": "大小模型",
-				"weight": 0.2856,
-				"count": 20,
-				"articles": [
-					{
-						"slug": "yolo-apple-disease-detection",
-						"title": "基于大小模型协同的苹果病虫害检测系统复盘",
-						"count": 16
-					},
-					{
-						"slug": "rag-production-evaluation-security-operations",
-						"title": "企业级 RAG：评测、安全、权限和运维怎么做",
-						"count": 4
-					}
-				]
-			},
-			{
 				"text": "样本",
-				"weight": 0.2852,
+				"weight": 0.2844,
 				"count": 17,
 				"articles": [
 					{
@@ -6108,8 +6059,42 @@
 				]
 			},
 			{
+				"text": "知识库",
+				"weight": 0.2832,
+				"count": 36,
+				"articles": [
+					{
+						"slug": "rag-intro-why-retrieval-augmented-generation",
+						"title": "RAG 入门：大模型为什么需要检索增强生成",
+						"count": 18
+					},
+					{
+						"slug": "rag-document-parsing-and-chunking",
+						"title": "RAG 文档解析与 Chunk 切分：为什么答案质量经常坏在入库阶段",
+						"count": 18
+					}
+				]
+			},
+			{
+				"text": "大小模型",
+				"weight": 0.283,
+				"count": 20,
+				"articles": [
+					{
+						"slug": "yolo-apple-disease-detection",
+						"title": "基于大小模型协同的苹果病虫害检测系统复盘",
+						"count": 16
+					},
+					{
+						"slug": "rag-production-evaluation-security-operations",
+						"title": "企业级 RAG：评测、安全、权限和运维怎么做",
+						"count": 4
+					}
+				]
+			},
+			{
 				"text": "标签",
-				"weight": 0.267,
+				"weight": 0.2658,
 				"count": 15,
 				"articles": [
 					{
@@ -6140,30 +6125,8 @@
 				]
 			},
 			{
-				"text": "深度学习",
-				"weight": 0.2649,
-				"count": 12,
-				"articles": [
-					{
-						"slug": "yolo-apple-disease-detection",
-						"title": "基于大小模型协同的苹果病虫害检测系统复盘",
-						"count": 4
-					},
-					{
-						"slug": "practical-machine-learning-limu",
-						"title": "斯坦福 21 秋季：实用机器学习中文版",
-						"count": 4
-					},
-					{
-						"slug": "ai-large-model-access-intro-1",
-						"title": "AI 大模型接入入门——1",
-						"count": 4
-					}
-				]
-			},
-			{
 				"text": "特征",
-				"weight": 0.2645,
+				"weight": 0.2629,
 				"count": 18,
 				"articles": [
 					{
@@ -6189,8 +6152,30 @@
 				]
 			},
 			{
+				"text": "深度学习",
+				"weight": 0.2629,
+				"count": 12,
+				"articles": [
+					{
+						"slug": "yolo-apple-disease-detection",
+						"title": "基于大小模型协同的苹果病虫害检测系统复盘",
+						"count": 4
+					},
+					{
+						"slug": "practical-machine-learning-limu",
+						"title": "斯坦福 21 秋季：实用机器学习中文版",
+						"count": 4
+					},
+					{
+						"slug": "ai-large-model-access-intro-1",
+						"title": "AI 大模型接入入门——1",
+						"count": 4
+					}
+				]
+			},
+			{
 				"text": "微调",
-				"weight": 0.2569,
+				"weight": 0.255,
 				"count": 14,
 				"articles": [
 					{
@@ -6212,7 +6197,7 @@
 			},
 			{
 				"text": "yolo",
-				"weight": 0.2558,
+				"weight": 0.2529,
 				"count": 28,
 				"articles": [
 					{
@@ -6224,7 +6209,7 @@
 			},
 			{
 				"text": "机器学习",
-				"weight": 0.2515,
+				"weight": 0.2487,
 				"count": 34,
 				"articles": [
 					{
@@ -6236,7 +6221,7 @@
 			},
 			{
 				"text": "实用机器学习",
-				"weight": 0.2515,
+				"weight": 0.2487,
 				"count": 34,
 				"articles": [
 					{
@@ -6248,7 +6233,7 @@
 			},
 			{
 				"text": "应用开发",
-				"weight": 0.2492,
+				"weight": 0.2468,
 				"count": 20,
 				"articles": [
 					{
@@ -6265,7 +6250,7 @@
 			},
 			{
 				"text": "厂商",
-				"weight": 0.2354,
+				"weight": 0.234,
 				"count": 13,
 				"articles": [
 					{
@@ -6291,20 +6276,8 @@
 				]
 			},
 			{
-				"text": "模型接入",
-				"weight": 0.233,
-				"count": 34,
-				"articles": [
-					{
-						"slug": "ai-large-model-access-intro-1",
-						"title": "AI 大模型接入入门——1",
-						"count": 34
-					}
-				]
-			},
-			{
 				"text": "回归",
-				"weight": 0.2327,
+				"weight": 0.2317,
 				"count": 13,
 				"articles": [
 					{
@@ -6335,8 +6308,20 @@
 				]
 			},
 			{
+				"text": "模型接入",
+				"weight": 0.2304,
+				"count": 34,
+				"articles": [
+					{
+						"slug": "ai-large-model-access-intro-1",
+						"title": "AI 大模型接入入门——1",
+						"count": 34
+					}
+				]
+			},
+			{
 				"text": "dify",
-				"weight": 0.2306,
+				"weight": 0.2284,
 				"count": 40,
 				"articles": [
 					{
@@ -6353,7 +6338,7 @@
 			},
 			{
 				"text": "检索",
-				"weight": 0.2288,
+				"weight": 0.2267,
 				"count": 34,
 				"articles": [
 					{
@@ -6370,7 +6355,7 @@
 			},
 			{
 				"text": "langchain4j",
-				"weight": 0.2282,
+				"weight": 0.2256,
 				"count": 36,
 				"articles": [
 					{
@@ -6382,7 +6367,7 @@
 			},
 			{
 				"text": "sdk",
-				"weight": 0.2251,
+				"weight": 0.2238,
 				"count": 11,
 				"articles": [
 					{
@@ -6409,7 +6394,7 @@
 			},
 			{
 				"text": "病虫害检测",
-				"weight": 0.2217,
+				"weight": 0.2191,
 				"count": 16,
 				"articles": [
 					{
@@ -6421,7 +6406,7 @@
 			},
 			{
 				"text": "类别取舍",
-				"weight": 0.2217,
+				"weight": 0.2191,
 				"count": 16,
 				"articles": [
 					{
@@ -6433,7 +6418,7 @@
 			},
 			{
 				"text": "模型协同",
-				"weight": 0.2217,
+				"weight": 0.2191,
 				"count": 16,
 				"articles": [
 					{
@@ -6445,7 +6430,7 @@
 			},
 			{
 				"text": "苹果",
-				"weight": 0.2187,
+				"weight": 0.2162,
 				"count": 17,
 				"articles": [
 					{
@@ -6457,7 +6442,7 @@
 			},
 			{
 				"text": "git",
-				"weight": 0.2181,
+				"weight": 0.2156,
 				"count": 26,
 				"articles": [
 					{
@@ -6469,7 +6454,7 @@
 			},
 			{
 				"text": "gof",
-				"weight": 0.2181,
+				"weight": 0.2156,
 				"count": 26,
 				"articles": [
 					{
@@ -6481,7 +6466,7 @@
 			},
 			{
 				"text": "innodb",
-				"weight": 0.2181,
+				"weight": 0.2156,
 				"count": 26,
 				"articles": [
 					{
@@ -6493,7 +6478,7 @@
 			},
 			{
 				"text": "jekyll",
-				"weight": 0.2181,
+				"weight": 0.2156,
 				"count": 26,
 				"articles": [
 					{
@@ -6505,7 +6490,7 @@
 			},
 			{
 				"text": "mysql",
-				"weight": 0.2181,
+				"weight": 0.2156,
 				"count": 26,
 				"articles": [
 					{
@@ -6517,7 +6502,7 @@
 			},
 			{
 				"text": "oom",
-				"weight": 0.2181,
+				"weight": 0.2156,
 				"count": 26,
 				"articles": [
 					{
@@ -6529,7 +6514,7 @@
 			},
 			{
 				"text": "portainer",
-				"weight": 0.2181,
+				"weight": 0.2156,
 				"count": 26,
 				"articles": [
 					{
@@ -6541,7 +6526,7 @@
 			},
 			{
 				"text": "react",
-				"weight": 0.2181,
+				"weight": 0.2156,
 				"count": 26,
 				"articles": [
 					{
