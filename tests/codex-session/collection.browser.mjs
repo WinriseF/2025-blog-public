@@ -22,6 +22,7 @@ const zipped = gzipSync(log)
 const exec = (call_id, input) => JSON.stringify({ type: 'response_item', payload: { type: 'custom_tool_call', name: 'exec', call_id, input } })
 const usage = { input_tokens: 150, output_tokens: 30, total_tokens: 180 }
 const staleCounter = JSON.stringify({ type: 'event_msg', payload: { type: 'token_count', info: { total_token_usage: usage, last_token_usage: usage } } })
+const completed = item => JSON.stringify({ type: 'event_msg', payload: { type: 'item_completed', turn_id: 'turn-1', item } })
 const readOnlyLog =
 	log.replace('git status; git diff', 'cat src/a.ts') +
 	'\n' +
@@ -34,7 +35,11 @@ const readOnlyLog =
 	JSON.stringify({
 		type: 'response_item',
 		payload: { type: 'function_call', call_id: 'lost', name: 'write_stdin', arguments: '{"session_id":123,"chars":""}' }
-	})
+	}) +
+	'\n' +
+	completed({ type: 'AgentMessage', id: 'async', delivery: 'async', content: [{ type: 'Text', text: '分页消息示例' }] }) +
+	'\n' +
+	completed({ type: 'FileChange', id: 'edit', status: 'completed', changes: { 'paginated.ts': { type: 'add', content: 'ok' } } })
 const browser = await chromium.launch({ channel: 'chrome' })
 try {
 	const page = await browser.newPage({ viewport: { width: 1360, height: 1000 }, reducedMotion: 'reduce' })
@@ -51,6 +56,7 @@ try {
 		window.directoryWorkers = new Set()
 		window.detailParses = 0
 		window.searchWorkers = new Set()
+		window.searchFiles = 0
 		window.Worker = class extends Worker {
 			postMessage(message, ...args) {
 				if (message.type === 'query' && window.holdQuery) {
@@ -58,7 +64,10 @@ try {
 					return
 				}
 				if (message.type === 'parse-batch') window.directoryWorkers.add(this)
-				if (message.mode && message.file) window.searchWorkers.add(this)
+				if (message.mode && message.file) {
+					window.searchWorkers.add(this)
+					window.searchFiles++
+				}
 				if (message.type === 'parse') window.detailParses++
 				return super.postMessage(message, ...args)
 			}
@@ -337,6 +346,7 @@ try {
 	await page.getByRole('searchbox', { name: '跨会话搜索' }).fill('cat src/a.ts')
 	await button('搜索').click()
 	await button('清除结果').waitFor()
+	assert.equal(await page.evaluate(() => window.searchFiles), 13)
 	await page
 		.getByRole('button', { name: /^L[0-9]+$/ })
 		.first()
@@ -353,6 +363,8 @@ try {
 	for (const [mode, term, count] of [
 		['Session ID、路径与项目', 'new.jsonl.zst', 1],
 		['对话内容', '创建一个示例文件', 13],
+		['对话内容', '分页消息示例', 1],
+		['文件读取与变更路径', 'paginated.ts', 1],
 		['文件读取与变更路径', 'hello.txt', 13]
 	]) {
 		await search(term, mode)
@@ -363,9 +375,11 @@ try {
 			.waitFor()
 	}
 	await search('git status')
+	assert.equal(await page.evaluate(() => window.searchFiles), 13)
 	assert.equal(await page.evaluate(() => window.searchWorkers.size), 1)
 	await button('释放索引').click()
 	await search('cat src/a.ts')
+	assert.equal(await page.evaluate(() => window.searchFiles), 26)
 	assert.equal(await page.evaluate(() => window.searchWorkers.size), 2)
 	await button('清除结果').click()
 	const update = async n =>

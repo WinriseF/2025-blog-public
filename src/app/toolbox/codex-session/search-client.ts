@@ -10,6 +10,8 @@ export type SearchState = { done: number; total: number; failed: number; skipped
 // available for the next query, including after a trip to the detail view.
 export class SearchClient {
 	private worker?: Worker
+	// A new import gets new cards, even if names, sizes and timestamps match.
+	private sent = new WeakSet<SessionSummary>()
 	private serial = 0
 	private pending?: (result: SearchResult | null) => void
 	private expiry?: ReturnType<typeof setTimeout>
@@ -41,17 +43,22 @@ export class SearchClient {
 		this.cancel()
 		this.worker?.terminate()
 		this.worker = undefined
+		this.sent = new WeakSet()
 	}
 
-	private read(id: number, key: string, request: SearchRequest) {
+	private read(id: number, session: SessionSummary, { file, mode, query }: SearchRequest) {
 		const worker = (this.worker ??= new Worker(new URL('../../../lib/codex-session/collection-search.worker.ts', import.meta.url), { type: 'module' }))
+		const { key } = session
 		return new Promise<SearchResult | null>((resolve, reject) => {
 			this.pending = resolve
 			worker.onmessage = ({ data }) => {
-				if (data.id === id) resolve(data.result)
+				if (data.id !== id) return
+				if (data.result) this.sent.add(session)
+				else this.sent.delete(session)
+				resolve(data.result)
 			}
 			worker.onerror = worker.onmessageerror = reject
-			worker.postMessage({ ...request, key, id })
+			worker.postMessage({ key, id, mode, query, version: versionOf(key, file), file: this.sent.has(session) ? undefined : file })
 		})
 	}
 
@@ -76,7 +83,7 @@ export class SearchClient {
 				for (const [i, session] of batch.entries()) {
 					if (id !== this.serial) return
 					const file = files[i]
-					const result = file && sameVersion(session.source, file) ? await this.read(id, session.key, { file, mode, query }) : null
+					const result = file && sameVersion(session.source, file) ? await this.read(id, session, { file, mode, query }) : null
 					if (id !== this.serial) return
 					this.pending = undefined
 					if (result?.count) progress.hits.push({ ...result, session })

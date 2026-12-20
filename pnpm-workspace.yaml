@@ -4,7 +4,7 @@ allowBuilds:
   protobufjs: true
   sharp: true
 minimumReleaseAgeExclude:
-  - '@winrisef/codex-session@0.3.0'
+  - '@winrisef/codex-session@0.3.1'
   - '@mediabunny/aac-encoder@1.55.2'
   - mediabunny@1.55.2
 overrides:
