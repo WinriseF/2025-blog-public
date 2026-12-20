@@ -2,6 +2,39 @@ import type { ChangelogEntry } from '../types'
 
 // Commit references stay in source; tagged releases also display their Git tag.
 export const entries2026H2: ChangelogEntry[] = [
+	// fc7b35f
+	{
+		date: '2026-12-20',
+		tag: 'v0.1.5',
+		title: 'Codex 对话解析器支持增量导入、跨会话搜索和用量汇总',
+		changes: [
+			{ type: '优化', text: '重新打开页面后，再次拖入 sessions 文件夹即可复用本机缓存的统计结果。无需长期授权目录，可查看缓存命中率、强制重新解析或清空缓存。' },
+			{ type: '新增', text: '导入过程中可先查看已完成的会话。开启自动跟踪后，页面在前台时每 10 秒检查一次目录变化，打开会话详情时暂停。' },
+			{ type: '新增', text: '可跨会话搜索对话、工具输入输出、文件路径和会话 ID。点击搜索结果中的行号，直接跳到对应记录。大文件还可先分页速览对话。' },
+			{ type: '新增', text: '按模型和日期汇总 Token 用量与 API 等价费用，标明已计价的步骤数，支持导出 JSON。同步更新了 GPT 模型价格表。' },
+			{ type: '修复', text: '修复快速拖动时间选区或调整左右把手时选区回弹的问题，减少手机上日期刻度重叠和滑条跳动。' }
+		]
+	},
+	// b5ffa0b f3c8d78 b4ad1bc 1833a9a 1cc17ed
+	{
+		date: '2026-12-18',
+		title: 'Markdown 书架合并展示草稿与文档，Codex 解析器改进日志导入和命令导出',
+		changes: [
+			{ type: '改进', text: '本地草稿和已保存的 Markdown 文档现在显示在同一书架上，可直接找到未完成的草稿继续编辑。' },
+			{ type: '改进', text: 'Codex 对话解析器支持在浏览器中读取 Zstandard 压缩日志，并集中展示解析限制和用量记录缺失情况。' },
+			{ type: '修复', text: '导出命令时包含日志中记录的只读和搜索命令，避免因当前筛选条件漏掉记录。' }
+		]
+	},
+	// 92267c5 55c445b 324ffd3 1b01507 a7be6f5 6e4cc13
+	{
+		date: '2026-12-15',
+		title: 'Codex 会话新增存储分析，优化首页加载和 Markdown 批量导入',
+		changes: [
+			{ type: '新增', text: '可查看会话文件占用的总空间、大小分布和大文件排名，按文件大小筛选或排序。' },
+			{ type: '优化', text: '首页预先渲染主要卡片，星球动画随页面活动调整渲染频率。Markdown 书架分批导入文件，减少一次打开大量文档时的等待。' },
+			{ type: '修复', text: '恢复首页卡片依次出现的动画。没有视频的每日简报也会显示阅读入口。' }
+		]
+	},
 	// abb846f
 	{
 		date: '2026-12-14',
