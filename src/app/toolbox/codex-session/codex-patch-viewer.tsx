@@ -4,7 +4,6 @@ import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Columns2, FileWarning, Palette, Rows3, X } from 'lucide-react'
 import { useTimeTheme } from '@/components/time-theme-provider'
-import { normalizeCodexPatch } from '@/lib/codex-session/patch-analysis'
 import type { FileChange, FilePatch } from '@/lib/codex-session/types'
 import type { DiffViewerSource } from '@/lib/version-control/diff-renderer'
 import type { DiffFile } from '@/lib/version-control/types'
@@ -100,7 +99,7 @@ function PatchSection({ patch, number, theme, sideBySide }: { patch: FilePatch; 
 }
 
 function PatchDiff({ patch, theme, sideBySide }: { patch: FilePatch; theme: DiffThemeDefinition; sideBySide: boolean }) {
-	const normalizedPatch = useMemo(() => normalizeCodexPatch(patch), [patch])
+	const { normalizedPatch } = patch
 	const file = useMemo<DiffFile>(() => ({
 		fileId: patch.sequence,
 		path: patch.path,

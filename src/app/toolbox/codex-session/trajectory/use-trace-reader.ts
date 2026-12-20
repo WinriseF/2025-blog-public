@@ -1,6 +1,7 @@
 import { toast } from 'sonner'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { commandSources, type TraceReply, type TraceTask } from '@/lib/codex-session/trajectory-reader'
+import { commandSources } from '@winrisef/codex-session/analytics'
+import type { TraceReply, TraceTask } from '@/lib/codex-session/trajectory-reader'
 import { downloadBlob } from '@/lib/download-blob'
 import type { ToolActivity, TraceEvent } from '@/lib/codex-session/types'
 
@@ -36,7 +37,7 @@ export function useCommandExport(file: File, original: File, tools: ToolActivity
 		stop.current = read({ file, original, commands }, reply => {
 			setBusy(false)
 			if ('commands' in reply) {
-				const name = file.name.replace(/\.jsonl$/i, '') || 'codex-session'
+				const name = file.name.replace(/\.jsonl(?:\.(?:gz|zst))?$/i, '') || 'codex-session'
 				downloadBlob(reply.commands, name + '.commands.txt')
 			}
 		})

@@ -26,15 +26,16 @@ self.onmessage = async ({ data }: MessageEvent<ArchiveRequest>) => {
 		if (!signal.aborted) self.postMessage({ id, reply, preview: key === 'preview' } satisfies ArchiveResponse)
 	}
 	try {
-		const { scanSessionCompression, prepare, readRow, processRecord, analyzeDetail, compareAudit, compareMedia, conversation, gzip, breakdown, presetPlan } =
-			await loadAudit()
+		const { scanSessionCompression, prepare, openSessionFile, previewEdit, verifyPrepared, conversation, gzip, breakdown, presetPlan } = await loadAudit()
 		signal.throwIfAborted()
 		switch (task.type) {
 			case 'scan':
-				file = task.file
+				file = await openSessionFile(task.file, signal)
+				signal.throwIfAborted()
 				scan = await scanSessionCompression(file, p => send({ type: 'progress', bytes: p.bytesRead }), signal)
 				send({
 					type: 'scan',
+					decodedBytes: file.size,
 					scan,
 					stats: breakdown(scan.rows, file.size),
 					plans: { audit: presetPlan(scan.rows, 'audit'), deep: presetPlan(scan.rows, 'deep') }
@@ -46,24 +47,13 @@ self.onmessage = async ({ data }: MessageEvent<ArchiveRequest>) => {
 				break
 			case 'inspect': {
 				const row = scan.rows[task.sequence - 1]
-				const text = await readRow(file, row)
-				const edit = cache.get(row.sequence)
-				const image = task.image !== undefined ? processRecord(JSON.parse(text), { previewIndex: task.image }).preview : undefined
-				const format = (s: string) => clip(s.length < 100000 && row.kind !== 'invalid' ? JSON.stringify(JSON.parse(s), null, 2) : s)
-				const before = format(text)
-				const after = !edit ? before : edit.body ? format(await edit.body.text()) : '删除整条记录'
-				send({
-					type: 'preview',
-					value: { before, after, image }
-				})
+				const { before, after, image } = await previewEdit(file, row, cache.get(row.sequence), task.image)
+				send({ type: 'preview', value: { before: clip(before), after: after === undefined ? '删除整条记录' : clip(after), image } })
 				break
 			}
 			case 'verify': {
-				const output = new File([task.blob], file.name)
-				const { result } = await analyzeDetail(output, { signal, maxRecordBytes: 512 * 1024 ** 2 })
-				const checks = await compareAudit(task.baseline, file, result, output, signal, priceCatalog)
-				checks.push(await compareMedia(file, scan.rows, edits, cache, signal))
-				send({ type: 'verified', checks, gzip: task.gzip, blob: task.gzip ? await gzip(output, signal) : output })
+				const checks = await verifyPrepared(task.baseline, file, task.blob, scan.rows, edits, cache, { signal, catalog: priceCatalog })
+				send({ type: 'verified', checks, gzip: task.gzip, blob: task.gzip ? await gzip(task.blob, signal) : task.blob })
 				break
 			}
 			case 'gzip':

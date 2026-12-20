@@ -22,7 +22,7 @@ await context.addInitScript(() => {
 	const original = Worker.prototype.postMessage
 	window.batches = []
 	Worker.prototype.postMessage = function (message, ...args) {
-		if (message.type === 'parse-batch') window.batches.push(message.sources.map(item => item.relativePath))
+		if (message.type === 'parse-batch') window.batches.push(message.sources.map(item => item.key))
 		return original.call(this, message, ...args)
 	}
 	if (sessionStorage.getItem('test-permission') === 'prompt') {
@@ -153,20 +153,23 @@ try {
 	await page.getByRole('heading', { name: '多 Session 时间线' }).waitFor()
 	assert.deepEqual((await page.evaluate(() => window.batches)).flat().sort(), ['2026/a.jsonl', '2026/b.jsonl'])
 	await page.reload()
-	await page.getByRole('heading', { name: '多 Session 时间线' }).waitFor()
+	await page.getByText('将 sessions 文件夹拖到这里').waitFor()
 	assert.deepEqual(await page.evaluate(() => window.batches), [])
+	await pickFolder()
+	await page.getByRole('heading', { name: '多 Session 时间线' }).waitFor()
+	await page.waitForFunction(() => window.batches.length === 1)
 	await write('codex-session/2026/a.jsonl', log + '\n')
 	await page.evaluate(async () =>
 		(await (await (await navigator.storage.getDirectory()).getDirectoryHandle('codex-session')).getDirectoryHandle('2026')).removeEntry('b.jsonl')
 	)
 	await write('codex-session/2026/c.jsonl', log)
 	await refresh()
-	await page.waitForFunction(() => window.batches.length > 0)
+	await page.waitForFunction(() => window.batches.length === 2)
 	await page.getByRole('heading', { name: '多 Session 时间线' }).waitFor()
-	assert.deepEqual((await page.evaluate(() => window.batches)).flat().sort(), ['2026/a.jsonl', '2026/c.jsonl'])
+	assert.deepEqual((await page.evaluate(() => window.batches.at(-1))).sort(), ['2026/a.jsonl', '2026/c.jsonl'])
 	await page.getByTitle('2026/c.jsonl', { exact: true }).click()
 	await page.getByRole('button', { name: '返回时间线' }).waitFor()
-	console.log('Codex: recursive handles, cached restore, changed/new/deleted files, detail down drill')
+	console.log('Codex: recursive import, explicit re-selection, changed/new/deleted files, detail down drill')
 
 	const vc = baseUrl + '/toolbox/version-control'
 	const localTab = () => page.getByRole('button', { name: '本机', exact: true }).click()

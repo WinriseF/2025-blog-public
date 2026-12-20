@@ -1,9 +1,7 @@
 import { basename, normalize } from 'pathe'
-import type { FileAudit, FileChange, FileChangeOperation, FileRead } from '@/lib/codex-session/types'
-
-export type FileEntry = { key: string; path: string; change?: FileChange; read?: FileRead }
-export type FileMode = 'all' | 'changes' | 'reads'
-export type OperationFilter = 'all' | FileChangeOperation
+import type { FileAudit } from '@/lib/codex-session/types'
+import { mergeFiles as mergeEvidence, type FileEntry } from '@winrisef/codex-session/analytics'
+export { filterFiles, type FileEntry, type FileMode, type OperationFilter } from '@winrisef/codex-session/analytics'
 
 type Folder = {
 	key: string
@@ -21,30 +19,8 @@ export type FileRow = { key: string; name: string; depth: number } & ({ kind: 'f
 const { compare } = new Intl.Collator('zh-CN', { numeric: true })
 const drivePath = /^[a-z]:\//i
 
-function searchPath(path: string) {
-	return path.replaceAll('\\', '/').toLowerCase()
-}
-
 export function mergeFiles(audit: FileAudit) {
-	const files = new Map<string, FileEntry>()
-	for (const change of audit.changes) files.set(change.key, { key: change.key, path: change.path, change })
-	for (const read of audit.reads) {
-		const existing = files.get(read.key)
-		if (existing) existing.read = read
-		else files.set(read.key, { key: read.key, path: read.path, read })
-	}
-	return [...files.values()].sort((a, b) => compare(a.path, b.path))
-}
-
-export function filterFiles(files: FileEntry[], mode: FileMode, query: string, operation: OperationFilter) {
-	const search = searchPath(query.trim())
-	if (!search && mode === 'all') return files
-	return files.filter(({ path, change, read }) => {
-		if (mode === 'reads' && !read) return false
-		if (mode === 'changes' && (!change || (operation !== 'all' && !change.operations.includes(operation)))) return false
-		if (!search || path.toLowerCase().includes(search)) return true
-		return change?.originalPaths.some(p => searchPath(p).includes(search))
-	})
+	return mergeEvidence(audit).sort((a, b) => compare(a.path, b.path))
 }
 
 function folder(key: string, name: string): Folder {

@@ -1,6 +1,6 @@
-import { commandInput, commandSources } from '../../src/lib/codex-session/trajectory-reader'
+import { commandSources } from '@winrisef/codex-session/analytics'
 import { call, analyze } from './fixtures'
-import { analyzeDetail, inspectTrace, searchTrace } from '@winrisef/codex-session/audit'
+import { analyzeDetail, exportCommands, inspectTrace, searchTrace } from '@winrisef/codex-session/audit'
 import { readFileSync } from 'node:fs'
 import { expect, it } from 'vitest'
 import { indexTrace, matchEvents, visibleRows } from '../../src/app/toolbox/codex-session/trajectory/trace-rows'
@@ -176,9 +176,7 @@ it('命令导出只读取调用记录，保留顺序、重复命令及直接参�
 	])
 	const refs = commandSources(activity.tools.toReversed())
 	expect(refs.map(r => r.line)).toEqual([3, 4, 5, 7])
-	const input = commandInput(file, refs)
-	const { result } = await analyzeDetail(input, { shell: false })
-	expect(result.processes.map(p => p.command)).toEqual(['cat a.ts', 'rg 中文', 'git diff', 'cat a.ts', 'cat "file name.txt"'])
+	expect(await exportCommands(file, refs)).toEqual(['cat a.ts', 'rg 中文', 'git diff', 'cat a.ts', 'cat "file name.txt"'])
 })
 
 it('命令导出保留跨记录辅助函数定义与覆盖，忽略普通消息和命令返回', async () => {
@@ -193,6 +191,5 @@ it('命令导出保留跨记录辅助函数定义与覆盖，忽略普通消息�
 	])
 	const refs = commandSources(activity.tools)
 	expect(refs.map(r => r.line)).toEqual([1, 3, 4, 5])
-	const { result } = await analyzeDetail(commandInput(file, refs), { shell: false })
-	expect(result.processes.map(p => p.command)).toEqual(['git status', 'cat a.ts'])
+	expect(await exportCommands(file, refs)).toEqual(['git status', 'cat a.ts'])
 })

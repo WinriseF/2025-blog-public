@@ -2,17 +2,17 @@
 
 import { toast } from 'sonner'
 import { useEffect, useRef, useState, type DragEvent } from 'react'
-import { allowsKind, bindsHandle, localTools, requireInput, type EntryKind, type LocalTool } from '@/lib/local-files/policy'
+import { localTools, requireInput, type EntryKind, type LocalTool } from '@/lib/local-files/policy'
 import { fromFiles, fromHandle, permission, pickSource, readDrop, type LocalDirectory, type LocalEntry, type LocalFile } from '@/lib/local-files/source'
-import { loadSource, saveSource, saveSelectedPath, loadRecentFiles, rememberRecentFile, updateRecentFiles, type SavedSource } from '@/lib/local-files/storage'
+import { clearLegacySessionBinding, loadRecentFiles, rememberRecentFile, updateRecentFiles, type SavedSource } from '@/lib/local-files/storage'
 
-export type LocalWorkspace<S extends LocalEntry = LocalEntry> = { source: S; savedId?: string; path?: string }
+export type LocalWorkspace<S extends LocalEntry = LocalEntry> = { source: S; path?: string }
 export type SourceGuard = (action: () => Promise<void>, replacesDocument?: boolean) => void | Promise<unknown>
 const directly: SourceGuard = action => action()
-const restored = (saved: SavedSource): LocalWorkspace => ({ source: fromHandle(saved.handle), savedId: saved.id, path: saved.path })
+const restored = (saved: SavedSource): LocalWorkspace => ({ source: fromHandle(saved.handle), path: saved.path })
 type SourceByInput = { file: LocalFile; directory: LocalDirectory; mixed: LocalEntry }
 type ToolSource<T extends LocalTool> = SourceByInput[(typeof localTools)[T]['input']]
-type OpenReason = 'select' | 'recent' | 'restore' | 'auto' | 'refresh'
+type OpenReason = 'select' | 'recent' | 'auto' | 'refresh'
 
 export function useLocalFiles<T extends LocalTool>(
 	tool: T,
@@ -23,7 +23,6 @@ export function useLocalFiles<T extends LocalTool>(
 	const { input, memory } = localTools[tool]
 	const sessionKey = 'toolbox-open:' + tool
 	const [recent, setRecent] = useState<SavedSource[]>([])
-	const [saved, setSaved] = useState<SavedSource | null>(null)
 	const [current, setCurrent] = useState<LocalWorkspace | null>(resume?.current ?? null)
 	const [busy, setBusy] = useState(true)
 	const operation = useRef<AbortController | null>(null)
@@ -53,7 +52,7 @@ export function useLocalFiles<T extends LocalTool>(
 		const { handle } = source
 		requireInput(input, source.kind)
 		if (handle && reason !== 'select') {
-			const granted = await permission(handle, 'read', reason === 'recent' || reason === 'restore')
+			const granted = await permission(handle, 'read', reason === 'recent')
 			if (granted !== 'granted') {
 				if (reason === 'auto') return
 				throw new Error('未获得读取权限，请恢复访问或重新选择。')
@@ -62,12 +61,6 @@ export function useLocalFiles<T extends LocalTool>(
 		// Probe the root before a workspace switch can discard a draft. Never walk its children here.
 		if (source.kind === 'directory' && source.handle) for await (const _ of source.entries()) break
 
-		let binding: SavedSource | undefined
-		if (reason === 'select' && handle && bindsHandle(memory, handle.kind)) {
-			const same = saved && await handle.isSameEntry(saved.handle).catch(() => false)
-			binding = same ? { ...saved, handle } : { id: crypto.randomUUID(), handle }
-			workspace = { source, savedId: binding.id, path: binding.path }
-		}
 		signal.throwIfAborted()
 		await callbacks.current.guard(async () => {
 			signal.throwIfAborted()
@@ -75,19 +68,18 @@ export function useLocalFiles<T extends LocalTool>(
 			const accepted = await callbacks.current.onOpen(workspace as LocalWorkspace<ToolSource<T>>, signal, reason === 'auto')
 			if (accepted === false) return
 			signal.throwIfAborted()
-			try {
-				if (binding) setSaved(await saveSource(tool, binding))
-				if (memory === 'recent' && (reason === 'select' || reason === 'recent')) {
+			if (memory === 'recent' && (reason === 'select' || reason === 'recent')) {
+				try {
 					const files = handle ? await rememberRecentFile(tool, handle) : null
 					if (files) setRecent(files)
 					signal.throwIfAborted()
 					if (files) sessionStorage.setItem(sessionKey, files[0].id)
 					else sessionStorage.removeItem(sessionKey)
+				} catch {
+					signal.throwIfAborted()
+					sessionStorage.removeItem(sessionKey)
+					toast.warning('已打开，但浏览器无法记住此位置。')
 				}
-			} catch {
-				signal.throwIfAborted()
-				if (memory === 'recent') sessionStorage.removeItem(sessionKey)
-				toast.warning('已打开，但浏览器无法记住此位置。')
 			}
 			signal.throwIfAborted()
 			setCurrent(workspace)
@@ -96,20 +88,13 @@ export function useLocalFiles<T extends LocalTool>(
 
 	useEffect(() => {
 		void run(async signal => {
-			if (memory === 'library') return
-			let last: SavedSource | undefined
-			if (memory === 'recent') {
-				const files = await loadRecentFiles(tool)
-				signal.throwIfAborted()
-				setRecent(files)
-				const active = sessionStorage.getItem(sessionKey)
-				last = files.find(file => file.id === active)
-			} else {
-				last = await loadSource(tool)
-				signal.throwIfAborted()
-				if (!last || !allowsKind(input, last.handle.kind) || !bindsHandle(memory, last.handle.kind)) return
-				setSaved(last)
-			}
+			if (memory === 'session') return clearLegacySessionBinding().catch(() => {})
+			if (memory !== 'recent') return
+			const files = await loadRecentFiles(tool)
+			signal.throwIfAborted()
+			setRecent(files)
+			const active = sessionStorage.getItem(sessionKey)
+			const last = files.find(file => file.id === active)
 			if (last && !resume) await open(restored(last), 'auto', signal)
 		})
 		return () => {
@@ -141,11 +126,8 @@ export function useLocalFiles<T extends LocalTool>(
 	function openRecent(file: SavedSource) {
 		return run(signal => open(restored(file), 'recent', signal))
 	}
-	function restore() {
-		if (saved) return run(signal => open(restored(saved), 'restore', signal))
-	}
 	function refresh(path?: string, workspace = current) {
-		if (workspace) return run(signal => open({ ...workspace, path: path ?? (workspace.savedId === saved?.id ? saved?.path : workspace.path) }, 'refresh', signal))
+		if (workspace) return run(signal => open({ ...workspace, path: path ?? workspace.path }, 'refresh', signal))
 	}
 	async function removeRecent(id: string) {
 		try {
@@ -160,22 +142,7 @@ export function useLocalFiles<T extends LocalTool>(
 		setCurrent(null)
 		sessionStorage.removeItem(sessionKey)
 	}
-	function forget() {
-		return run(async () => {
-			await saveSource(tool, null)
-			setSaved(null)
-		})
-	}
-	async function rememberPath(workspace: LocalWorkspace, path: string) {
-		if (!workspace.savedId || workspace.savedId !== saved?.id) return
-		try {
-			const next = await saveSelectedPath(tool, workspace.savedId, path, workspace.source.kind === 'file' ? workspace.source.handle : undefined)
-			if (next) setSaved(previous => (previous?.id === next.id ? next : previous))
-		} catch {
-			toast.warning('无法记住上次打开的文件。')
-		}
-	}
 
-	return { run, input, memory, recent, openRecent, removeRecent, closeFile, saved, current, setCurrent, busy, pick, importFiles, dropHandlers, restore, refresh, forget, rememberPath }
+	return { run, input, memory, recent, openRecent, removeRecent, closeFile, current, setCurrent, busy, pick, importFiles, dropHandlers, refresh }
 }
 export type LocalAccess = ReturnType<typeof useLocalFiles>

@@ -35,7 +35,7 @@ function Reply({ text }: { text: string }) {
 const tabLabels = { overview: '概览', input: '输入', output: '输出', raw: '原始记录' }
 type InspectorTab = keyof typeof tabLabels
 
-export function Inspector({ file, event, audit, close }: { file: File; event: TraceEvent; audit: FileAudit; close: () => void }) {
+export function Inspector({ file, event, audit, inferredModel, close }: { file: File; event: TraceEvent; audit: FileAudit; inferredModel?: string; close: () => void }) {
 	const { data, loading } = useInspection(file, event)
 	const [tab, setTab] = useState<InspectorTab>('overview')
 	const [change, setChange] = useState<FileChange>()
@@ -80,7 +80,7 @@ export function Inspector({ file, event, audit, close }: { file: File; event: Tr
 						</p>
 						{step && (
 							<div className={css.usage}>
-								<span>{step.model ?? '模型步骤'}</span>
+								<span>{step.model ?? (inferredModel ? inferredModel + '（压缩用量，按回合推断）' : '模型步骤')}</span>
 								<span>步骤跨度 {formatDurationMs(step.spanMs)}</span>
 								<span>Output {formatNumber(step.outputTokens)}</span>
 								<span>其中推理 {formatNumber(step.reasoningOutputTokens)}</span>

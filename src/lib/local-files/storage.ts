@@ -1,9 +1,7 @@
-import type { CachedSession } from '@/lib/codex-session/types'
 import { allowsKind, localTools, type LocalTool } from './policy'
 import type { LocalHandle } from './source'
 
 export type SavedSource = { id: string; handle: LocalHandle; path?: string }
-type CachedSummary = { source: string; path: string; version: number; summary: CachedSession }
 
 let database: Promise<IDBDatabase> | undefined
 function openDatabase() {
@@ -39,8 +37,6 @@ async function transaction<T>(stores: string[], mode: IDBTransactionMode, work: 
 	return result
 }
 
-export const loadSource = (tool: LocalTool) => transaction(['sources'], 'readonly', tx => value<SavedSource | undefined>(tx.objectStore('sources').get(tool)))
-
 export async function loadRecentFiles(tool: LocalTool): Promise<SavedSource[]> {
 	const row = await transaction(['sources'], 'readonly', tx =>
 		value<SavedSource[] | SavedSource | undefined>(tx.objectStore('sources').get(tool))
@@ -66,50 +62,15 @@ export function rememberRecentFile(tool: LocalTool, handle: LocalHandle) {
 	})
 }
 
-export function saveSource(tool: LocalTool, source: SavedSource | null) {
+// Older versions bound Codex summaries to a saved directory. Remove only that
+// binding and its rows, leaving recent files for the other tools intact.
+export function clearLegacySessionBinding() {
 	return transaction(['sources', 'session-summaries'], 'readwrite', async tx => {
 		const sources = tx.objectStore('sources')
-		const previous = await value<SavedSource | undefined>(sources.get(tool))
-		const next = source && previous?.id === source.id ? { ...source, path: previous.path } : source
-		if (next) sources.put(next, tool)
-		else sources.delete(tool)
-		if (previous && previous.id !== next?.id) {
-			const cache = tx.objectStore('session-summaries')
-			for (const key of await value(cache.index('source').getAllKeys(previous.id))) cache.delete(key)
-		}
-		return next
-	})
-}
-
-// Increment this when CachedSession semantics change.
-const SUMMARY_VERSION = 5
-export async function loadSummaries(source: string) {
-	const rows = await transaction(['session-summaries'], 'readonly', tx =>
-		value<CachedSummary[]>(tx.objectStore('session-summaries').index('source').getAll(source))
-	)
-	return new Map(rows.filter(row => row.version === SUMMARY_VERSION).map(row => [row.path, row.summary]))
-}
-
-export function saveSummaries(source: string, currentPaths: Set<string>, changed: CachedSession[]) {
-	return transaction(['sources', 'session-summaries'], 'readwrite', async tx => {
-		const saved = await value<SavedSource | undefined>(tx.objectStore('sources').get('codex-session'))
-		if (saved?.id !== source) return
+		const previous = await value<SavedSource | undefined>(sources.get('codex-session'))
+		if (!previous) return
+		sources.delete('codex-session')
 		const cache = tx.objectStore('session-summaries')
-		for (const key of await value(cache.index('source').getAllKeys(source))) {
-			if (!currentPaths.has((key as [string, string])[1])) cache.delete(key)
-		}
-		for (const summary of changed) cache.put({ source, path: summary.card.key, version: SUMMARY_VERSION, summary })
-	})
-}
-
-export function saveSelectedPath(tool: LocalTool, id: string, path: string, file?: FileSystemFileHandle) {
-	return transaction(['sources'], 'readwrite', async tx => {
-		const store = tx.objectStore('sources')
-		const source = await value<SavedSource | undefined>(store.get(tool))
-		if (source?.id !== id) return
-		if (source.path === path && !file) return source
-		const next = { ...source, path, handle: file ?? source.handle }
-		store.put(next, tool)
-		return next
+		for (const key of await value(cache.index('source').getAllKeys(previous.id))) cache.delete(key)
 	})
 }

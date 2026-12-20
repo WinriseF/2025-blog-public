@@ -66,7 +66,7 @@
 | **文本提取 (OCR)**   | `/toolbox/ocr`             | PDF.js 文本层读取 + PP-OCRv6（WebGPU / WASM）分页识别与框选复制                                                                                                            |
 | **随机密码**         | `/toolbox/password`        | 基于浏览器安全随机数的字符密码、词表口令与 PIN 生成                                                                                                                        |
 | **版本控制器**       | `/toolbox/version-control` | 可通过本地文件夹或 Agent 查看 Git 历史与差异，统一由浏览器导出；支持本地文件编辑、GitHub REST 浏览与 Agent SVN 查看                                                               |
-| **Codex 对话解析器** | `/toolbox/codex-session`   | Worker 内用 Rust/WASM 离线解析 JSONL、Gzip 和 Zstandard、可搜索的对话与工具执行轨迹、API 等价 Token 成本估算、可验证的归档精简、原件 Gzip 与对话 Markdown 导出                                                                            |
+| **Codex 对话解析器** | `/toolbox/codex-session`   | Rust/WASM 本地解析 JSONL、Gzip 和 Zstandard，重新拖入目录时复用统计，支持增量跟踪、跨会话搜索、对话速览、按模型和日期汇总用量与 API 等价费用、归档校验与导出                                                                            |
 | **数据库查看器**     | `/toolbox/database`        | `@sqlite.org/sqlite-wasm`（通过 `File.slice()` 分片缓存支持最高 20 GB 本地 SQLite 文件）与 MySQL/PostgreSQL `.sql` 导出文件本地导入查询                                    |
 | **汇率换算**         | `/toolbox/currency`        | 每日参考汇率本地 `localStorage` 缓存与即时换算                                                                                                                             |
 | **屏幕尺子**         | `/toolbox/ruler`           | 支持实物或手机型号校准、毫米刻度与双点测量                                                                                                                                 |

@@ -1,6 +1,6 @@
 'use client'
 
-import { memo, useMemo, useState } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { RotateCcw } from 'lucide-react'
 import type { TokenTimeBucket } from '@/lib/codex-session/types'
 import { localDateKey } from '@/lib/codex-session/collection'
@@ -46,7 +46,15 @@ function axisFormatter(maximum: number) {
 	}
 }
 
-const MainBars = memo(function MainBars({ data, maximum, labelStride }: { data: TokenTimeBucket[]; maximum: number; labelStride: number }) {
+const MainBars = memo(function MainBars({ data, maximum }: { data: TokenTimeBucket[]; maximum: number }) {
+	const plot = useRef<HTMLDivElement>(null)
+	const [intervals, setIntervals] = useState(4)
+	useEffect(() => {
+		const observer = new ResizeObserver(([entry]) => setIntervals(Math.max(1, Math.min(8, Math.floor(entry.contentRect.width / 64)))))
+		observer.observe(plot.current!)
+		return () => observer.disconnect()
+	}, [])
+	const labels = new Set(Array.from({ length: intervals + 1 }, (_, i) => Math.round(i * (data.length - 1) / intervals)))
 	const [hoveredIndex, setHoveredIndex] = useState<number | null>(null)
 	const hovered = hoveredIndex === null ? null : data[hoveredIndex]
 	const tooltipTransform = hoveredIndex === null || hoveredIndex < data.length / 3
@@ -55,14 +63,11 @@ const MainBars = memo(function MainBars({ data, maximum, labelStride }: { data: 
 			? 'translateX(calc(-100% - 8px))'
 			: 'translateX(-50%)'
 	const tooltipRows = hovered ? [
-		{ label: 'Fresh input', value: hovered.freshInput, color: 'var(--color-brand)' },
-		{ label: 'Cached input', value: hovered.cachedInput, color: '#22c55e' },
-		{ label: 'Output', value: hovered.output, color: '#f59e0b' },
-		{ label: 'Reasoning（Output 子集）', value: hovered.reasoningOutput, color: '#a855f7' },
-		{ label: '未细分', value: hovered.unallocated, color: '#94a3b8' }
+		...COLORS.map(item => ({ ...item, value: hovered[item.key] })),
+		{ label: 'Reasoning（Output 子集）', value: hovered.reasoningOutput, color: '#a855f7' }
 	].filter(row => row.value > 0) : []
 
-	return <div className='absolute inset-0 grid items-end px-1' style={{ gridTemplateColumns: `repeat(${data.length}, minmax(0, 1fr))`, columnGap: data.length > 240 ? 0 : 1 }}>
+	return <div ref={plot} className='absolute inset-0 grid items-end px-1' style={{ gridTemplateColumns: `repeat(${data.length}, minmax(0, 1fr))`, columnGap: data.length > 240 ? 0 : 1 }}>
 		{data.map((item, index) => {
 			const description = `${item.key}，总量 ${item.total.toLocaleString('zh-CN')}`
 			return <div
@@ -79,7 +84,7 @@ const MainBars = memo(function MainBars({ data, maximum, labelStride }: { data: 
 						return value > 0 ? <span key={segment.key} style={{ height: `${(value / item.total) * 100}%`, background: segment.color }} /> : null
 					})}
 				</div>
-				{(index % labelStride === 0 || index === data.length - 1) && <span className={`text-secondary absolute top-[calc(100%+7px)] whitespace-nowrap text-[10px] ${index === 0 ? 'left-0' : index === data.length - 1 ? 'right-0' : 'left-1/2 -translate-x-1/2'}`}>{item.key.slice(5)}</span>}
+				{labels.has(index) && <span className={`text-secondary absolute top-[calc(100%+7px)] whitespace-nowrap text-[10px] ${index === 0 ? 'left-0' : index === data.length - 1 ? 'right-0' : 'left-1/2 -translate-x-1/2'}`}>{item.key.slice(5)}</span>}
 				{hoveredIndex === index && hovered && <>
 					<div className='pointer-events-none absolute inset-y-0 left-1/2 z-20 w-px -translate-x-1/2 bg-brand/70' />
 					<div
@@ -105,44 +110,48 @@ const MainBars = memo(function MainBars({ data, maximum, labelStride }: { data: 
 
 type CollectionTokenChartProps = {
 	data: TokenTimeBucket[]
+	selected: TokenTimeBucket[]
 	dateFrom?: string
 	dateTo?: string
 	onRangeChange: (dateFrom?: string, dateTo?: string) => void
 }
 
-export default function CollectionTokenChart({ data, dateFrom, dateTo, onRangeChange }: CollectionTokenChartProps) {
+export default function CollectionTokenChart({ data, selected, dateFrom, dateTo, onRangeChange }: CollectionTokenChartProps) {
 	const timeline = useMemo(() => fillCalendarDays(data), [data])
-	const visible = useMemo(() => timeline.filter(item => (!dateFrom || item.key >= dateFrom) && (!dateTo || item.key <= dateTo)), [dateFrom, dateTo, timeline])
+	const visible = useMemo(() => selected === data ? timeline : fillCalendarDays(selected), [selected, data, timeline])
 	const maximum = Math.max(...visible.map(item => item.total), 1)
 	const formatAxis = axisFormatter(maximum)
-	const labelStride = Math.max(Math.ceil(visible.length / 8), 1)
 	const ticks = [maximum, maximum * 0.75, maximum * 0.5, maximum * 0.25, 0]
 	const selectedLabel = dateFrom || dateTo ? `${dateFrom ?? timeline[0]?.key} — ${dateTo ?? timeline.at(-1)?.key}` : '全部时间'
 
 	return (
-		<div>
+		<div className='@container pb-2'>
 			<div className='mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 px-1 text-[10px]'>
 				{COLORS.map(item => <span key={item.key} className='text-secondary flex items-center gap-1.5'><span className='size-2 rounded-sm' style={{ background: item.color }} />{item.label}</span>)}
-				<span className='ml-auto font-medium text-primary'>{selectedLabel}</span>
-				{(dateFrom || dateTo) && <button type='button' onClick={() => onRangeChange()} className='text-brand flex items-center gap-1'><RotateCcw size={11} />重置</button>}
+				<div className='ml-auto flex h-4 items-center justify-end gap-3 @max-xl:w-full'>
+					<span className='font-medium text-primary tabular-nums'>{selectedLabel}</span>
+					{(dateFrom || dateTo) && <button type='button' onClick={() => onRangeChange()} className='text-brand flex items-center gap-1'><RotateCcw size={11} />重置</button>}
+				</div>
 			</div>
 
-			<div className='pb-2'>
-				<div>
-					<div className='grid h-64 grid-cols-[48px_minmax(0,1fr)]'>
-						<div className='relative mb-7'>
-							{ticks.map((tick, index) => <span key={index} className='text-secondary absolute right-2 text-[10px] tabular-nums' style={{ top: `${index * 25}%`, transform: index === 0 ? undefined : index === ticks.length - 1 ? 'translateY(-100%)' : 'translateY(-50%)' }}>{formatAxis(tick)}</span>)}
-						</div>
-						<div className='relative mb-7 border-b border-border'>
-							{ticks.map((_, index) => <span key={index} className='absolute inset-x-0 border-t border-dashed border-border/60' style={{ top: `${index * 25}%` }} />)}
-							{visible.length ? <MainBars data={visible} maximum={maximum} labelStride={labelStride} /> : <div className='text-secondary flex h-full items-center justify-center text-xs'>当前范围没有 Token</div>}
-						</div>
-					</div>
-					{timeline.length > 0 && <div className='grid grid-cols-[48px_minmax(0,1fr)]'>
-						<div />
-						<TimelineBrush key={timeline.length} data={timeline} dateFrom={dateFrom} dateTo={dateTo} onChange={onRangeChange} />
-					</div>}
+			<div className='grid grid-cols-[48px_minmax(0,1fr)] grid-rows-[16rem_auto]'>
+				<div className='relative mb-7'>
+					{ticks.map((tick, index) => (
+						<span key={index} className='text-secondary absolute right-2 text-[10px] tabular-nums'
+							style={{ top: `${index * 25}%`, transform: index === 0 ? undefined : index === ticks.length - 1 ? 'translateY(-100%)' : 'translateY(-50%)' }}>
+							{formatAxis(tick)}
+						</span>
+					))}
 				</div>
+				<div className='relative mb-7 border-b border-border'>
+					{ticks.map((_, index) => <span key={index} className='absolute inset-x-0 border-t border-dashed border-border/60' style={{ top: `${index * 25}%` }} />)}
+					{visible.length ? <MainBars data={visible} maximum={maximum} /> : <div className='text-secondary flex h-full items-center justify-center text-xs'>当前范围没有 Token</div>}
+				</div>
+				{timeline.length > 0 && (
+					<div className='col-start-2'>
+						<TimelineBrush key={timeline.length} data={timeline} dateFrom={dateFrom} dateTo={dateTo} onChange={onRangeChange} />
+					</div>
+				)}
 			</div>
 		</div>
 	)

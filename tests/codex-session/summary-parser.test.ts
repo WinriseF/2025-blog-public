@@ -69,7 +69,7 @@ it('only restores complete cached cards and never inserts a rejected entry into 
 		const legacy = structuredClone(card)
 		Reflect.deleteProperty(legacy.coverage, 'partialExecs')
 		expect(restoreCard(db, source, { card: legacy, entry })).toBeUndefined()
-		for (const path of ['source', 'meta', 'activity', 'coverage', 'projectKeys']) {
+		for (const path of ['source', 'meta', 'activity', 'coverage', 'projectKeys', 'decodedBytes', 'complete']) {
 			const damaged = structuredClone(card)
 			Reflect.deleteProperty(damaged, path)
 			expect(restoreCard(db, source, { card: damaged, entry })).toBeUndefined()
@@ -122,6 +122,67 @@ it('并行导入复用未变文件，单独重试写入中的文件，失败文�
 		expect(db.query().storage.totalBytes).toBe(raw.length * 2)
 		expect(sizes).toEqual([...sizes].sort((a, b) => a - b))
 		expect(sizes.at(-1)).toBe(raw.length * 2 + 1)
+	} finally {
+		db.dispose()
+	}
+})
+
+it('累计用量低于步骤合计时，缓存保留原始值并复用核对后的总量', async () => {
+	const db = await createTimeline()
+	try {
+		const lines = [150, 180].map(total_tokens => {
+			const usage = { input_tokens: total_tokens - 30, output_tokens: 30, total_tokens }
+			return JSON.stringify({ type: 'event_msg', payload: { type: 'token_count', info: { total_token_usage: usage, last_token_usage: usage } } })
+		})
+		const source = { key: 'a', file: new File([lines.join('\n')], 'a.jsonl') }
+		const {
+			changed: [hit]
+		} = await importSessions(db, [source], new Map(), () => {})
+		expect(hit.card).toMatchObject({ recordedTokens: 180, tokens: 330 })
+		db.clear()
+		expect(restoreCard(db, source, { ...hit, card: { ...hit.card, tokens: 180 } })).toBeUndefined()
+		expect(restoreCard(db, source, hit)).toEqual(hit.card)
+		expect(db.query({}).total.total).toBe(330)
+	} finally {
+		db.dispose()
+	}
+})
+
+it('reacquires a stale dropped File without handles once and keeps its fresh metadata', async () => {
+	const raw = readFileSync(new URL('./fixtures/basic-rollout.jsonl', import.meta.url))
+	const db = await createTimeline()
+	const stale = new File([raw], 'active.jsonl', { lastModified: 1 })
+	Object.defineProperty(stale, 'stream', {
+		value: () => {
+			throw Error('stale')
+		}
+	})
+	const current = new File([raw, '\n'], 'active.jsonl', { lastModified: 2 })
+	const source = { key: 'month/active.jsonl', file: stale }
+	const calls: string[] = []
+	try {
+		const result = await importSessions(db, [source], new Map(), () => {}, {
+			reread: async key => {
+				calls.push(key)
+				return current
+			}
+		})
+		expect(calls).toEqual([source.key])
+		expect(source.file).toBe(current)
+		expect(result.recovered).toBe(1)
+		expect(result.failures).toEqual([])
+		expect(result.changed[0].card.source.size).toBe(current.size)
+		expect(db.query().storage.totalBytes).toBe(current.size)
+		db.clear()
+		const failed = await importSessions(db, [{ ...source, file: stale }], new Map(), () => {}, {
+			reread: async key => {
+				calls.push(key)
+				return stale
+			}
+		})
+		expect(failed.recovered).toBe(0)
+		expect(failed.failures).toHaveLength(1)
+		expect(calls).toHaveLength(2)
 	} finally {
 		db.dispose()
 	}

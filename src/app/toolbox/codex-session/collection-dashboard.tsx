@@ -1,10 +1,14 @@
 'use client'
 
 import { useMemo, type ReactNode } from 'react'
+import { FolderOpen } from 'lucide-react'
 import { SelectMenu } from '@/components/ui/select-menu'
 import { projectLabel } from '@/lib/codex-session/collection'
 import { MiB, storageView } from '@/lib/codex-session/storage'
 import type { SessionBatchResult, SessionCollectionFilters, SessionSummary } from '@/lib/codex-session/types'
+import type { SearchClient } from './search-client'
+import { CollectionSearch } from './collection-search'
+import { UsageDetails } from './usage-details'
 import CollectionTokenChart from './collection-token-chart'
 import { formatCompactNumber, formatDurationMs, formatNumber, formatPercent } from './format'
 import { MetricLabel } from './metric-help'
@@ -22,14 +26,19 @@ const sizeOptions = [
 ]
 
 type CollectionDashboardProps = SessionBatchResult & {
+	sourceName?: string
+	importing?: number
 	ignoredFiles: number
-	onSelect: (session: SessionSummary) => void
+	onSelect: (session: SessionSummary, line?: number, quick?: boolean) => void
+	searchClient: SearchClient
+	selectedKey?: string
 	fileActions: ReactNode
 	filters: SessionCollectionFilters
 	onFiltersChange: (filters: SessionCollectionFilters) => void
 }
 
-export function CollectionDashboard({ view, sessions, failures, ignoredFiles, onSelect, fileActions, filters, onFiltersChange }: CollectionDashboardProps) {
+export function CollectionDashboard(props: CollectionDashboardProps) {
+	const { searchClient, importing, selectedKey, view, sessions, failures, ignoredFiles, onSelect, fileActions, filters, onFiltersChange } = props
 	const { projectOptions, modelOptions } = useMemo(() => {
 		const projects = new Set<string>()
 		const models = new Set<string>()
@@ -54,30 +63,35 @@ export function CollectionDashboard({ view, sessions, failures, ignoredFiles, on
 		{ label: 'Session', value: formatNumber(analytics.sourceIds.length) },
 		{ label: '活跃天数', value: formatNumber(analytics.activeDays) },
 		{ label: '项目', value: formatNumber(analytics.projects.length) },
-		{ label: '模型步骤', value: formatNumber(analytics.activity.requestCount), help: '两种日志格式去重后的用量样本数，近似 Codex 调用模型生成一次结果的次数；一个用户回合通常包含多个模型步骤。' },
+		{ label: '模型步骤', value: formatNumber(analytics.activity.requestCount), help: '去重后的用量样本数，一个回合可包含多个模型步骤。' },
 		{ label: '缓存率', value: formatPercent(analytics.cacheRate), help: 'Cached Input Token 占全部 Input Token 的比例。' },
-		{ label: '推理 Token / Output', value: formatPercent(analytics.activity.reasoningShareOfOutput), help: 'Reasoning Output Token 占全部 Output Token 的比例。工具调用参数属于非推理 Output，不计入推理 Token。' },
-		{ label: '工具调用步骤率', value: formatPercent(analytics.activity.toolRequestRate), help: '产生至少一次逻辑工具调用的模型步骤，占全部有效模型步骤的比例；同一步骤调用多个工具仍只计一次。' },
-		{ label: '工具耗时 / 步骤墙钟', value: formatPercent(analytics.activity.toolTimeShare), help: '当前筛选命中的模型步骤中，可确认工具执行区间的并集占步骤墙钟时间的比例；分子和分母使用相同的日期、项目及模型筛选。' },
-		{ label: '累计工具墙钟', value: formatDurationMs(analytics.activity.toolDurationMs || undefined), help: '当前筛选范围内累计确认的工具执行墙钟时间，不是 CPU 时间、Token 成本或日历跨度。' }
+		{ label: '推理占比', value: formatPercent(analytics.activity.reasoningShareOfOutput), help: '推理 Token 占全部输出 Token 的比例。' },
+		{ label: '工具调用步骤率', value: formatPercent(analytics.activity.toolRequestRate), help: '调用过工具的模型步骤占比，每步只计一次。' },
+		{ label: '工具耗时占比', value: formatPercent(analytics.activity.toolTimeShare), help: '工具执行时间占模型步骤总耗时的比例。并行重叠的时段只计一次。' },
+		{ label: '工具总耗时', value: formatDurationMs(analytics.activity.toolDurationMs || undefined), help: '当前筛选范围内的工具执行时间，重叠时段只计一次。' }
 	]
 
 	const updateFilter = <K extends keyof SessionCollectionFilters,>(key: K, value: SessionCollectionFilters[K]) => onFiltersChange({ ...filters, [key]: value })
 
 	return (
 		<div className='max-sm:px-4'>
-			<header className='border-b border-border pb-6'>
-				<div className='flex flex-wrap items-start justify-between gap-5'>
-					<div>
-						<p className='text-brand text-xs tracking-[0.2em] uppercase'>Codex Session Timeline</p>
-						<h1 className='mt-2 text-2xl font-semibold'>多 Session 时间线</h1>
-						<p className='text-secondary mt-2 text-sm'>按模型步骤增量汇总 Token，并保留每次 Session 的完整审计下钻。</p>
+			<header className='@container'>
+				<div className='grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_auto]'>
+					<div className='flex min-w-0 items-center gap-3 lg:flex-col lg:items-start lg:gap-2'>
+						<h1 className='shrink-0 text-2xl font-semibold'>多 Session 时间线</h1>
+						{importing ? (
+							<p role='status' className='text-brand text-xs'>正在导入 · 已就绪 {sessions.length} / {importing} 份</p>
+						) : props.sourceName && (
+							<p className='text-secondary flex min-w-0 max-w-full items-center gap-1.5 text-xs' title={props.sourceName}>
+								<FolderOpen size={14} className='shrink-0' /><span className='truncate'>{props.sourceName}</span>
+							</p>
+						)}
 					</div>
 					{fileActions}
 				</div>
 
-				<div className='mt-5 grid grid-cols-2 border-y border-border sm:grid-cols-5 xl:grid-cols-10'>
-					{stats.map((item, index) => <div key={item.label} className={`min-w-0 px-3 py-3 ${index > 0 ? 'lg:border-l lg:border-border' : ''}`}>
+				<div className='mt-4 grid grid-cols-2 border-y border-border @xl:grid-cols-5 @6xl:grid-cols-10'>
+					{stats.map(item => <div key={item.label} className='border-border min-w-0 p-3 @6xl:border-l @6xl:first:border-l-0'>
 						<p className='text-secondary text-[10px]'><MetricLabel label={item.label} help={item.help} /></p>
 						<p className='mt-1 truncate text-base font-semibold' title={item.label === '总 Token' ? formatNumber(analytics.total.total) : undefined}>{item.value}</p>
 					</div>)}
@@ -96,25 +110,27 @@ export function CollectionDashboard({ view, sessions, failures, ignoredFiles, on
 					</ul>
 				</details>
 			)}
-			{analytics.unallocatedTokens > 0 && <p className='text-secondary mt-3 text-xs'>{formatNumber(analytics.unallocatedTokens)} Token 缺少模型步骤级细分，已按 Session 的结束时间和最终项目计入分布。</p>}
-			{partialToolTiming && <p className='text-secondary mt-3 text-xs'>工具耗时覆盖率为 {formatPercent(analytics.activity.toolTimeCoverage)}，仅统计能确认时间区间的执行批次。</p>}
+			{analytics.unallocatedTokens > 0 && <p className='text-secondary mt-3 text-xs'>{formatNumber(analytics.unallocatedTokens)} Token 无步骤明细，按会话结束时间和最终项目统计。</p>}
+			{partialToolTiming && <p className='text-secondary mt-3 text-xs'>工具耗时覆盖率 {formatPercent(analytics.activity.toolTimeCoverage)}</p>}
 
 			<section className='mt-6 grid items-start gap-3 border-y border-border py-4 md:grid-cols-3'>
 				<SelectMenu value={projectKey ?? ''} options={projectOptions} onChange={value => updateFilter('projectKey', value || undefined)} ariaLabel='筛选项目' label='项目' className={filterClass} />
 				<SelectMenu value={model ?? ''} options={modelOptions} onChange={value => updateFilter('model', value || undefined)} ariaLabel='筛选模型' label='模型' className={filterClass} />
 				<SelectMenu value={String(fileSize ?? '')} options={sizeOptions} onChange={value => updateFilter('fileSize', !value ? undefined : value === 'underMiB' ? value : Number(value))} ariaLabel='筛选文件大小' label='文件大小' className={filterClass} />
-				{(projectKey || model || fileSize !== undefined || dateFrom || dateTo) && <button type='button' className='justify-self-start text-xs text-brand hover:underline md:col-span-3' onClick={() => onFiltersChange({ order: filters.order })}>清除筛选</button>}
+				{(projectKey || model || fileSize !== undefined) && <button type='button' className='justify-self-start text-xs text-brand hover:underline md:col-span-3' onClick={() => onFiltersChange({ order: filters.order })}>清除筛选</button>}
 			</section>
 
+			{!importing && <CollectionSearch client={searchClient} sessions={storage.ordered} onSelect={onSelect} />}
+			{!importing && view.usage && <UsageDetails usage={view.usage} sessions={storage.ordered} onSelect={onSelect} />}
 			<div className='mt-6 grid gap-6 xl:grid-cols-[minmax(0,1.45fr)_minmax(360px,0.8fr)]'>
 				<section className='min-w-0 border-y border-border py-3'>
-					<div className='mb-2 flex items-center justify-between gap-3 px-1'><h2 className='font-semibold'>Token 时间分布</h2><span className='text-secondary text-xs'>{analytics.daily.length} / {view.chart.length} 个活动日期</span></div>
-					{chartPending ? <div className='h-72' aria-busy /> : view.chart.length ? <CollectionTokenChart data={view.chart} dateFrom={dateFrom} dateTo={dateTo} onRangeChange={(dateFrom, dateTo) => onFiltersChange({ ...filters, dateFrom, dateTo })} /> : <div className='text-secondary flex h-72 items-center justify-center text-xs'>没有可按日期归属的 Token 样本</div>}
+					<div className='mb-2 flex items-center justify-between gap-3 px-1'><h2 className='font-semibold'>Token 时间分布</h2><span className='text-secondary text-xs'>{analytics.daily.length} / {view.chart.length} 个活跃日</span></div>
+					{chartPending ? <div className='h-72' aria-busy /> : view.chart.length ? <CollectionTokenChart data={view.chart} selected={analytics.daily} dateFrom={dateFrom} dateTo={dateTo} onRangeChange={(dateFrom, dateTo) => onFiltersChange({ ...filters, dateFrom, dateTo })} /> : <div className='text-secondary flex h-72 items-center justify-center text-xs'>没有可按日期归属的 Token 样本</div>}
 				</section>
 				<ProjectChart analytics={analytics} selected={projectKey} onSelect={key => updateFilter('projectKey', key)} />
 			</div>
 
-			<CollectionTimeline storage={storage} order={view.order} onOrder={value => updateFilter('order', value)} onSelect={onSelect} />
+			<CollectionTimeline selectedKey={selectedKey} scoped={!!(projectKey || model || dateFrom || dateTo)} storage={storage} order={view.order} onOrder={value => updateFilter('order', value)} onSelect={onSelect} />
 		</div>
 	)
 }

@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { coverageKeys, emptyCoverage } from '@/lib/codex-session/collection'
+import { coverageKeys, collectionCoverage } from '@winrisef/codex-session/analytics'
 import type { DetailResult, ParseCoverage, SessionSummary } from '@/lib/codex-session/types'
 import { formatNumber } from './format'
 
@@ -11,21 +11,8 @@ const labels: Record<keyof ParseCoverage, string> = {
 	truncatedFields: '超出解析上限的字段'
 }
 
-export function hasCoverageGaps(coverage: ParseCoverage) {
-	return coverageKeys.some(key => coverage[key] > 0)
-}
-
 export function ParseDiagnostics({ sessions, result }: { sessions: SessionSummary[]; result?: never } | { result: DetailResult; sessions?: never }) {
-	const { counts, affected } = useMemo(() => {
-		if (result) return { counts: result.coverage, affected: 0 }
-		const counts = { ...emptyCoverage }
-		let affected = 0
-		for (const { coverage } of sessions) {
-			if (hasCoverageGaps(coverage)) affected++
-			for (const key of coverageKeys) counts[key] += coverage[key]
-		}
-		return { counts, affected }
-	}, [sessions, result])
+	const { counts, affected } = useMemo(() => result ? { counts: result.coverage, affected: 0 } : collectionCoverage(sessions), [sessions, result])
 	const warnings = result?.diagnostics.filter(d => d.severity !== 'info') ?? []
 	const gaps = coverageKeys.filter(key => counts[key] > 0)
 	if (!gaps.length && !warnings.length) return null

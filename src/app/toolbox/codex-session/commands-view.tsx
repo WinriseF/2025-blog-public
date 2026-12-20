@@ -4,13 +4,11 @@ import { useDeferredValue, useMemo, useState } from 'react'
 import { Code2, Container, Download, FileText, GitBranch, Hammer, Network, Package, Search, Settings2, Terminal, X } from 'lucide-react'
 import { SelectMenu, type SelectMenuOption } from '@/components/ui/select-menu'
 import { useCommandExport } from './trajectory/use-trace-reader'
-import type { CommandCategory, ParsedCommand, ProcessRun, DetailResult } from '@/lib/codex-session/types'
+import { commandRows, matchesCommandFilter, type CommandFilter } from '@winrisef/codex-session/analytics'
+import type { CommandCategory, ProcessRun, DetailResult } from '@/lib/codex-session/types'
 import type { DetailSelection } from './detail-panel'
 import { batchStatusLabel, categoryLabels, commandContexts, compactText, executionLabel, formatNumber } from './format'
 import { VirtualList } from './virtual-list'
-
-type CommandRow = { id: string; process: ProcessRun; command: ParsedCommand; signature: string }
-type CommandFilter = 'all' | CommandCategory | 'failed' | 'unknown'
 
 const COMMAND_FILTER_OPTIONS: readonly SelectMenuOption<CommandFilter>[] = [
 	{ value: 'all', label: '全部关键命令' },
@@ -26,11 +24,6 @@ const COMMAND_FILTER_OPTIONS: readonly SelectMenuOption<CommandFilter>[] = [
 	{ value: 'failed', label: '失败 / 中断批次内命令' },
 	{ value: 'unknown', label: '结果未知批次内命令' }
 ]
-
-function commandSignature(command: { normalizedName: string; subcommand?: string }) {
-	const name = command.normalizedName === 'docker-compose' ? 'docker compose' : command.normalizedName
-	return `${name}${command.subcommand ? ` ${command.subcommand}` : ''}`.trim().replace(/\s+/g, ' ')
-}
 
 function CategoryIcon({ category }: { category: CommandCategory }) {
 	if (category === 'git') return <GitBranch size={16} />
@@ -50,13 +43,6 @@ function statusClass(status: ProcessRun['status']) {
 	return 'text-amber-600'
 }
 
-function matchesFilter(row: CommandRow, filter: CommandFilter) {
-	if (filter === 'all') return true
-	if (filter === 'failed') return row.process.status === 'failed' || row.process.status === 'interrupted'
-	if (filter === 'unknown') return !['completed', 'failed', 'interrupted'].includes(row.process.status)
-	return row.command.category === filter
-}
-
 export function CommandsView({ file, original, result, onSelect }: { file: File; original: File; result: DetailResult; onSelect: (selection: DetailSelection) => void }) {
 	const { processes, commandStats } = result
 	const exporter = useCommandExport(file, original, result.activity.tools)
@@ -65,16 +51,10 @@ export function CommandsView({ file, original, result, onSelect }: { file: File;
 	const [filter, setFilter] = useState<CommandFilter>('all')
 	const [signatureFilter, setSignatureFilter] = useState('')
 	const deferredQuery = useDeferredValue(query.trim().toLowerCase())
-	const allRows = useMemo<CommandRow[]>(() => processes.flatMap(process => (process.analysis?.commands ?? [])
-		.map(command => ({ id: command.id, process, command, signature: commandSignature(command) }))), [processes])
-	const signatureCounts = useMemo(() => {
-		const counts = new Map<string, number>()
-		for (const row of allRows) counts.set(row.signature, (counts.get(row.signature) ?? 0) + 1)
-		return [...counts].sort((left, right) => right[1] - left[1] || left[0].localeCompare(right[0]))
-	}, [allRows])
+	const { rows: allRows, signatures: signatureCounts } = useMemo(() => commandRows(processes), [processes])
 	const countBySignature = useMemo(() => new Map(signatureCounts), [signatureCounts])
 	const items = useMemo(() => allRows.filter(row => {
-		if (!matchesFilter(row, filter) || (signatureFilter && row.signature !== signatureFilter)) return false
+		if (!matchesCommandFilter(row, filter) || (signatureFilter && row.signature !== signatureFilter)) return false
 		if (!deferredQuery) return true
 		const command = row.command
 		return [row.signature, command.summary, command.name, command.subcommand, categoryLabels[command.category], command.raw, row.process.command, row.process.cwd]
@@ -123,7 +103,9 @@ export function CommandsView({ file, original, result, onSelect }: { file: File;
 					<Download size={14} />{exporter.busy ? '正在导出…' : '导出全部命令'}
 				</button>
 			</div>
-			<p className='text-secondary mb-3 text-[11px]'>当前显示 <span className='font-semibold text-primary'>{formatNumber(items.length)}</span> 条关键命令，来自 <span className='font-semibold text-primary'>{formatNumber(visibleProcesses)}</span> 个{visibleBatchLabel}</p>
+			{(deferredQuery || signatureFilter || filter !== 'all') && (
+				<p className='text-secondary mb-3 text-[11px]'>{formatNumber(items.length)} 条命令 · {formatNumber(visibleProcesses)} 个{visibleBatchLabel}</p>
+			)}
 
 			<VirtualList
 				items={items}

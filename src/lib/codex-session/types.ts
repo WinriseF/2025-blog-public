@@ -1,41 +1,20 @@
-import type { SessionOrder, TimelineFile, TimelineMetrics } from '@winrisef/codex-session'
-import type { ApiCostEstimate, PerformanceMetrics, SessionSource, SessionTokenUsage, SessionParseResult, parseDetail } from '@winrisef/codex-session/audit'
-import type { CollectionView } from './collection'
-
+import type { TimelineFile, TimelineMetrics } from '@winrisef/codex-session'
+import type { analyzeDetail, ConversationPage } from '@winrisef/codex-session/audit'
+import type { Bucket, CollectionView, SessionSummary, SessionCollectionFilters } from '@winrisef/codex-session/analytics'
 export type * from '@winrisef/codex-session/audit'
-export type ParseCoverage = Awaited<ReturnType<typeof parseDetail>>['coverage']
-export type DetailResult = SessionParseResult & {
-	coverage: ParseCoverage
-	cost?: ApiCostEstimate
-	performanceMetrics: PerformanceMetrics
-	commandStats: { count: number; successful: number; failed: number }
+export type { SessionSummary, ParseCoverage, SessionCollectionFilters } from '@winrisef/codex-session/analytics'
+type Audit = Awaited<ReturnType<typeof analyzeDetail>>
+export type DetailResult = Audit['result'] & Omit<Audit, 'result'>
+export type CachedSession = {
+	card: SessionSummary
+	entry: TimelineFile
+	usage?: { version: string; rows: Bucket[] }
 }
-export type SessionSummary = {
-	key: string
-	source: SessionSource
-	primary: string
-	projectKeys: string[]
-	meta: { startedAt?: string; endedAt?: string; model?: string; models: string[] }
-	activity: { reasoningShareOfOutput?: number; toolRequestRate?: number }
-	tokens?: number
-	scope: SessionTokenUsage['scope']
-	requestCount: number
-	warningCount: number
-	coverage: ParseCoverage
-}
-export type CachedSession = { card: SessionSummary; entry: TimelineFile }
 export type SessionBatchFailure = { key: string; message: string }
-export type SessionBatchResult = { sessions: SessionSummary[]; failures: SessionBatchFailure[]; view: CollectionView }
+export type CacheReport = { count: number; bytes: number; hits: number; memory: number; parsed: number; recovered?: number; unavailable?: boolean }
+export type SessionBatchResult = { cache?: CacheReport; sessions: SessionSummary[]; failures: SessionBatchFailure[]; view: CollectionView }
 // The relative path uniquely identifies a file throughout scanning, caching and drill-down.
 export type SessionBatchSource = { key: string; file: File; handle?: FileSystemFileHandle }
-export type SessionCollectionFilters = {
-	fileSize?: number | 'underMiB'
-	order?: SessionOrder
-	dateFrom?: string
-	dateTo?: string
-	projectKey?: string
-	model?: string
-}
 export type TokenTimeBucket = TimelineMetrics['daily'][number]
 export type SessionCollectionAnalytics = TimelineMetrics
 
@@ -52,14 +31,19 @@ export type ImportProgress = {
 }
 
 export type ParserWorkerRequest =
-	| { type: 'parse'; file: File }
-	| { type: 'parse-batch'; sources: SessionBatchSource[]; cacheId?: string }
+	| { type: 'prepare' }
+	| { type: 'parse'; file: File; preview?: boolean }
+	| { type: 'read-page'; file?: File }
+	| { type: 'parse-batch'; sources: SessionBatchSource[]; force?: boolean; filters?: SessionCollectionFilters }
 	| { type: 'query'; id: number; filters: SessionCollectionFilters }
 
 export type ParserWorkerResponse =
+	| { type: 'reread'; key: string; reply: MessagePort }
+	| { type: 'page'; page: ConversationPage }
 	| { type: 'progress'; bytesRead: number }
 	| ({ type: 'batch-progress'; completedFiles: number } & ImportProgress)
-	| { type: 'success'; result: DetailResult; snapshot: File }
+	| { type: 'success'; snapshot?: File; result: DetailResult }
+	| { type: 'batch-preview'; result: SessionBatchResult; id: number }
 	| { type: 'batch-success'; result: SessionBatchResult }
 	| { type: 'view'; id: number; view: CollectionView }
-	| { type: 'error'; message: string }
+	| { type: 'error'; message: string; stale?: boolean }

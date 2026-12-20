@@ -43,8 +43,8 @@ importers:
         specifier: ^3.14.9
         version: 3.14.9(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@winrisef/codex-session':
-        specifier: 0.2.0
-        version: 0.2.0
+        specifier: 0.3.0
+        version: 0.3.0
       '@winrisef/markdown-editor':
         specifier: workspace:*
         version: link:packages/markdown-editor
@@ -1944,8 +1944,8 @@ packages:
   '@vitest/utils@4.1.12':
     resolution: {integrity: sha512-Q3awXrwOfEV+qc3WmO5ONyE0yO7Q1gQ9/oyHxGLZ/pl7N3NO/ZztqQwKLuwMkV+CA1JYSIeO3gkHnRDIo4AVaA==}
 
-  '@winrisef/codex-session@0.2.0':
-    resolution: {integrity: sha512-+24wqKSgnmOqLH1f/0iC2r1pkCf4snkKVlaXA9xX80PoWchdRiXnV/lcp3aZabIlbV10Jd78klc8wkFcQ2zpSQ==}
+  '@winrisef/codex-session@0.3.0':
+    resolution: {integrity: sha512-2y4U7DqGYaGDKjFM9FwbNWFWuIUda08doWXPNoIjRcZxu9FqcX2yl4JvexP8bZ8pjCm1e6TcfKQkNOTLWB37BQ==}
 
   ansi-regex@5.0.1:
     resolution: {integrity: sha512-quJQXlTSUGL2LH9SUXo8VwsY4soanhgo6LNSm84E1LBcE8s3O0wpdiRzyR9z/ZZJMlMWv37qOOb9pdJlMUEKFQ==}
@@ -5384,7 +5384,7 @@ snapshots:
       convert-source-map: 2.0.0
       tinyrainbow: 3.1.1
 
-  '@winrisef/codex-session@0.2.0': {}
+  '@winrisef/codex-session@0.3.0': {}
 
   ansi-regex@5.0.1: {}
 

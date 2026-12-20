@@ -1,6 +1,7 @@
 import type { TimelineMetrics } from '@winrisef/codex-session'
 import type { PerformanceMetrics } from '@/lib/codex-session/types'
 import { formatNumber } from './format'
+import { MetricLabel } from './metric-help'
 
 function formatMilliseconds(value?: number | null) {
 	if (value == null) return '不可用'
@@ -22,8 +23,10 @@ export function PerformanceStats({ metrics }: { metrics: PerformanceMetrics | Ti
 
 	return <section className='mt-4 border-y border-border'>
 		<div className='flex flex-wrap items-center justify-between gap-2 border-b border-border px-3 py-2'>
-			<h2 className='text-xs font-medium'>响应性能</h2>
-			<span className='text-secondary text-[10px]'>{metrics.firstResponseCount} / {metrics.turnCount} 个回合可计算首响应</span>
+			<h2 className='text-xs font-medium'>
+				<MetricLabel label='响应性能' help='优先采用日志记录的耗时，缺失时按时间戳计算。端到端速率包含推理、工具执行和等待时间。' />
+			</h2>
+			<span className='text-secondary text-[10px]'>首响应 {metrics.firstResponseCount} / {metrics.turnCount} 回合</span>
 		</div>
 		<div className='grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6'>
 			{stats.map(([label, value], index) => <div key={label} className={`min-w-0 px-3 py-3 ${index > 0 ? 'xl:border-l xl:border-border' : ''}`}>
@@ -31,6 +34,5 @@ export function PerformanceStats({ metrics }: { metrics: PerformanceMetrics | Ti
 				<p className='mt-1 truncate text-sm font-semibold tabular-nums'>{value}</p>
 			</div>)}
 		</div>
-		<p className='text-secondary border-t border-border px-3 py-2 text-[10px] leading-4'>首响应和回合耗时优先采用 task_complete 的直接记录，缺失时再关联日志时间戳；端到端 Output/s 包含推理、工具执行和等待，并非模型纯生成 TPS。</p>
 	</section>
 }

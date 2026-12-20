@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { normalizeCodexPatch } from '../../src/lib/codex-session/patch-analysis'
 import { createPatchAnalyzer, type PatchInput } from '@winrisef/codex-session/audit'
 
 const analyzeCodexPatch = await createPatchAnalyzer()
@@ -16,7 +15,7 @@ describe('Codex patch analysis', () => {
 
 	it('为缺少文件头的 hunk 补齐路径', () => {
 		const input = patch('@@ -4,2 +4,2 @@\n-old\n+new\n same')
-		expect(normalizeCodexPatch(input)).toBe('--- a/src/example.ts\n+++ b/src/example.ts\n@@ -4,2 +4,2 @@\n-old\n+new\n same')
+		expect(analyzeCodexPatch(input).normalizedPatch).toBe('--- a/src/example.ts\n+++ b/src/example.ts\n@@ -4,2 +4,2 @@\n-old\n+new\n same')
 		expect(analyzeCodexPatch(input)).toMatchObject({ mode: 'parsed', additions: 1, deletions: 1 })
 	})
 

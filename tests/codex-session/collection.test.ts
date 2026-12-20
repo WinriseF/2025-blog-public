@@ -1,6 +1,7 @@
 import { afterAll, describe, expect, it } from 'vitest'
 import { createTimeline, type TimelineFile, type SessionOrder } from '@winrisef/codex-session'
-import { queryCollection, normalizeProjectKey, projectLabel } from '../../src/lib/codex-session/collection'
+import { queryCollection, normalizeProjectKey } from '@winrisef/codex-session/analytics'
+import { projectLabel } from '../../src/lib/codex-session/collection'
 import { MiB } from '../../src/lib/codex-session/storage'
 import type { SessionCollectionFilters } from '../../src/lib/codex-session/types'
 

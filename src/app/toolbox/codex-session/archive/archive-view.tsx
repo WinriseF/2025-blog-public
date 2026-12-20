@@ -4,26 +4,36 @@ import { useMemo, useRef, useState } from 'react'
 import { ArrowRight, ChevronDown, FileText, HardDrive, ImageIcon, LoaderCircle, Settings2, ShieldCheck, Zap } from 'lucide-react'
 import { SelectMenu } from '@/components/ui/select-menu'
 import type { SessionParseResult, SessionCompressionRecord as Entry } from '@/lib/codex-session/types'
-import { mediaRemoved, type Preset } from '@/lib/codex-session/archive/rules'
+import { archiveEvents, archiveSelection, filterArchive, type Preset } from '@winrisef/codex-session/analytics'
 import { formatBytes, formatNumber } from '../format'
 import { TraceExplorer } from '../trajectory/trajectory-view'
 import { ArchiveInspector } from './archive-inspector'
 import { Review, RulePanel } from './archive-controls'
 import { useArchive } from './use-archive'
-import { archiveEvents, categories, category } from './records'
 import css from './archive.module.css'
+
+const categories = [
+	{ key: 'image', label: '图片', color: '#5689ed' },
+	{ key: 'media', label: '音视频', color: '#22ac9b' },
+	{ key: 'tools', label: '工具结果', color: '#d68c3e' },
+	{ key: 'context', label: '上下文', color: '#53a97c' },
+	{ key: 'reasoning', label: '推理', color: '#a37ad9' },
+	{ key: 'chat', label: '对话', color: '#4ba6c6' },
+	{ key: 'other', label: '其他', color: '#909ba9' }
+] as const
 
 const sizeOptions = [{ value: '0', label: '全部大小' }, ...[8192, 65536, 1048576].map(n => ({ value: String(n), label: '≥ ' + formatBytes(n) }))]
 
 const presets = [
-	{ key: 'audit', name: '审计归档', icon: ShieldCheck, description: '清理已确认的冗余字段，保留推理、图片与工具输出。' },
+	{ key: 'audit', name: '审计归档', icon: ShieldCheck, description: '保留推理、图片和工具输出。' },
 	{ key: 'deep', name: '深度精简', icon: Zap, description: '移除推理、历史副本和内嵌媒体，缩短大段工具输出。' },
-	{ key: 'custom', name: '自定义', icon: Settings2, description: '按规则或单条记录调整。切换方案会重置手动选择。' }
+	{ key: 'custom', name: '自定义', icon: Settings2, description: '切换方案会重置手动选择。' }
 ] as const
 
 export function ArchiveView({ file, result, active }: { file: File; result: SessionParseResult; active: boolean }) {
 	const archive = useArchive(file, result)
 	const { scan, rows, draft, prepared, busy, failed, run } = archive
+	const decodedBytes = archive.decodedBytes ?? file.size
 	const [raw, setRaw] = useState(false)
 	const [filter, setFilter] = useState('')
 	const [showRules, setShowRules] = useState(false)
@@ -48,16 +58,7 @@ export function ArchiveView({ file, result, active }: { file: File; result: Sess
 	const events = useMemo(() => archiveEvents(rows, result.trajectory, raw), [rows, result, raw])
 	const explorer = useMemo(() => ({ ...result, trajectory: events }), [result, events])
 	const metrics = useMemo(() => new Map(rows.map(row => [row.id, { bytes: row.byteSize, after: prepared?.sizes.get(row.sequence) }])), [rows, prepared])
-	const scope = useMemo(
-		() =>
-			rows.filter(row => {
-				if ((turn && turn !== row.turn) || (tool && tool !== row.toolName) || min > row.byteSize) return false
-				if (filter === 'sensitive') return row.actions.includes('redact')
-				if (filter === 'image' || filter === 'media') return row.media.some(m => m.type.startsWith('image/') === (filter === 'image'))
-				return !filter || filter === category(row)
-			}),
-		[rows, turn, tool, min, filter]
-	)
+	const scope = useMemo(() => filterArchive(rows, { turn, tool, min, filter }), [rows, turn, tool, min, filter])
 	const visible = useMemo(
 		() =>
 			!changed && scope.length === rows.length
@@ -87,30 +88,26 @@ export function ArchiveView({ file, result, active }: { file: File; result: Sess
 				) : (
 					<>
 						<LoaderCircle className='animate-spin' size={20} />
-						正在分析本地快照 · {Math.round(progressRatio(archive.progress, file.size))}% <button onClick={archive.cancel}>取消</button>
+						正在分析本地快照 · {Math.round(progressRatio(archive.progress, decodedBytes))}% <button onClick={archive.cancel}>取消</button>
 					</>
 				)}
 			</section>
 		)
-	const saved = prepared ? file.size - prepared.blob.size : 0
+	const saved = prepared ? decodedBytes - prepared.blob.size : 0
 	const selected = presetDescription(draft.preset)
-	const sensitive = rows.filter(row => row.actions.includes('redact')).length
+	const { sensitive, mediaCount } = archiveSelection(rows, draft)
 	const edited = prepared?.sizes.size ?? draft.plan.size
-	const mediaCount = rows.reduce(
-		(n, row) => (row.media.length ? n + mediaRemoved(row, draft.plan.get(row.sequence) ?? [], draft.keep.get(row.sequence)).filter(Boolean).length : n),
-		0
-	)
 	return (
 		<section className={css.archive}>
 			<div className={css.top}>
 				<div className={css.line}>
 					<div className={css.size}>
-						<span>{formatBytes(file.size)}</span>
+						<span>{formatBytes(decodedBytes)}</span>
 						<ArrowRight size={17} />
 						<strong>{prepared ? formatBytes(prepared.blob.size) : busy ? '计算中…' : '—'}</strong>
 						{prepared && (
 							<b className={saved < 0 ? css.warning : css.good}>
-								{saved < 0 ? '增加' : '节省'} {formatBytes(Math.abs(saved))} · {progressRatio(Math.abs(saved), file.size).toFixed(1)}%
+								{saved < 0 ? '增加' : '节省'} {formatBytes(Math.abs(saved))} · {progressRatio(Math.abs(saved), decodedBytes).toFixed(1)}%
 							</b>
 						)}
 					</div>
@@ -134,7 +131,7 @@ export function ArchiveView({ file, result, active }: { file: File; result: Sess
 									key={c.key}
 									aria-label={'筛选' + c.label}
 									title={c.label + ' · ' + formatBytes(stats.bytes[c.key])}
-									style={{ width: progressRatio(stats.bytes[c.key], file.size) + '%', background: c.color }}
+									style={{ width: progressRatio(stats.bytes[c.key], decodedBytes) + '%', background: c.color }}
 									onClick={() => setFilter(filter === c.key ? '' : c.key)}
 								/>
 							)
@@ -183,7 +180,7 @@ export function ArchiveView({ file, result, active }: { file: File; result: Sess
 					</button>
 				</div>
 				<p>
-					{selected} 精简副本用于复盘，不覆盖原件。原件 Gzip 和对话 MD 不应用裁剪。{saved < 0 && ' 归档说明大于节省量，建议用原件 Gzip。'}
+					{selected} 原件 Gzip 和对话 MD 不应用裁剪或脱敏。{saved < 0 && ' 副本比原件大。'}
 				</p>
 				{filter === 'image' && (
 					<div className={css.imageTools}>

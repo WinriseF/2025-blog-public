@@ -3,10 +3,10 @@
 import { useEffect, useEffectEvent, useMemo, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Clock3, HardDrive, Maximize, Minimize, RotateCcw, Search, SquareMinus, SquarePlus, ZoomIn } from 'lucide-react'
-import type { SessionParseResult, TraceEvent } from '@/lib/codex-session/types'
+import type { DetailResult, SessionParseResult, TraceEvent } from '@/lib/codex-session/types'
 import { ActivityStats } from '../activity-stats'
 import { formatDurationMs, formatNumber } from '../format'
-import { intersect, project, projectSize, zoomTo, type Range, type RowMetric } from './timeline-layout'
+import { hasTiming, intersect, project, projectSize, zoomTo, type Range, type RowMetric } from './timeline-layout'
 import { TraceList, useTraceList } from './trace-list'
 import { Timeline } from './timeline'
 import { Inspector } from './inspector'
@@ -41,8 +41,8 @@ export function TraceExplorer({ result, file, metrics, filter, onMatches, target
 	useEffect(() => {
 		onMatches?.(matches)
 	}, [matches, onMatches])
-	const alternative = useMemo(() => (metrics ? projectSize(events, metrics) : project(events, true)), [events, metrics])
-	const model = useMemo(() => (weighted ? alternative : project(events, false)), [events, weighted, alternative])
+	const canWeight = useMemo(() => !!metrics || hasTiming(events), [events, metrics])
+	const model = useMemo(() => (weighted && metrics ? projectSize(events, metrics) : project(events, weighted)), [events, weighted, metrics])
 	const focus = useMemo(() => (range ? new Set(model.spans.filter(s => intersect(s.start, s.end, range)).map(s => s.event.id)) : null), [range, model])
 	useEffect(() => {
 		if (!full) return
@@ -100,7 +100,7 @@ export function TraceExplorer({ result, file, metrics, filter, onMatches, target
 			<div className={css.toolbar}>
 				<button
 					aria-pressed={weighted}
-					disabled={!metrics && !alternative.timed}
+					disabled={!canWeight}
 					title={weighted ? '切换到事件顺序' : metrics ? '按原始字节大小排列' : '按耗时排列，压缩空闲间隔'}
 					onClick={() => {
 						setWeighted(!weighted)
@@ -211,15 +211,21 @@ export function TraceExplorer({ result, file, metrics, filter, onMatches, target
 	)
 	return full ? createPortal(pane, document.body) : pane
 }
-export function TrajectoryView({ result, file }: { result: SessionParseResult; file: File }) {
+export function TrajectoryView({ result, file, targetLine }: { result: DetailResult; file: File; targetLine?: number }) {
+	const target = useMemo(
+		() => (targetLine ? result.trajectory.find(event => event.refs.some(ref => ref.line === targetLine)) : undefined),
+		[result, targetLine]
+	)
 	const { activity } = result
 	if (!result.trajectory.length) return <ActivityStats activity={activity} />
 	return (
 		<>
+			{targetLine && !target && <p className='text-secondary text-xs'>匹配行 L{targetLine} 未关联到轨迹事件。</p>}
 			<TraceExplorer
+				target={target}
 				result={result}
 				file={file}
-				inspector={(event, close) => <Inspector key={event.id} file={file} event={event} audit={result.fileAudit} close={close} />}
+				inspector={(event, close) => <Inspector key={event.id} file={file} event={event} audit={result.fileAudit} inferredModel={event.step && result.inferredModels.get(event.step.sequence)} close={close} />}
 			/>
 			<details className='border-border mt-4 border-y'>
 				<summary className='cursor-pointer py-3 text-xs font-medium'>活动统计与耗时分析</summary>

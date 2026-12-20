@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ArrowRight, ChevronLeft, ChevronRight, ImageOff, X } from 'lucide-react'
 import type { SessionCompressionRecord as Entry } from '@/lib/codex-session/types'
-import { dropRules, mediaRemoved, rules } from '@/lib/codex-session/archive/rules'
+import { dropRules, mediaRemoved, rules } from '@winrisef/codex-session/analytics'
 import { formatBytes } from '../format'
 import trace from '../trajectory/trajectory.module.css'
 import css from './archive.module.css'

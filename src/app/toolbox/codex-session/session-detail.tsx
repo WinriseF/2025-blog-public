@@ -2,6 +2,7 @@
 
 import { useMemo, useState, type ReactNode } from 'react'
 import { motion, useReducedMotion } from 'motion/react'
+import { tokenMetrics } from '@winrisef/codex-session/analytics'
 import { INIT_DELAY } from '@/consts'
 import type { DetailResult } from '@/lib/codex-session/types'
 import { ParseDiagnostics } from './parse-diagnostics'
@@ -20,19 +21,26 @@ type SessionDetailProps = {
 	result: DetailResult
 	file: File
 	original: File
+	targetLine?: number
 	fileActions: ReactNode
 }
 
-export function SessionDetail({ result, file, original, fileActions }: SessionDetailProps) {
+export function SessionDetail({ result, file, original, targetLine, fileActions }: SessionDetailProps) {
 	const shouldReduceMotion = useReducedMotion()
 	const [tab, setTab] = useState<TabId>('activity')
 	const [archiveOpened, setArchiveOpened] = useState(false)
 	const [selection, setSelection] = useState<DetailSelection | null>(null)
-	const files = useMemo(() => mergeFiles(result.fileAudit), [result.fileAudit])
+	const fileCount = useMemo(() => {
+		const keys = new Set(result.fileAudit.changes.map(item => item.key))
+		for (const item of result.fileAudit.reads) keys.add(item.key)
+		return keys.size
+	}, [result.fileAudit])
+	const files = useMemo(() => (tab === 'files' ? mergeFiles(result.fileAudit) : []), [tab, result.fileAudit])
+	const tokens = useMemo(() => tokenMetrics(result.tokenUsage, result.inferredModels), [result])
 	const tabs: Array<{ id: TabId; label: string; count?: number }> = [
 		{ id: 'activity', label: '活动', count: result.activity.metrics.requestCount },
 		{ id: 'commands', label: '命令', count: result.commandStats.count },
-		{ id: 'files', label: '文件', count: files.length },
+		{ id: 'files', label: '文件', count: fileCount },
 		{ id: 'token', label: 'Token', count: result.tokenUsage.samples.length },
 		{ id: 'archive', label: '归档' }
 	]
@@ -43,7 +51,7 @@ export function SessionDetail({ result, file, original, fileActions }: SessionDe
 			animate={{ opacity: 1, y: 0 }}
 			transition={{ delay: INIT_DELAY }}
 			className='max-sm:px-4'>
-			<SessionOverview result={result} fileActions={fileActions} />
+			<SessionOverview result={result} tokens={tokens} fileActions={fileActions} />
 
 			<ParseDiagnostics result={result} />
 
@@ -67,7 +75,7 @@ export function SessionDetail({ result, file, original, fileActions }: SessionDe
 
 			<div className={selection ? 'lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(380px,0.62fr)] lg:items-start lg:gap-5' : undefined}>
 				<section className='mt-5 min-w-0'>
-					{tab === 'activity' && <TrajectoryView result={result} file={file} />}
+					{tab === 'activity' && <TrajectoryView result={result} file={file} targetLine={targetLine} />}
 					{tab === 'commands' && <CommandsView file={file} original={original} result={result} onSelect={setSelection} />}
 					{tab === 'files' && (
 						<FilesView
@@ -81,6 +89,8 @@ export function SessionDetail({ result, file, original, fileActions }: SessionDe
 					{tab === 'token' && (
 						<TokenView
 							usage={result.tokenUsage}
+							metrics={tokens}
+							inferredModels={result.inferredModels}
 							performance={result.performanceMetrics}
 							cost={result.cost}
 							onSelect={setSelection}

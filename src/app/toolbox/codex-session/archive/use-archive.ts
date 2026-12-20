@@ -4,7 +4,7 @@ import { downloadBlob } from '@/lib/download-blob'
 import type { SessionCompressionRecord as Entry, SessionCompressionRuleId as Rule, SessionParseResult } from '@/lib/codex-session/types'
 import type { ArchiveRequest, ArchiveResponse, Preview, Task, Reply } from '@/lib/codex-session/archive/protocol'
 import type { Edits, Prepared } from '@winrisef/codex-session/audit'
-import { choose, defaults, dropRules, setMedia, type Preset, type OutputOptions } from '@/lib/codex-session/archive/rules'
+import { editArchive, defaults, type ArchiveChange, type Preset, type OutputOptions } from '@winrisef/codex-session/analytics'
 
 type Draft = Edits & { preset: Preset }
 type Verified = Extract<Reply, { type: 'verified' }>
@@ -33,23 +33,26 @@ export function useArchive(file: File, result: SessionParseResult) {
 	const [busy, setBusy] = useState('正在分析')
 	const [progress, setProgress] = useState(0)
 	const rows = scan?.rows ?? []
-	const name = file.name.replace(/\.jsonl$/i, '')
-	const run = useCallback((task: Task) => {
-		const isPreview = task.type === 'inspect'
-		const channel = isPreview ? inspecting : active
-		const id = ++channel.current
-		if (isPreview) setPreview(undefined)
-		else {
-			setFailed(false)
-			setBusy(task.type === 'scan' ? '正在分析' : task.type === 'prepare' ? '计算体积' : task.type === 'verify' ? '重新解析并检查' : '正在生成')
-		}
-		try {
-			worker.current?.postMessage({ task, id } satisfies ArchiveRequest)
-		} catch {
-			setBusy('')
-			fail('无法发送归档请求')
-		}
-	}, [fail])
+	const name = file.name.replace(/\.jsonl(?:\.(?:gz|zst))?$/i, '')
+	const run = useCallback(
+		(task: Task) => {
+			const isPreview = task.type === 'inspect'
+			const channel = isPreview ? inspecting : active
+			const id = ++channel.current
+			if (isPreview) setPreview(undefined)
+			else {
+				setFailed(false)
+				setBusy(task.type === 'scan' ? '正在分析' : task.type === 'prepare' ? '计算体积' : task.type === 'verify' ? '重新解析并检查' : '正在生成')
+			}
+			try {
+				worker.current?.postMessage({ task, id } satisfies ArchiveRequest)
+			} catch {
+				setBusy('')
+				fail('无法发送归档请求')
+			}
+		},
+		[fail]
+	)
 	useEffect(() => {
 		setProgress(0)
 		setData(undefined)
@@ -127,39 +130,12 @@ export function useArchive(file: File, result: SessionParseResult) {
 		if (data) apply(preset === 'custom' && draft ? { ...draft, preset } : newDraft(data.plans, preset))
 	}
 
-	function edit(targets: Entry[], update: (row: Entry, plan: Edits['plan'], keep: Edits['keep']) => void) {
-		if (!draft) return
-		const plan = new Map(draft.plan)
-		const keep = new Map(draft.keep)
-		for (const row of targets) update(row, plan, keep)
-		apply({ ...draft, plan, keep, preset: 'custom' })
+	function edit(targets: Entry[], change: ArchiveChange) {
+		if (draft) apply({ ...draft, ...editArchive(draft, targets, change), preset: 'custom' })
 	}
-
-	function restore(targets: Entry[]) {
-		edit(targets, (row, plan, keep) => {
-			plan.delete(row.sequence)
-			keep.delete(row.sequence)
-		})
-	}
-
-	function change(rule: Rule, enabled: boolean, targets: Entry[]) {
-		edit(targets, (row, plan, keep) => {
-			if (!row.actions.includes(rule)) return
-			choose(plan, row, rule, enabled)
-			if (rule === 'inline-media' || dropRules.has(rule)) keep.delete(row.sequence)
-			if (rule === 'inline-media' && !enabled) {
-				const indices = row.media.map((_, i) => i)
-				setMedia(plan, keep, row, indices, true)
-			}
-		})
-	}
-
-	function media(targets: Entry[], preserve: boolean, index?: number) {
-		edit(targets, (row, plan, keep) => {
-			const indices = index !== undefined ? [index] : row.media.flatMap((m, i) => (m.type.startsWith('image/') ? [i] : []))
-			if (indices.length) setMedia(plan, keep, row, indices, preserve)
-		})
-	}
+	const restore = (targets: Entry[]) => edit(targets, { restore: true })
+	const change = (rule: Rule, enabled: boolean, targets: Entry[]) => edit(targets, { rule, enabled })
+	const media = (targets: Entry[], preserve: boolean, index?: number) => edit(targets, { preserve, index })
 	function settings(options: OutputOptions) {
 		if (!draft) return
 		apply({ ...draft, options, preset: 'custom' })
@@ -172,6 +148,7 @@ export function useArchive(file: File, result: SessionParseResult) {
 	return {
 		scan,
 		stats: data?.stats,
+		decodedBytes: data?.decodedBytes,
 		rows,
 		draft,
 		prepared,

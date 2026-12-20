@@ -6,6 +6,7 @@ function load<T>(entry: string): Promise<T> {
 
 export const loadSession = () => load<typeof import('@winrisef/codex-session')>('index.js')
 export const loadAudit = () => load<typeof import('@winrisef/codex-session/audit')>('audit/index.js')
+export const loadAnalytics = () => load<typeof import('@winrisef/codex-session/analytics')>('audit/analytics.js')
 export const isSessionLog = (name: string) => /\.jsonl(?:\.(?:gz|zst))?$/i.test(name)
 export const isCompressedLog = (name: string) => /\.(gz|zst)$/i.test(name)
 

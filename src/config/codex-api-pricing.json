@@ -3,10 +3,27 @@
   "currency": "USD",
   "unitTokens": 1000000,
   "pricingMode": "standard",
-  "verifiedOn": "2026-11-29",
+  "verifiedOn": "2026-12-20",
   "sourceUrl": "https://developers.openai.com/api/docs/pricing",
-  "scope": "Hypothetical OpenAI first-party API text-token cost for Codex rollout sessions. Excludes tool calls, regional processing, subscriptions, taxes, and negotiated discounts.",
+  "scope": "OpenAI Standard API text-token estimates for Codex rollouts, using 30-minute cache writes where separately priced. Historical model IDs use published reference rates. Excludes tool calls, regional processing, subscriptions, taxes, and negotiated discounts.",
   "models": {
+    "gpt-6.3-astra": {
+      "rates": {
+        "input": 8,
+        "cachedInput": 0.4,
+        "cacheWriteInput": 10,
+        "output": 40
+      },
+      "longContext": {
+        "minInputTokens": 272001,
+        "rates": {
+          "input": 16,
+          "cachedInput": 0.8,
+          "cacheWriteInput": 20,
+          "output": 60
+        }
+      }
+    },
     "gpt-6.2-astra": {
       "rates": {
         "input": 8,
@@ -130,20 +147,19 @@
       "aliases": [
         "gpt-5.6"
       ],
-      "reviewAfter": "2026-12-01",
       "rates": {
-        "input": 4,
-        "cachedInput": 0.4,
-        "cacheWriteInput": 5,
-        "output": 20
+        "input": 5,
+        "cachedInput": 0.5,
+        "cacheWriteInput": 6.25,
+        "output": 30
       },
       "longContext": {
         "minInputTokens": 272001,
         "rates": {
-          "input": 8,
-          "cachedInput": 0.8,
-          "cacheWriteInput": 10,
-          "output": 30
+          "input": 10,
+          "cachedInput": 1,
+          "cacheWriteInput": 12.5,
+          "output": 45
         }
       }
     },
@@ -232,7 +248,29 @@
         "output": 4.5
       }
     },
+    "gpt-5.4-nano": {
+      "aliases": [
+        "gpt-5.4-nano-2026-03-17"
+      ],
+      "rates": {
+        "input": 0.2,
+        "cachedInput": 0.02,
+        "cacheWriteInput": 0.2,
+        "output": 1.25
+      }
+    },
     "gpt-5.3-codex": {
+      "rates": {
+        "input": 1.75,
+        "cachedInput": 0.175,
+        "cacheWriteInput": 1.75,
+        "output": 14
+      }
+    },
+    "gpt-5.2": {
+      "aliases": [
+        "gpt-5.2-2025-12-11"
+      ],
       "rates": {
         "input": 1.75,
         "cachedInput": 0.175,
@@ -246,6 +284,17 @@
         "cachedInput": 0.175,
         "cacheWriteInput": 1.75,
         "output": 14
+      }
+    },
+    "gpt-5.1": {
+      "aliases": [
+        "gpt-5.1-2025-11-13"
+      ],
+      "rates": {
+        "input": 1.25,
+        "cachedInput": 0.125,
+        "cacheWriteInput": 1.25,
+        "output": 10
       }
     },
     "gpt-5.1-codex": {
@@ -270,6 +319,39 @@
         "cachedInput": 0.025,
         "cacheWriteInput": 0.25,
         "output": 2
+      }
+    },
+    "gpt-5": {
+      "aliases": [
+        "gpt-5-2025-08-07"
+      ],
+      "rates": {
+        "input": 1.25,
+        "cachedInput": 0.125,
+        "cacheWriteInput": 1.25,
+        "output": 10
+      }
+    },
+    "gpt-5-mini": {
+      "aliases": [
+        "gpt-5-mini-2025-08-07"
+      ],
+      "rates": {
+        "input": 0.25,
+        "cachedInput": 0.025,
+        "cacheWriteInput": 0.25,
+        "output": 2
+      }
+    },
+    "gpt-5-nano": {
+      "aliases": [
+        "gpt-5-nano-2025-08-07"
+      ],
+      "rates": {
+        "input": 0.05,
+        "cachedInput": 0.005,
+        "cacheWriteInput": 0.05,
+        "output": 0.4
       }
     },
     "gpt-5-codex": {
@@ -297,6 +379,50 @@
         "cachedInput": 0.5,
         "cacheWriteInput": 2,
         "output": 8
+      }
+    },
+    "gpt-4.1-mini": {
+      "aliases": [
+        "gpt-4.1-mini-2025-04-14"
+      ],
+      "rates": {
+        "input": 0.4,
+        "cachedInput": 0.1,
+        "cacheWriteInput": 0.4,
+        "output": 1.6
+      }
+    },
+    "gpt-4.1-nano": {
+      "aliases": [
+        "gpt-4.1-nano-2025-04-14"
+      ],
+      "rates": {
+        "input": 0.1,
+        "cachedInput": 0.025,
+        "cacheWriteInput": 0.1,
+        "output": 0.4
+      }
+    },
+    "gpt-4o": {
+      "aliases": [
+        "gpt-4o-2024-08-06"
+      ],
+      "rates": {
+        "input": 2.5,
+        "cachedInput": 1.25,
+        "cacheWriteInput": 2.5,
+        "output": 10
+      }
+    },
+    "gpt-4o-mini": {
+      "aliases": [
+        "gpt-4o-mini-2024-07-18"
+      ],
+      "rates": {
+        "input": 0.15,
+        "cachedInput": 0.075,
+        "cacheWriteInput": 0.15,
+        "output": 0.6
       }
     }
   }

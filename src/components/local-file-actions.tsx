@@ -1,7 +1,7 @@
 'use client'
 
 import { useRef, type ComponentProps, type ReactNode } from 'react'
-import { FilePlus2, FileText, FolderOpen, HardDrive, Link2Off, RefreshCw, X, type LucideIcon } from 'lucide-react'
+import { FilePlus2, FileText, FolderOpen, HardDrive, RefreshCw, X, type LucideIcon } from 'lucide-react'
 import type { LocalAccess } from '@/hooks/use-local-files'
 import { allowsKind, type EntryKind } from '@/lib/local-files/policy'
 import { supportsPicker } from '@/lib/local-files/source'
@@ -81,7 +81,7 @@ type Props = {
 	access: LocalAccess
 	accept?: string
 	fileLabel?: string
-	layout?: 'panel' | 'launch' | 'menu'
+	layout?: 'panel' | 'launch' | 'menu' | 'toolbar'
 	refresh?: boolean
 }
 
@@ -89,18 +89,19 @@ export function LocalFileActions({ access, children, accept, fileLabel = '选择
 	const compact = layout === 'menu'
 	const folderLabel = access.input === 'directory' ? '选择文件夹' : '选择目录'
 	const refreshLabel = access.input === 'file' ? '重新打开文件' : '刷新'
-	const remembered = access.saved
-	const bound = remembered && access.current?.savedId === remembered.id
 	const kinds = (['file', 'directory'] as const).filter(kind => allowsKind(access.input, kind))
 	const actions = (
 		<>
-			<div className={layout === 'launch' ? 'grid gap-2' : 'flex flex-wrap items-center gap-2'}>
+			<div className={cn(
+				layout === 'launch' ? 'grid gap-2' : 'flex flex-wrap items-center gap-2',
+				layout === 'toolbar' && 'whitespace-nowrap max-sm:[&>button]:flex-[1_0_25%]'
+			)}>
 				{kinds.map(kind => {
 					const label = kind === 'file' ? fileLabel : folderLabel
 					const Icon = kind === 'file' ? FilePlus2 : FolderOpen
 					const reselect = access.current?.source.reselect
 					const style = layout === 'launch' ? 'bg-background/45 text-primary min-h-12 gap-2 px-5 text-sm font-semibold'
-						: kind === 'file' && layout === 'panel' ? 'bg-brand border-brand text-white' : undefined
+						: kind === 'file' && !compact ? 'bg-brand border-brand text-white' : undefined
 					return (
 						<LocalPicker key={kind} access={access} kind={kind} accept={accept} inputLabel={label} className={cn(buttonClass, style)}>
 							<Icon size={layout === 'launch' ? 18 : 14} />
@@ -115,7 +116,7 @@ export function LocalFileActions({ access, children, accept, fileLabel = '选择
 				)}
 				{children}
 			</div>
-			{access.memory !== 'recent' && access.current && !bound && (
+			{layout !== 'toolbar' && access.memory !== 'recent' && access.current && (
 				<p className='text-secondary max-w-64 truncate text-xs' title={access.current.source.name}>
 					本次打开：{access.current.source.name}
 				</p>
@@ -125,24 +126,6 @@ export function LocalFileActions({ access, children, accept, fileLabel = '选择
 					id: file.id, name: file.handle.name, Icon: file.handle.kind === 'directory' ? FolderOpen : FileText,
 					open: () => void access.openRecent(file), remove: () => void access.removeRecent(file.id)
 				}))} />
-			)}
-			{remembered && (
-				<div className='text-secondary flex min-w-0 flex-wrap items-center gap-2 text-xs'>
-					<span className='max-w-56 truncate' title={remembered.handle.name}>
-						已记住：{remembered.handle.name}
-					</span>
-					<button type='button' className='text-brand hover:underline disabled:opacity-40' disabled={access.busy} onClick={() => void access.restore()}>
-						{bound ? '恢复访问' : '打开已记住的位置'}
-					</button>
-					<button
-						type='button'
-						className='hover:text-primary inline-flex items-center gap-1'
-						disabled={access.busy}
-						title='取消记住位置，不删除本地文件'
-						onClick={() => void access.forget()}>
-						<Link2Off size={13} /> 解绑
-					</button>
-				</div>
 			)}
 		</>
 	)

@@ -2,6 +2,7 @@
 
 import { useState, type ReactNode } from 'react'
 import { Copy, FolderInput, RotateCcw, X } from 'lucide-react'
+import type { tokenMetrics } from '@winrisef/codex-session/analytics'
 import { copyToClipboard } from '@/lib/copy-to-clipboard'
 import type { ImportProgress, DetailResult } from '@/lib/codex-session/types'
 import { formatBytes, formatCompactNumber, formatDate, formatNumber, formatPercent } from './format'
@@ -25,10 +26,7 @@ export function SessionImport({ fileActions, progress, onCancel }: SessionImport
 
 	return (
 		<section className='mx-auto flex min-h-[480px] max-w-2xl flex-col justify-center px-4 py-6 max-sm:min-h-[calc(100dvh-8rem)]'>
-			<div className='mb-6 text-center'>
-				<h1 className='text-3xl font-semibold tracking-tight max-sm:text-2xl'>Codex Session 审计</h1>
-				<p className='text-secondary mt-2 leading-6'>汇总 Token 用量和存储占用，查看每次会话的命令与文件读写记录。</p>
-			</div>
+			<h1 className='mb-6 text-center text-3xl font-semibold tracking-tight max-sm:text-2xl'>Codex Session 审计</h1>
 
 			{progress ? (
 				<div className='rounded-2xl border border-border bg-background/35 p-6 shadow-sm'>
@@ -50,7 +48,6 @@ export function SessionImport({ fileActions, progress, onCancel }: SessionImport
 					<div className='mt-5 h-2 overflow-hidden rounded-full bg-border/50'>
 						<div className={decodedOnly ? 'bg-brand h-full animate-pulse' : 'bg-brand h-full rounded-full transition-[width] duration-150'} style={decodedOnly ? undefined : { width: `${percent}%` }} />
 					</div>
-					<p className='text-secondary mt-3 text-xs'>{progress.scanning ? '仅扫描文件名和元数据。' : '正在 Worker 中流式解析，页面仍可交互。'}</p>
 				</div>
 			) : (
 				<div
@@ -63,7 +60,7 @@ export function SessionImport({ fileActions, progress, onCancel }: SessionImport
 						<FolderInput size={26} />
 					</span>
 					<span className='mt-3 text-lg font-semibold'>将 sessions 文件夹拖到这里</span>
-					<p className='text-secondary mt-1 text-xs leading-5'>自动扫描子文件夹，也可单独导入 .jsonl、.jsonl.gz 或 .jsonl.zst 文件。</p>
+					<p className='text-secondary mt-1 text-xs leading-5'>.jsonl · .jsonl.gz · .jsonl.zst</p>
 					<div className='mt-5 [&>div]:items-center [&>div]:gap-3 [&>div>div]:justify-center'>{fileActions}</div>
 				</div>
 			)}
@@ -91,11 +88,12 @@ export function SessionImport({ fileActions, progress, onCancel }: SessionImport
 
 type SessionOverviewProps = {
 	result: DetailResult
+	tokens: ReturnType<typeof tokenMetrics>
 	fileActions: ReactNode
 }
 
-export function SessionOverview({ result, fileActions }: SessionOverviewProps) {
-	const tokenTotal = result.tokenUsage.status === 'available' ? formatCompactNumber(result.tokenUsage.total?.total) : '不可用'
+export function SessionOverview({ result, tokens, fileActions }: SessionOverviewProps) {
+	const tokenTotal = result.tokenUsage.status === 'available' ? formatCompactNumber(tokens.total?.total) : '不可用'
 	const { count, successful, failed } = result.commandStats
 	const stats: Array<{ label: string; value: string; help?: string }> = [
 		{ label: '关键命令', value: formatNumber(count) },
@@ -103,8 +101,8 @@ export function SessionOverview({ result, fileActions }: SessionOverviewProps) {
 		{ label: '失败 / 中断批次', value: formatNumber(failed) },
 		{ label: '读取文件', value: formatNumber(result.fileAudit.reads.length) },
 		{ label: '修改文件', value: formatNumber(result.fileAudit.changes.length) },
-		{ label: 'Token', value: tokenTotal, help: result.tokenUsage.totalSource === 'samples' ? '按去重后的模型步骤用量相加；缓存 Input 已包含在 Input 中。' : 'Session 记录的 Input 与 Output Token 总量；缓存 Input 已包含在 Input 中。' },
-		{ label: '推理 Token / Output', value: formatPercent(result.activity.metrics.reasoningShareOfOutput), help: 'Reasoning Output Token 占全部 Output Token 的比例；工具调用参数属于非推理 Output。' },
+		{ label: 'Token', value: tokenTotal, help: tokens.conflict || result.tokenUsage.totalSource === 'samples' ? '按去重后的模型步骤用量相加；缓存 Input 已包含在 Input 中。' : 'Session 记录的 Input 与 Output Token 总量；缓存 Input 已包含在 Input 中。' },
+		{ label: '推理 Token / Output', value: formatPercent(tokens.reasoningRate), help: 'Reasoning Output Token 占全部 Output Token 的比例；工具调用参数属于非推理 Output。' },
 		{ label: '工具耗时 / 回合耗时', value: formatPercent(result.activity.metrics.toolTimeShare), help: '可确认的工具执行时间区间并集，占 Session 累计回合耗时的比例。' }
 	]
 
@@ -127,14 +125,14 @@ export function SessionOverview({ result, fileActions }: SessionOverviewProps) {
 				{stats.map((item, index) => (
 					<div key={item.label} className={`flex min-w-0 flex-col px-3 py-3 ${index > 0 ? 'lg:border-l lg:border-border' : ''}`}>
 						<p className='text-secondary text-[11px]'><MetricLabel label={item.label} help={item.help} wrap /></p>
-						<p className='mt-1 truncate text-base font-semibold' title={item.label === 'Token' ? formatNumber(result.tokenUsage.total?.total) : undefined}>{item.value}</p>
+						<p className='mt-1 truncate text-base font-semibold' title={item.label === 'Token' ? formatNumber(tokens.total?.total) : undefined}>{item.value}</p>
 					</div>
 				))}
 			</div>
 
 			{result.tokenUsage.scope === 'possibly-inherited' && (
 				<div className='mt-4 flex items-center gap-2 border-l-2 border-amber-400 bg-amber-400/5 px-3 py-2 text-xs text-amber-600'>
-					<RotateCcw size={14} /> 此 Session 来自 fork / subagent，累计 Token 可能包含继承前缀。
+					<RotateCcw size={14} /> 累计 Token 可能包含父会话用量。
 				</div>
 			)}
 		</header>

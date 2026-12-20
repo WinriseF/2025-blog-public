@@ -52,7 +52,7 @@ it('图片按实际存储份数计入文件，原始内容无重复计量，单�
 	expect(compact.report.outputBytes).toBe(compact.blob.size)
 	expect(compact.blob.size).toBeLessThan(70000)
 	expect(await compact.blob.text()).not.toContain(photo)
-	expect(await compareMedia(file, rows, edits, cache, signal)).toMatchObject({ before: '6', after: '0' })
+	expect(await compareMedia(file, rows, edits, cache, signal, new File([compact.blob], file.name))).toMatchObject({ before: '6', after: '0' })
 	setMedia(edits.plan, keep, rows[1], [1], true)
 	setMedia(edits.plan, keep, rows[3], [0], true)
 	const next = await prepare(file, scan, edits, cache)
@@ -62,9 +62,16 @@ it('图片按实际存储份数计入文件，原始内容无重复计量，单�
 	expect(text).toContain('replacement_history')
 	expect(text).toContain('/private/example.jpg')
 	expect(text).toContain('remote.jpg')
-	expect(await compareMedia(file, rows, edits, cache, signal)).toMatchObject({ before: '6', after: '2' })
+	expect(await compareMedia(file, rows, edits, cache, signal, new File([next.blob], file.name))).toMatchObject({ before: '6', after: '2' })
 	cache.set(2, { key: 'bad', body: null })
 	await expect(compareMedia(file, rows, edits, cache, signal)).rejects.toThrow('附件')
+})
+
+it('导出校验读取实际副本，拒绝未编辑行中被替换的附件', async () => {
+	const { rows } = await scanSessionCompression(file)
+	const edits = { plan: presetPlan(rows, 'audit'), options: defaults, keep: new Map() }
+	const output = new File([(await file.text()).replace('base64,X', 'base64,Y')], file.name)
+	await expect(compareMedia(file, rows, edits, new Map(), new AbortController().signal, output)).rejects.toThrow('未编辑附件记录发生变化')
 })
 
 it('单条删除与字段操作互斥，取消后恢复原始字节', async () => {

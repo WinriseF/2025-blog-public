@@ -1,35 +1,8 @@
-import type { TraceEvent, TurnPerformance } from '@/lib/codex-session/types'
+import type { TraceEvent } from '@/lib/codex-session/types'
+import type { indexTrace } from '@winrisef/codex-session/analytics'
+export { indexTrace, matchEvents } from '@winrisef/codex-session/analytics'
 
 type Row = { key: string; event: TraceEvent } | { key: string; turn: number; count: number; label: string; time?: number }
-
-export function indexTrace(events: TraceEvent[], performance: TurnPerformance[]) {
-	const groups = new Map<number, TraceEvent[]>()
-	const children = new Map<string, number>()
-	const parents = new Map<string, string>()
-	const times = new Map(performance.map(turn => [turn.id, turn.durationMs]))
-	for (const event of events) {
-		const group = groups.get(event.turn)
-		if (group) group.push(event)
-		else groups.set(event.turn, [event])
-		if (event.parentId) {
-			parents.set(event.id, event.parentId)
-			children.set(event.parentId, (children.get(event.parentId) ?? 0) + 1)
-		}
-	}
-	return { groups, children, parents, times, turns: Array.from(groups.keys()).filter(Boolean) }
-}
-
-export function matchEvents(events: TraceEvent[], query: string, lines?: Set<number>) {
-	if (!query) return null
-	const matches = new Set<string>()
-	for (const e of events) {
-		const fields = [e.kind, 'l' + e.refs[0]?.line, e.tool?.name, e.tool?.callId, e.preview, 'turn ' + e.turn, e.step?.model]
-		// Siblings share their batch's raw source line. Only their own preview identifies an individual call.
-		const sourceMatch = lines && !e.tool?.parentCallId && e.refs.some(ref => lines.has(ref.line))
-		if (sourceMatch || fields.some(field => field?.toLowerCase().includes(query))) matches.add(e.id)
-	}
-	return matches
-}
 
 export function visibleRows(index: ReturnType<typeof indexTrace>, matches: Set<string> | null, folded: Set<number>, hidden: Set<string>, hideTools: boolean) {
 	const items: Row[] = []

@@ -4,7 +4,9 @@ import { gzipSync, zstdCompressSync } from 'node:zlib'
 import { join } from 'node:path'
 import { chromium, baseUrl } from '../database/browser-helpers.mjs'
 
-const log = readFileSync('tests/codex-session/fixtures/basic-rollout.jsonl', 'utf8').replace('echo hello', 'git status; git diff')
+const log = readFileSync('tests/codex-session/fixtures/basic-rollout.jsonl', 'utf8')
+	.replace('echo hello', 'git status; git diff')
+	.replace('gpt-test', 'gpt-6-sol')
 const mixed = log
 	.trim()
 	.split('\n')
@@ -17,11 +19,17 @@ const mixed = log
 	})
 	.join('\n')
 const zipped = gzipSync(log)
-const exec = (call_id, input) => JSON.stringify({type: 'response_item', payload: {type: 'custom_tool_call', name: 'exec', call_id, input}})
+const exec = (call_id, input) => JSON.stringify({ type: 'response_item', payload: { type: 'custom_tool_call', name: 'exec', call_id, input } })
+const usage = { input_tokens: 150, output_tokens: 30, total_tokens: 180 }
+const staleCounter = JSON.stringify({ type: 'event_msg', payload: { type: 'token_count', info: { total_token_usage: usage, last_token_usage: usage } } })
 const readOnlyLog =
 	log.replace('git status; git diff', 'cat src/a.ts') +
-	'\n' + exec('define', "store('read', `name => tools.read_file({path:'${load('missing')}'+name})`)") +
-	'\n' + exec('use', "eval(load('read'))('demo.md')") +
+	'\n' +
+	staleCounter +
+	'\n' +
+	exec('define', "store('read', `name => tools.read_file({path:'${load('missing')}'+name})`)") +
+	'\n' +
+	exec('use', "eval(load('read'))('demo.md')") +
 	'\n' +
 	JSON.stringify({
 		type: 'response_item',
@@ -40,6 +48,21 @@ try {
 	page.on('pageerror', e => errors.push(e.message))
 	await page.addInitScript(() => {
 		localStorage.setItem('blog-pinned-theme', 'night')
+		window.directoryWorkers = new Set()
+		window.detailParses = 0
+		window.searchWorkers = new Set()
+		window.Worker = class extends Worker {
+			postMessage(message, ...args) {
+				if (message.type === 'query' && window.holdQuery) {
+					window.resumeQuery = () => super.postMessage(message, ...args)
+					return
+				}
+				if (message.type === 'parse-batch') window.directoryWorkers.add(this)
+				if (message.mode && message.file) window.searchWorkers.add(this)
+				if (message.type === 'parse') window.detailParses++
+				return super.postMessage(message, ...args)
+			}
+		}
 		window.showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle('sessions')
 	})
 	await page.goto(baseUrl + '/toolbox/codex-session')
@@ -49,8 +72,25 @@ try {
 	await page.getByText(String.raw`%USERPROFILE%\.codex\sessions`, { exact: true }).waitFor()
 	await page.getByText('~/.codex/sessions', { exact: true }).waitFor()
 	await page.evaluate(async () => {
-		await (await navigator.storage.getDirectory()).getDirectoryHandle('sessions', { create: true })
+		const handle = await (await navigator.storage.getDirectory()).getDirectoryHandle('sessions', { create: true })
+		// Simulate an upgrade. Other tools in the shared storage must survive.
+		const db = await new Promise((resolve, reject) => {
+			const request = indexedDB.open('toolbox-local-files')
+			request.onsuccess = () => resolve(request.result)
+			request.onerror = () => reject(request.error)
+		})
+		const tx = db.transaction(['sources', 'session-summaries'], 'readwrite')
+		tx.objectStore('sources').put({ id: 'old', handle }, 'codex-session')
+		tx.objectStore('sources').put({ id: 'unrelated', handle }, 'other-tool')
+		tx.objectStore('session-summaries').put({ source: 'old', path: 'a.jsonl' })
+		await new Promise((resolve, reject) => {
+			tx.oncomplete = resolve
+			tx.onabort = () => reject(tx.error)
+		})
+		db.close()
 	})
+	await page.reload()
+	await page.getByText('将 sessions 文件夹拖到这里').waitFor()
 	await button('选择目录').click()
 	const errorsToast = page.locator('[data-sonner-toaster][data-x-position="right"][data-y-position="bottom"] [data-sonner-toast][data-type="error"]')
 	await errorsToast.filter({ hasText: '未读到任何文件' }).waitFor()
@@ -91,6 +131,7 @@ try {
 	const storage = page.getByRole('region', { name: '文件存储' })
 	await storage.waitFor()
 	assert.ok(assets.has('session.wasm'))
+	assert.ok(assets.has('analytics.js'))
 	assert.ok(assets.has('timeline-batch.js'))
 	const parallel = await page.evaluate(() => navigator.hardwareConcurrency > 2 && (navigator.deviceMemory ?? 8) > 4)
 	if (parallel) assert.ok(assets.has('timeline-worker.js'), 'Expected the parallel timeline helper for an import over 8 MiB')
@@ -124,6 +165,8 @@ try {
 	await page.getByPlaceholder('搜索 git、pnpm build、用途、命令或目录').fill('no matches')
 	const [download] = await Promise.all([page.waitForEvent('download'), button('导出全部命令').click()])
 	assert.equal(readFileSync(await download.path(), 'utf8'), 'cat src/a.ts\n\ngit status; git diff\n\nrg hello src')
+	await page.getByRole('button', { name: /^Token\s*1$/ }).click()
+	await page.getByRole('heading', { name: 'API 等价费用估算' }).waitFor()
 	await button('返回时间线').click()
 	await page.getByText('1 个 Session · 1.0 MiB', { exact: true }).waitFor()
 	await choose('筛选文件大小', '≥ 100 MiB')
@@ -138,17 +181,49 @@ try {
 	await checkWidth()
 	await shot('filtered')
 	await button('清除筛选').click()
-	await button('拖动左侧把手调整起点').press('ArrowRight')
-	await page.getByText(/^10 个 Session ·/).waitFor()
+	const left = button('拖动左侧把手调整起点')
 	const right = button('拖动右侧把手调整终点')
+	await page.getByText(/^12 个 Session ·/).waitFor()
+	await left.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
+	const leftBox = await left.boundingBox()
+	const start = leftBox.x + leftBox.width / 2
+	const y = leftBox.y + leftBox.height / 2
+	const day = ((await right.boundingBox()).x - leftBox.x) / 11
+	// A quick resize followed by a pan. Lose capture before the last movement in each gesture.
+	for (const [from, to, expected] of [[0, 6, 6], [8, 4, 2]]) {
+		await page.evaluate(() => window.addEventListener('gotpointercapture', e => e.target.releasePointerCapture(e.pointerId), { once: true }))
+		await page.mouse.move(start + day * from, y)
+		await page.mouse.down()
+		await page.mouse.move(start + day * to, y - 4, { steps: 3 })
+		await page.mouse.up()
+		await page.waitForFunction(([el, x]) => Math.abs(el.getBoundingClientRect().x - x) < 1, [await left.elementHandle(), leftBox.x + expected * day])
+	}
+	await page.getByText(/^5 个 Session ·/).waitFor()
+	assert.ok(Math.abs((await right.boundingBox()).x - leftBox.x - 7 * day) < 1)
+	await button('重置').click()
+	await page.getByText(/^12 个 Session ·/).waitFor()
+	await left.press('ArrowRight')
+	await page.getByText(/^10 个 Session ·/).waitFor()
 	await right.scrollIntoViewIfNeeded()
 	const box = await right.boundingBox()
 	await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
 	await page.mouse.down()
+	await page.mouse.move(box.x + box.width / 2 - 6, box.y + box.height / 2)
+	await page.waitForFunction(([grip, x]) => Math.abs(grip.getBoundingClientRect().x - x) < 1, [await right.elementHandle(), box.x - 6])
 	await page.mouse.move(box.x - 100, box.y + box.height / 2, { steps: 4 })
 	assert.ok(await page.getByText(/^10 个 Session ·/).isVisible())
+	// Keep the selected dates in place even while the Worker is busy.
+	await page.evaluate(() => { window.holdQuery = true })
 	await page.mouse.up()
+	await page.waitForFunction(() => !!window.resumeQuery)
+	const snapped = await right.boundingBox()
+	assert.ok(snapped.x < box.x - 70)
+	await page.evaluate(() => {
+		window.holdQuery = false
+		window.resumeQuery()
+	})
 	await page.getByText(/^[1-9] 个 Session ·/).waitFor()
+	assert.ok(Math.abs((await right.boundingBox()).x - snapped.x) < 1)
 	await choose('筛选文件大小', '≥ 1 MiB')
 	await page.getByText('1 个 Session · 1.0 MiB', { exact: true }).waitFor()
 	await checkWidth()
@@ -170,38 +245,67 @@ try {
 		},
 		[...zstdCompressSync(readOnlyLog)]
 	)
-	// Damage an unchanged entry. Refresh must recover it in the same pass.
-	const cache = damage =>
+	// A new selection must revalidate the compressed rows independently of the saved handle.
+	const cache = async (damage = false) =>
 		page.evaluate(async damage => {
-			const db = await new Promise((resolve, reject) => {
-				const request = indexedDB.open('toolbox-local-files')
-				request.onsuccess = () => resolve(request.result)
-				request.onerror = () => reject(request.error)
-			})
-			try {
-				return await new Promise((resolve, reject) => {
-					const tx = db.transaction('session-summaries', 'readwrite')
-					const store = tx.objectStore('session-summaries')
-					const request = store.getAll()
-					request.onsuccess = () => {
-						if (!damage) return
-						const row = request.result.find(r => r.path.endsWith('session-2.jsonl'))
-						delete row.summary.card.source
-						store.put(row)
-					}
-					tx.oncomplete = () => resolve(request.result.filter(r => r.summary.card.source).length)
-					tx.onabort = () => reject(tx.error)
+			function request(r) {
+				return new Promise((resolve, reject) => {
+					r.onsuccess = () => resolve(r.result)
+					r.onerror = () => reject(r.error)
 				})
-			} finally {
-				db.close()
 			}
+			const legacy = await request(indexedDB.open('toolbox-local-files'))
+			const binding = await request(legacy.transaction('sources').objectStore('sources').get('codex-session'))
+			{
+				const other = await request(legacy.transaction('sources').objectStore('sources').get('other-tool'))
+				const old = await request(legacy.transaction('session-summaries').objectStore('session-summaries').count())
+				if (other?.id !== 'unrelated' || old) throw Error('Legacy migration failed')
+			}
+			legacy.close()
+			if (binding) throw Error('Unexpected persistent directory handle')
+			const db = await request(indexedDB.open('codex-session-statistics'))
+			const tx = db.transaction('statistics', 'readwrite')
+			const store = tx.objectStore('statistics')
+			const ids = await request(store.getAllKeys())
+			if (damage) {
+				const records = await request(store.getAll())
+				for (const [i, data] of records.entries()) {
+					const json = await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip'))).json()
+					if (json.card.source.name === 'session-2.jsonl') {
+						const update = db.transaction('statistics', 'readwrite').objectStore('statistics')
+						await request(update.put(new Uint8Array([1, 2, 3]).buffer, ids[i]))
+						break
+					}
+				}
+			}
+			db.close()
+			return ids.length
 		}, damage)
-	assert.equal(await cache(true), 11)
+	assert.equal(await cache(), 12)
 	await button('刷新').click()
 	await page.getByText(/^13 个 Session ·/).waitFor()
 	assert.ok(assets.has('zstd.wasm'))
 	assert.ok((await storage.innerText()).includes('2.0 MiB'))
-	assert.equal(await cache(false), 13)
+	assert.equal(await cache(), 14) // both file revisions can be reused until eviction
+	assert.equal(await page.evaluate(() => window.directoryWorkers.size), 1)
+	await cache(true)
+	await button('选择目录').click()
+	const stats = page.locator('summary').filter({ hasText: '统计缓存' })
+	await stats.click()
+	await page.getByText('缓存命中 12 · 内存复用 0 · 新解析 1').waitFor()
+	await page.reload()
+	await page.getByText('将 sessions 文件夹拖到这里').waitFor()
+	await button('选择目录').click()
+	await page.getByText(/^13 个 Session ·/).waitFor()
+	await stats.click()
+	await page.getByText('缓存命中 13 · 内存复用 0 · 新解析 0').waitFor()
+	await button('强制重新解析').click()
+	await stats.click()
+	await page.getByText('缓存命中 0 · 内存复用 0 · 新解析 13').waitFor()
+	await button('清空统计缓存').click()
+	await page.getByText('已清空统计缓存，当前分析结果保留').waitFor()
+	assert.equal(await cache(), 0)
+	await stats.click()
 	const diagnostics = page.locator('summary').filter({ hasText: '解析诊断' })
 	await diagnostics.filter({ hasText: '1 份文件' }).waitFor()
 	await diagnostics.click()
@@ -219,6 +323,88 @@ try {
 	const [readDownload] = await Promise.all([page.waitForEvent('download'), button('导出全部命令').click()])
 	assert.equal(readDownload.suggestedFilename(), 'new.commands.txt')
 	assert.equal(readFileSync(await readDownload.path(), 'utf8'), 'cat src/a.ts')
+	await page.getByRole('button', { name: /^Token\s*2$/ }).click()
+	await page.getByText(/日志累计 180 Token/).waitFor()
+	await page.getByText(/用量记录存在冲突/).waitFor()
+	await page.getByText('330', { exact: true }).first().waitFor()
+	assert.equal(await page.getByRole('heading', { name: 'API 等价费用估算' }).count(), 0)
+	await button('返回时间线').click()
+	const parsed = await page.evaluate(() => window.detailParses)
+	await page.getByTitle('new.jsonl.zst', { exact: true }).click()
+	await button('返回时间线').click()
+	assert.equal(await page.evaluate(() => window.detailParses), parsed)
+	await choose('搜索范围', '工具输入、输出与错误')
+	await page.getByRole('searchbox', { name: '跨会话搜索' }).fill('cat src/a.ts')
+	await button('搜索').click()
+	await button('清除结果').waitFor()
+	await page
+		.getByRole('button', { name: /^L[0-9]+$/ })
+		.first()
+		.click()
+	await page.getByLabel('执行记录详情').waitFor()
+	await button('返回时间线').click()
+
+	const search = async (query, mode = '工具输入、输出与错误') => {
+		await choose('搜索范围', mode)
+		await page.getByRole('searchbox', { name: '跨会话搜索' }).fill(query)
+		await button('搜索').click()
+		await button('清除结果').waitFor()
+	}
+	for (const [mode, term, count] of [
+		['Session ID、路径与项目', 'new.jsonl.zst', 1],
+		['对话内容', '创建一个示例文件', 13],
+		['文件读取与变更路径', 'hello.txt', 13]
+	]) {
+		await search(term, mode)
+		await page
+			.getByRole('region', { name: '跨会话搜索' })
+			.getByRole('status')
+			.filter({ hasText: '命中 ' + count + ' 份' })
+			.waitFor()
+	}
+	await search('git status')
+	assert.equal(await page.evaluate(() => window.searchWorkers.size), 1)
+	await button('释放索引').click()
+	await search('cat src/a.ts')
+	assert.equal(await page.evaluate(() => window.searchWorkers.size), 2)
+	await button('清除结果').click()
+	const update = async n =>
+		page.evaluate(
+			async ({ log, n }) => {
+				const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('sessions')
+				const handle = await dir.getFileHandle('active.jsonl', { create: true })
+				const writer = await handle.createWritable()
+				await writer.write(log.replaceAll('"total_tokens":150', '"total_tokens":' + n))
+				await writer.close()
+			},
+			{ log, n }
+		)
+	await update(170)
+	await button('自动跟踪').click()
+	await page.getByText(/^14 个 Session ·/).waitFor({ timeout: 18000 })
+	await button('暂停跟踪').click()
+	await update(190)
+	await page.getByTitle('active.jsonl', { exact: true }).click()
+	await button('返回时间线').waitFor()
+	await page.locator('header p[title="190"]').waitFor()
+	await button('返回时间线').click()
+	await page.locator('span[title="190 Token"]').first().waitFor()
+	assert.equal(await page.evaluate(() => window.directoryWorkers.size), 2)
+	assert.deepEqual(errors, [])
+	// Missing storage must not prevent local analysis.
+	await page.addInitScript(() =>
+		Object.defineProperty(window, 'indexedDB', {
+			get() {
+				throw new DOMException('disabled', 'SecurityError')
+			}
+		})
+	)
+	await page.reload()
+	await page.getByText('将 sessions 文件夹拖到这里').waitFor()
+	await button('选择目录').click()
+	await page.getByText(/^14 个 Session ·/).waitFor()
+	await stats.click()
+	await page.getByText(/本地统计缓存不可用/).waitFor()
 	assert.deepEqual(errors, [])
 	console.log('Session storage OK')
 } finally {

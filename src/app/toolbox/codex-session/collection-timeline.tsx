@@ -1,10 +1,10 @@
-import { CalendarDays, FolderKanban } from 'lucide-react'
+import { CalendarDays, FolderKanban, BookOpen } from 'lucide-react'
 import { SelectMenu } from '@/components/ui/select-menu'
 import { localDateKey, projectLabel } from '@/lib/codex-session/collection'
-import { largeFileBytes, MiB, type SessionOrder, type StorageMetrics } from '@/lib/codex-session/storage'
+import { isLargeSession, largeFileBytes, MiB, type SessionOrder, type StorageMetrics } from '@/lib/codex-session/storage'
 import type { SessionSummary } from '@/lib/codex-session/types'
 import { formatBytes, formatCompactNumber, formatDate, formatNumber, formatPercent, formatShare } from './format'
-import { hasCoverageGaps } from './parse-diagnostics'
+import { hasCoverageGaps } from '@winrisef/codex-session/analytics'
 import { VirtualList } from './virtual-list'
 
 const orderOptions = [
@@ -50,13 +50,15 @@ function sizeTone(bytes: number) {
 }
 
 type TimelineProps = {
+	selectedKey?: string
+	scoped?: boolean
 	storage: StorageMetrics
 	order: SessionOrder
 	onOrder: (value: SessionOrder) => void
-	onSelect: (session: SessionSummary) => void
+	onSelect: (session: SessionSummary, line?: number, quick?: boolean) => void
 }
 
-export function CollectionTimeline({ storage, order, onOrder, onSelect }: TimelineProps) {
+export function CollectionTimeline({ selectedKey, scoped, storage, order, onOrder, onSelect }: TimelineProps) {
 	const chronological = order === 'newest' || order === 'oldest'
 	const timeline = storage.ordered
 	return (
@@ -73,6 +75,7 @@ export function CollectionTimeline({ storage, order, onOrder, onSelect }: Timeli
 			</div>
 			<VirtualList
 				key={order}
+				scrollToKey={selectedKey}
 				items={timeline}
 				estimateSize={118}
 				getKey={session => session.key}
@@ -87,6 +90,16 @@ export function CollectionTimeline({ storage, order, onOrder, onSelect }: Timeli
 							<div className='text-secondary flex flex-col gap-1 px-3 py-4 text-xs whitespace-nowrap'>
 								{!chronological && <span className='text-brand mr-1 font-mono'>#{index + 1}</span>}
 								{showDay && (day ?? '日期未知')}
+								{isLargeSession(session.source.size, session.decodedBytes) && (
+									<button
+										type='button'
+										className='text-brand hover:bg-brand/10 inline-flex w-fit items-center gap-1 rounded-md py-1 pr-1.5'
+										title='按页查看消息，暂不解析完整审计'
+										onClick={() => onSelect(session, undefined, true)}>
+										<BookOpen size={13} />
+										对话速览
+									</button>
+								)}
 							</div>
 							<button
 								type='button'
@@ -97,8 +110,8 @@ export function CollectionTimeline({ storage, order, onOrder, onSelect }: Timeli
 									<div className='flex flex-wrap items-center gap-x-3 gap-y-1'>
 										<p className='truncate font-medium'>{session.projectKeys.map(projectLabel).join(' / ')}</p>
 										<span className='ml-auto flex flex-wrap items-center gap-3 font-mono text-xs tabular-nums'>
-											<span className='text-brand' title={`${formatNumber(tokens)} Token`}>
-												{formatCompactNumber(tokens)} Token
+											<span className='text-brand' title={tokens === undefined ? '未记录 Token' : `${formatNumber(tokens)} Token`}>
+												{tokens === undefined ? '未记录 Token' : (scoped ? '整份 ' : '') + formatCompactNumber(tokens) + ' Token'}
 											</span>
 											<FileSize session={session} storage={storage} />
 										</span>
@@ -113,6 +126,7 @@ export function CollectionTimeline({ storage, order, onOrder, onSelect }: Timeli
 										<span>{session.requestCount} 个模型步骤</span>
 										<span>推理 {formatPercent(activity.reasoningShareOfOutput)}</span>
 										<span>工具步骤 {formatPercent(activity.toolRequestRate)}</span>
+										{session.recordedTokens !== tokens && <span className='text-amber-600'>累计与步骤冲突</span>}
 										{session.scope === 'possibly-inherited' && <span className='text-amber-600'>fork / subagent</span>}
 										{hasCoverageGaps(session.coverage) && <span className='text-amber-600'>解析受限</span>}
 										{session.warningCount > 0 && <span className='text-rose-500'>{session.warningCount} 个警告</span>}

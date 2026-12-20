@@ -55,12 +55,7 @@ export function useLocalDocument(
 
 	function choose(workspace: LocalWorkspace | null | undefined, path: string, entry?: LocalFile, anchor?: string) {
 		if (!workspace) return
-		void access.run(signal =>
-			guard(async () => {
-				await read(workspace, path, entry ?? (await fileAt(workspace.source, path)), signal, anchor)
-				await access.rememberPath(workspace, path)
-			})
-		)
+		void access.run(signal => guard(async () => read(workspace, path, entry ?? (await fileAt(workspace.source, path)), signal, anchor)))
 	}
 	function refresh() {
 		void access.refresh(selected?.path, selected?.workspace)
@@ -81,7 +76,6 @@ export function useLocalDocument(
 				access.setCurrent(current => (current?.source === workspace.source ? next : current))
 				setBrowsing(false)
 			}
-			await access.rememberPath(next, path)
 		})
 	}
 

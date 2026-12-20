@@ -10,7 +10,7 @@ export type DetailSelection =
 	| { type: 'command'; value: { process: ProcessRun; command: ParsedCommand } }
 	| { type: 'file-change'; value: FileChange }
 	| { type: 'file-read'; value: FileRead }
-	| { type: 'token'; value: TokenUsageSample }
+	| { type: 'token'; value: TokenUsageSample; inferredModel?: string }
 
 function InfoGrid({ values }: { values: Array<[string, string | undefined]> }) {
 	return <dl className='grid border-y border-border sm:grid-cols-2 sm:gap-x-6'>{values.filter(([, value]) => value !== undefined).map(([label, value]) => <div key={label} className='min-w-0 border-b border-border py-3 last:border-b-0'><dt className='text-secondary text-[10px]'>{label}</dt><dd className='mt-1 whitespace-pre-wrap break-all font-mono text-xs'>{value}</dd></div>)}</dl>
@@ -114,6 +114,8 @@ function PanelBody({ selection }: { selection: DetailSelection }) {
 
 	const sample = selection.value
 	return <InfoGrid values={[
+		['模型', sample.model ?? (selection.inferredModel ? selection.inferredModel + '（按回合推断）' : '未知')],
+		['来源', 'L' + sample.sourceRef.line + (selection.inferredModel ? ' · 上下文压缩前的响应用量' : '')],
 		['Fresh input', formatNumber(sample.freshInput)],
 		['Cached input', formatNumber(sample.cachedInput)],
 		['Input（含缓存）', formatNumber(sample.input)],

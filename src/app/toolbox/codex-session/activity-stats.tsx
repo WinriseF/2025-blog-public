@@ -16,7 +16,7 @@ export function ActivityStats({ activity }: { activity: SessionActivity }) {
 			help: 'Reasoning Output Token 占全部 Output Token 的比例；工具调用参数属于非推理 Output。'
 		},
 		{ label: '工具调用步骤率', value: formatPercent(metrics.toolRequestRate), help: '产生至少一次逻辑工具调用的模型步骤，占全部有效模型步骤的比例。' },
-		{ label: '工具耗时 / 回合耗时', value: formatPercent(metrics.toolTimeShare), help: '只统计落在已测量回合时间范围内的工具区间，并行重叠只计一次。' },
+		{ label: '工具耗时 / 回合耗时', value: formatPercent(metrics.toolTimeShare), help: '只统计落在已测量回合时间范围内的工具区间，并行重叠只计一次。非工具时间含模型响应和等待。' },
 		{ label: '逻辑工具调用', value: formatNumber(metrics.logicalToolCallCount), help: '解开 exec 包装后真正调用的工具数量；外层编排包装不会重复计数。' },
 		{ label: '工具执行批次', value: formatNumber(metrics.toolExecutionCount), help: '实际执行批次数。一次 exec 批次可以包含多个逻辑工具调用。' },
 		{
@@ -68,7 +68,6 @@ export function ActivityStats({ activity }: { activity: SessionActivity }) {
 							非推理 Output {formatNumber(metrics.visibleOutputTokens)}
 						</span>
 					</div>
-					<p className='text-secondary mt-2 text-[10px] leading-4'>非推理 Output 包含可见回复、工具调用参数和其他非推理输出。</p>
 				</div>
 
 				<div className='border-border border-y px-3 py-4'>
@@ -90,7 +89,6 @@ export function ActivityStats({ activity }: { activity: SessionActivity }) {
 							非工具时间 {formatDurationMs(metrics.nonToolDurationMs)}
 						</span>
 					</div>
-					<p className='text-secondary mt-2 text-[10px] leading-4'>非工具时间包含模型响应、运行时与等待；日志不能将其全部证明为“思考时间”。</p>
 				</div>
 			</section>
 

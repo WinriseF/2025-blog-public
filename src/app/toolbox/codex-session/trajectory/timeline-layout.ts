@@ -17,11 +17,19 @@ function projectInOrder(events: TraceEvent[]) {
 	return { spans, size: spans.length, timed: false }
 }
 
+function startTime(event: TraceEvent) {
+	return Date.parse(event.step?.startedAt ?? event.tool?.startedAt ?? event.timestamp ?? '')
+}
+
+export function hasTiming(events: TraceEvent[]) {
+	return events.some(event => (duration(event) ?? 0) > 0 && Number.isFinite(startTime(event)))
+}
+
 export function project(events: TraceEvent[], timed: boolean) {
 	if (!timed) return projectInOrder(events)
 	const spans = events.map(event => {
 		const width = duration(event) ?? 0
-		const start = Date.parse(event.step?.startedAt ?? event.tool?.startedAt ?? event.timestamp ?? '')
+		const start = startTime(event)
 		return { event, start, end: start + width, lane: lane(event) }
 	})
 	if (!spans.some(span => Number.isFinite(span.start) && span.end > span.start)) return projectInOrder(events)

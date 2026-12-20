@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { summarizePerformance } from '../../src/lib/codex-session/performance'
+import { summarizePerformance } from '@winrisef/codex-session/analytics'
 import { type RecordEnvelope, parse } from './fixtures'
 
 function record(sequence: number, type: string, payload: Record<string, unknown>): RecordEnvelope {

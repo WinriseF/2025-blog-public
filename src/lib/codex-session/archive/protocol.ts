@@ -16,7 +16,7 @@ export type Task =
 export type Preview = { before: string; after: string; image?: string }
 
 export type Reply =
-	| { type: 'scan'; scan: SessionCompressionScan; stats: ReturnType<typeof breakdown>; plans: Record<'audit' | 'deep', Plan> }
+	| { type: 'scan'; decodedBytes: number; scan: SessionCompressionScan; stats: ReturnType<typeof breakdown>; plans: Record<'audit' | 'deep', Plan> }
 	| { type: 'progress'; bytes: number }
 	| { type: 'prepared'; value: Prepared }
 	| { type: 'preview'; value: Preview }
